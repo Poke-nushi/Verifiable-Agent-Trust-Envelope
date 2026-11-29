@@ -43,12 +43,18 @@ jobs:
       - uses: actions/setup-python@v7.0.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Replay the copied v0.3 package with pinned wheels
+      - name: Test native UIBC Ed25519 verification in the copied package
         run: |
           isolated_dir=$(mktemp -d "$RUNNER_TEMP/uibc-v03.XXXXXX")
           cp -R reference/uibc-v03-receiving-example "$isolated_dir/package"
           cd "$isolated_dir/package"
           python -B verify_package.py
+          python -I -S -B test_native_signatures.py -v
+          printf 'UIBC_RUN_DIR=%s\n' "$isolated_dir" >> "$GITHUB_ENV"
+      - name: Replay the copied v0.3 package with pinned wheels
+        run: |
+          isolated_dir="$UIBC_RUN_DIR"
+          cd "$isolated_dir/package"
           python -m venv "$isolated_dir/runtime"
           py="$isolated_dir/runtime/bin/python"
           "$py" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r requirements.lock
@@ -57,6 +63,23 @@ jobs:
           "$py" -B compare_fixed.py --engine native --output "$isolated_dir/native.json"
           "$py" -B compare_fixed.py --engine vate --output "$isolated_dir/receiver.json"
           "$py" -B generate_native.py --output "$isolated_dir/generated"
-          # Compare file hashes and reports; Git does not retain empty directories.
-          "$py" -c 'import json,sys; a=json.load(open("validation/native.json")); b=json.load(open(sys.argv[1])); assert all(a[k] == b[k] for k in ("cases", "inputs", "source_commit"))' "$isolated_dir/generated/validation/native.json"
+          "$py" - "$isolated_dir" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+
+          run = Path(sys.argv[1])
+          saved = json.loads(Path("validation/native.json").read_bytes())
+          fresh = json.loads((run / "generated/validation/native.json").read_bytes())
+          replay = json.loads((run / "native.json").read_bytes())
+          assert fresh["cases"] == saved["cases"] and fresh["inputs"] == saved["inputs"]
+          assert replay["baseline_source_commit"] == saved["source_commit"]
+          source = fresh["native_source"]
+          assert source == replay["native_source"]
+          assert source["base_commit"] == saved["source_commit"]
+          manifest = Path("SOURCE.json").read_bytes()
+          assert source["manifest_sha256"] == hashlib.sha256(manifest).hexdigest()
+          module = "uibc_core/ed25519.py"
+          row = next(r for r in json.loads(manifest)["files"] if r["path"] == module)
+          assert source["file_commits"][module] == row["commit"] != source["base_commit"]
+          PY
           "$py" -B verify_package.py

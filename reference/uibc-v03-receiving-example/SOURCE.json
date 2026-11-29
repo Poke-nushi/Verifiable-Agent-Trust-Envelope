@@ -142,9 +142,10 @@
     },
     {
       "path": "uibc_core/ed25519.py",
-      "git_blob": "383254d32318b63696985502578b17b86b8fe1bb",
-      "bytes": 4281,
-      "sha256": "3f0c44820c02712c09cfecd579a70c9246951d2e1a642132c751bfe615529723"
+      "git_blob": "0eeb44c8896425dc96d66d04ed4b364ffff53e88",
+      "bytes": 5659,
+      "sha256": "5107658215f44c2168eef9a4f6f7de0e8ea1e47c8da12ca10002a563a9b0de2c",
+      "commit": "0e437ee0416cc73ce36f5f200477fb0c5e70ddac"
     },
     {
       "path": "uibc_core/gate.py",

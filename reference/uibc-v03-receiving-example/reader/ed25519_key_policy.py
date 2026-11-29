@@ -1,4 +1,4 @@
-"""Bounded public-key input restrictions; signature verification stays in OpenSSL.
+"""Bounded Ed25519 point-encoding restrictions for public keys and signature R.
 
 RFC 8032 section 5.1.3 defines the y-coordinate range and sign bit.
 The five canonical y encodings below are the small-order entries from
@@ -21,17 +21,18 @@ SMALL_ORDER_Y = frozenset(bytes.fromhex(value) for value in (
 ))
 
 
-def public_key_issue(value: bytes) -> str | None:
-    """Return an unsupported-input reason, or None to continue verification.
-
-None means only that these bounded exclusions did not match. It does not
-establish key validity, ownership, authority, or subgroup membership.
-"""
+def point_encoding_issue(value: bytes) -> str | None:
+    """Identify an excluded encoding. Remaining points still need verification."""
     if not isinstance(value, bytes) or len(value) != 32:
-        return "invalid_ed25519_public_key"
+        return "invalid"
     y = int.from_bytes(value, "little") & Y_MASK
     if y >= FIELD_MODULUS:
-        return "noncanonical_ed25519_public_key"
+        return "noncanonical"
     if y.to_bytes(32, "little") in SMALL_ORDER_Y:
-        return "small_order_ed25519_public_key"
+        return "small_order"
     return None
+
+
+def public_key_issue(value: bytes) -> str | None:
+    issue = point_encoding_issue(value)
+    return f"{issue}_ed25519_public_key" if issue else None

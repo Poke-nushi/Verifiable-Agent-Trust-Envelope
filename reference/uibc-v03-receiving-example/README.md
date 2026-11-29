@@ -5,24 +5,22 @@ matches the key selected by the receiver. The fixed examples show why a valid
 signature alone cannot distinguish the expected signer from someone who changed
 the package and signed it again with another key.
 
-This standalone VATE reference example includes an independent reader, pinned
-UIBC source, disposable test material and 22 comparison conditions. Copy this
-whole folder to run it outside the VATE checkout. The earlier
-[UIBC 0.2 receiving example](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/tree/main/reference/uibc-receiving-example) retains its
-original source pin and results.
+Use the independent reader to check a package against a public key you trust.
+The native replay runs the 22 archived comparison cases with the Ed25519
+correction from [UIBC #585](https://github.com/zhaoxinghua09-cell/uibc-core/pull/585).
+Copy this whole folder to use either tool outside the VATE checkout. If your
+copy of `SOURCE.json` pins every file to `dc9eba3`, replace that folder
+before running the native replay again.
 
-## Run the comparison
+## Set up
 
-Use CPython **3.11 or 3.14**, on macOS arm64 or Linux x86_64. From this folder:
+Run these commands from this folder with CPython **3.11 or 3.14** on macOS
+arm64 or Linux x86_64.
 
 ```bash
 python3 -B verify_package.py
 python3 -m venv .venv
 .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements.lock
-.venv/bin/python -B -m unittest discover -s reader -p 'test_*.py' -v
-results_dir=$(mktemp -d)
-.venv/bin/python -B compare_fixed.py --engine native --output "$results_dir/native.json"
-.venv/bin/python -B compare_fixed.py --engine vate --output "$results_dir/receiver.json"
 ```
 
 The lock contains official wheel hashes for cryptography 50.0.1, cffi 2.0.0 and
@@ -30,12 +28,19 @@ pycparser 2.23. Installation uses a local virtual environment and does not build
 source packages. After installation, the commands run offline. Other platforms
 and Python versions are outside this package's pinned setup.
 
-Expected results: **75 tests**, **22 full native replays**, and **66 selected
-check comparisons** across those same 22 conditions. `native` executes the
-included UIBC verifier and compares its full reports with the saved reports.
-`vate` executes the independent reader and compares S4/S5/S6 status values with
-those saved reports; it also checks the expected receiver status. It does not
-import UIBC. Each command creates a new report and refuses to overwrite one.
+## Check a received package
+
+Pass the package directory and the public key you obtained through your own
+trusted channel. This command demonstrates both arguments with the bundled sample.
+
+```bash
+.venv/bin/python -B reader/receive_v03.py --package inputs/published --pubkey inputs/published.pub
+```
+
+For this sample, the signature and the expected key both match, and
+`receiver_checks_status` is `matched`. Read that field in the JSON output
+even when the command exits successfully. The included public key is a test
+key from the same upstream repository as the sample.
 
 ## Try the key-substitution case
 
@@ -55,12 +60,6 @@ The first report has `checks_status: matched` and
 `receiver_checks_status: not_assessed`. The second has a valid signature but
 `selected_key_binding.status: mismatched` and
 `receiver_checks_status: mismatched`.
-
-`inputs/published.pub` is the sample key copied from the same pinned upstream
-repository. It is an expected-key control, not an independent proof of a real
-owner. In an integration, the receiving application must select its expected
-key through its own trusted channel. Every included key or seed is public test
-material and must not be used for operational signing.
 
 `--pubkey` takes a regular, non-symlink file outside the received package,
 containing the 32-byte public key as 64 hexadecimal characters, with an optional
@@ -87,8 +86,11 @@ can match the selected checks while the receiver aggregate remains unassessed.
 HMAC without a shared key cannot verify the seal at all.
 
 The CLI returns exit **0 when it produces an assessment**, including a mismatch
-or an unassessed result. Read the JSON status fields to decide how to handle
-the package. Unsupported or invalid inputs return `invalid_input` and exit 64.
+or an unassessed result. For example, an unsupported seal profile produces
+`checks.seal.status: not_assessed` with the reason `unsupported_seal_profile`.
+Read the JSON status fields to decide how to handle the package.
+If input validation prevents an assessment, such as when the package schema is
+unsupported, the CLI returns `checks_status: invalid_input` and exits 64.
 See [key input policy](KEY-INPUT-POLICY.md) for the additional Ed25519 restrictions.
 
 The reader covers selected evidence/seal checks, not UIBC's complete S1–S6
@@ -105,14 +107,16 @@ this source snapshot and these inputs, not general UIBC compatibility.
 
 ## Sources and reproduction
 
-- UIBC [commit dc9eba3](https://github.com/zhaoxinghua09-cell/uibc-core/tree/dc9eba3146e4e32bb1356f24ce8d72249a64702a), from [PR #24](https://github.com/zhaoxinghua09-cell/uibc-core/pull/24).
-  `SOURCE.json` records each included upstream file's Git blob and raw SHA-256.
-  `source/` preserves its license and notice. The native verifier uses its own
-  Ed25519 implementation; the independent reader uses cryptography.
-- `inputs/` contains the published sample, modified/resealed/unsigned controls,
-  HMAC fixtures and a synthetic 0.3.0 schema control. `validation/native.json`
-  retains all 22 full native reports and input hashes. A saved native `FAIL`
-  can be the expected outcome of a successful replay.
+- The original UIBC source and sample come from [UIBC #24](https://github.com/zhaoxinghua09-cell/uibc-core/pull/24) at [commit dc9eba3](https://github.com/zhaoxinghua09-cell/uibc-core/tree/dc9eba3146e4e32bb1356f24ce8d72249a64702a).
+  For new runs, the bundled native verifier takes only its Ed25519 module
+  from [commit 0e437ee](https://github.com/zhaoxinghua09-cell/uibc-core/blob/0e437ee0416cc73ce36f5f200477fb0c5e70ddac/uibc_core/ed25519.py).
+  [SOURCE.json](SOURCE.json) gives the base revision, the module's revision,
+  and the Git blob and SHA-256 of each file. The VATE reader verifies signatures
+  with cryptography and its own [input policy](KEY-INPUT-POLICY.md).
+- The [original capture](validation/native.json) records the 22 native reports
+  and input hashes at `dc9eba3`. Every bundled key and signing seed is public
+  test material. The [earlier UIBC 0.2 example](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/tree/main/reference/uibc-receiving-example)
+  covers HMAC.
 - `reader/` contains the v0.3 reader, its input helper and tests. Its nested
   README describes the legacy helper. The v0.3 output profile keeps the
   experimental identifier
@@ -124,15 +128,43 @@ this source snapshot and these inputs, not general UIBC compatibility.
 - `DEPENDENCIES.json` records the official [PyPI](https://pypi.org/) wheel URLs
   and hashes used by `requirements.lock`.
 
-To regenerate the synthetic inputs and native capture, choose a new output
-directory. The committed inputs remain unchanged:
+## Run the comparison
+
+The native Ed25519 regression tests use the standard library.
+
+```bash
+python3 -I -S -B test_native_signatures.py -v
+```
+
+Four checks come directly from [UIBC #585](https://github.com/zhaoxinghua09-cell/uibc-core/pull/585).
+Two additional tests check how the native module classifies points and how its
+verifier handles a rejection for either the key or the signature point.
+The latter test uses a genuine RFC 8032 signature and varies the classifier's
+answer. Run this suite with Python assertions enabled.
+
+The following commands test the independent reader and compare both tools on the archived packages.
+
+```bash
+.venv/bin/python -B -m unittest discover -s reader -p 'test_*.py' -v
+results_dir=$(mktemp -d)
+.venv/bin/python -B compare_fixed.py --engine native --output "$results_dir/native.json"
+.venv/bin/python -B compare_fixed.py --engine vate --output "$results_dir/receiver.json"
+```
+
+The independent reader suite runs **76 tests**. The native replay compares **22 complete reports**
+with the original capture. The independent reader compares **66 selected S4/S5/S6
+statuses** with that capture and checks the expected receiver status for each
+case. Both commands write to new files.
+
+To regenerate the inputs and capture a fresh set of native reports, choose a
+new output directory.
 
 ```bash
 work_dir=$(mktemp -d)
 .venv/bin/python -B generate_native.py --output "$work_dir/generated"
 ```
 
-The resulting `inputs/` bytes and the `cases` and `inputs` fields in
-`validation/native.json` should match the distributed versions. The recorded
-Python version may differ. All generation is local and uses the pinned source
-and disclosed test seeds.
+The generated input files and the `cases` and `inputs` fields should match the
+original capture. Fresh native reports identify both source revisions and the
+SHA-256 of `SOURCE.json` under `native_source`. The archive records its
+original revision under `source_commit`.

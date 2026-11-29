@@ -7,11 +7,10 @@ from pathlib import Path
 import shutil
 import sys
 
+from verify_package import verify_native_source
+
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "source"))
-from uibc_core.signing import ed_public_key, ed_seal_sign, ed_key_id
-from uibc_core.canonical import evidence_root
-from uibc_core.verify import verify
 
 
 def write(path, obj):
@@ -28,6 +27,8 @@ def inventory(root):
 
 
 def resign(pkg, seed):
+    from uibc_core.signing import ed_public_key, ed_seal_sign, ed_key_id
+
     identity, manifest = read(pkg / "identity.json"), read(pkg / "manifest.json")
     sig, pub = ed_seal_sign(seed, identity, manifest)
     write(pkg / "signatures/seal.json", {
@@ -42,6 +43,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True,
                         help="new directory; existing paths are never overwritten")
     args = parser.parse_args()
+    native_source = verify_native_source()
+    from uibc_core.canonical import evidence_root
+    from uibc_core.signing import ed_public_key
+    from uibc_core.verify import verify
+
     args.output.mkdir(exist_ok=False)
     (args.output / "validation").mkdir()
     inputs = args.output / "inputs"
@@ -126,7 +132,7 @@ def main():
                      "expected_native_result": expected,
                      "expected_receiver_status": expected_receiver})
     write(args.output / "validation/native.json", {"python": sys.version, "cases": rows,
-          "source_commit": "dc9eba3146e4e32bb1356f24ce8d72249a64702a",
+          "native_source": native_source,
           "inputs": inventory(inputs)})
     print(f"Captured {len(rows)} native conditions and bound input hashes.")
 

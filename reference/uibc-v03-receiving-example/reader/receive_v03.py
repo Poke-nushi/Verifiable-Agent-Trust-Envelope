@@ -13,7 +13,7 @@ import sys
 from receive import (Package, InputError, canonical, digest, parse_json, result,
                      load_key, _hex, _path_parts, MAX_ENTRIES, EVIDENCE_TYPES,
                      NOT_ASSESSED)
-from ed25519_key_policy import public_key_issue
+from ed25519_key_policy import point_encoding_issue, public_key_issue
 
 PROFILE = "uibc-0.3.0-evidence-receiving-candidate-v1"
 UPSTREAM_COMMIT = "dc9eba3146e4e32bb1356f24ce8d72249a64702a"
@@ -99,14 +99,14 @@ def assess_seal(raw, identity, manifest, key, public_key):
                 elif issue is not None:
                     check = binding if binding["status"] == "mismatched" else signature
                 else:
-                    try:
-                        from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
-                        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-                    except ImportError:
-                        raise InputError("ed25519_backend_unavailable", "verifier") from None
                     sig = decode_field(seal.get("signature"), 64)
                     valid = False
-                    if sig is not None:
+                    if sig is not None and point_encoding_issue(sig[:32]) is None:
+                        try:
+                            from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+                            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+                        except ImportError:
+                            raise InputError("ed25519_backend_unavailable", "verifier") from None
                         try:
                             Ed25519PublicKey.from_public_bytes(public).verify(sig, payload)
                             valid = True

@@ -6,6 +6,25 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parent
 
 
+def verify_native_source():
+    """Check the bundled UIBC files and identify the exact source used for a run."""
+    raw = (ROOT / "SOURCE.json").read_bytes()
+    source = json.loads(raw)
+    file_commits = {}
+    for row in source["files"]:
+        data = (ROOT / "source" / row["path"]).read_bytes()
+        if len(data) != row["bytes"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise ValueError(f"upstream source changed: {row['path']}")
+        if "commit" in row:
+            file_commits[row["path"]] = row["commit"]
+    return {
+        "repository": source["repository"],
+        "base_commit": source["commit"],
+        "file_commits": file_commits,
+        "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
 def main():
     manifest = json.loads((ROOT / "PACKAGE-MANIFEST.json").read_text(encoding="utf-8"))
     seen = set()
