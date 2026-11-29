@@ -190,6 +190,15 @@ published on `main` after v0.7.0, compares the baseline and v0.7.0 receipt reade
 on the same three selected observations and replays seven revisions of the
 receiver's history.
 
+In the [six synthetic purchase cases](reference/request-binding/receiver-selection/README.md),
+a recipient checks whether an admission receipt matches its saved request and
+whether a result receipt refers to that admission. The
+[late-result example](reference/recipient-inbox/purchase-late-result/README.md)
+uses each history's latest Inbox export to replay the recipient's assessments
+before and after delivery. The
+[DPS/SCITT refund example](docs/interop/dps-scitt-refund/README.md) shows which
+of two published refund packets cites the approval the recipient selected.
+
 ### Release And Review References
 
 The current public review surface is:
