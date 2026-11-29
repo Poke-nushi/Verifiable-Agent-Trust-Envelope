@@ -41,6 +41,8 @@ and [checksum](https://vate.rognalia.com/downloads/purchase-receiver-selection/2
 
 For a result delivered after the first assessment, [replay both purchase decisions with Recipient Inbox](../recipient-inbox/purchase-late-result/README.md).
 
+To check what a merchant actually recorded after a checkout response was lost, [run the mock store and compare its order with the recipient's saved purchase](../mock-store/README.md).
+
 Generate a separate bundle in a new directory:
 
 ```bash

@@ -189,6 +189,19 @@ jobs:
       - name: Replay purchase decisions before and after a result arrives
         run: python -IB reference/recipient-inbox/purchase-late-result/run_example.py --output "$RUNNER_TEMP/purchase-late-result"
 
+      - name: Reconcile mock checkout orders and replay the receiver's decisions
+        run: |
+          python -IB reference/mock-store/run_example.py --output "$RUNNER_TEMP/mock-store"
+          python -B -m unittest discover -s reference/mock-store -p 'test_*.py'
+
+      - name: Run the mock checkout from unpacked source
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          archive_dir="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$archive_dir"
+          cd "$RUNNER_TEMP"
+          python -IB "$archive_dir/reference/mock-store/run_example.py" --output "$RUNNER_TEMP/mock-store-archive"
+
       - name: Check NENRIN saved records and replay the pinned VATE cases
         run: |
           output_dir="$(mktemp -d)"
