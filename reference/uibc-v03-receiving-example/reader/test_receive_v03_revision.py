@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from receive import InputError
 from receive_v03 import assess
@@ -111,6 +112,20 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(report["receiver_checks_status"], "not_assessed")
         self.assertEqual(report["checks"]["seal"]["signature"]["reason"], "small_order_ed25519_public_key")
         self.assertEqual(r.stderr, "")
+
+    def test_rejected_signature_point_stops_before_backend(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        seal = json.loads((self.package / "signatures/seal.json").read_text())
+        encoded_r = base64.b64decode(seal["signature"])[:32]
+        with patch("receive_v03.point_encoding_issue", return_value="noncanonical") as screen:
+            with patch.object(Ed25519PublicKey, "from_public_bytes") as backend:
+                report = assess(self.package, public_key=self.normal_pin)
+        screen.assert_called_once_with(encoded_r)
+        backend.assert_not_called()
+        self.assertEqual(report["checks"]["seal"]["signature"]["status"], "mismatched")
+        self.assertEqual(report["checks"]["seal"]["selected_key_binding"]["status"], "matched")
+        self.assertEqual(report["receiver_checks_status"], "mismatched")
 
     def test_normal_keys_of_both_signs_still_verify_and_bind_content(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey

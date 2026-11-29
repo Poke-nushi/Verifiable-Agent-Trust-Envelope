@@ -1,8 +1,8 @@
-# Ed25519 public-key input policy
+# Ed25519 input policy
 
-The receiver excludes known small-order encodings and noncanonical y values
-before invoking the signature backend. These restrictions apply to Ed25519
-public keys, not HMAC shared keys.
+The independent reader screens the receiver-selected public key, the public key
+in the seal and the encoded point R in the first half of the signature. All
+three use the same encoding restrictions. HMAC shared keys use a separate path.
 
 `reader/ed25519_key_policy.py` rejects:
 
@@ -11,11 +11,9 @@ public keys, not HMAC shared keys.
 - five canonical y encodings from the fixed small-order table, with either
   sign bit. The table's p and p+1 aliases are already excluded by the range check.
 
-The actual key bytes and signed payload are never normalized. This is a bounded
-input restriction, not a general on-curve, prime-subgroup or mixed-order
-validation algorithm. Signature verification, including its R and S handling,
-remains the cryptography backend's responsibility. Passing the input gate does
-not establish key ownership or authority.
+The reader passes the original key, signature and signed payload to cryptography
+for signature verification after screening. The encoding checks cover the
+stated exclusions. They do not establish subgroup membership or key ownership.
 
 ## Observable behavior
 
@@ -25,9 +23,12 @@ key instead leaves `signature` as `not_assessed`, with a specific reason, and
 does not invoke the backend. A known mismatch in the selected key or recorded
 key identifier remains a mismatch.
 
-These are this example's receiving conditions. The pinned UIBC verifier is
-not claimed to apply the same exclusions. The 22-condition S4/S5/S6 comparison
-and these additional input-policy tests are separate evidence.
+Once the recorded key and its identifier pass their checks, an excluded
+signature point yields `signature.status: mismatched` without calling the
+backend. The key comparison still reports its own result.
+The native replay uses the upstream Ed25519 correction from
+[UIBC #585](https://github.com/zhaoxinghua09-cell/uibc-core/pull/585).
+The archived 22 conditions compare specific S4/S5/S6 results across the two tools.
 
 The regression suite covers a fixed identity-key counterexample without
 changing its signature, 48 excluded encodings in recorded and selected key

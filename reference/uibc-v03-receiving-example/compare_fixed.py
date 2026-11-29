@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import sys
 
+from verify_package import verify_native_source
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -14,10 +16,7 @@ def inventory(root):
 
 
 def run(engine):
-    for row in json.loads((ROOT / "SOURCE.json").read_text())["files"]:
-        data = (ROOT / "source" / row["path"]).read_bytes()
-        if len(data) != row["bytes"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
-            raise ValueError("upstream source changed")
+    native_source = verify_native_source()
     saved = json.loads((ROOT / "validation/native.json").read_text())
     if inventory(ROOT / "inputs") != saved["inputs"]:
         raise ValueError("saved native input mismatch")
@@ -53,6 +52,8 @@ def run(engine):
     if inventory(ROOT / "inputs") != saved["inputs"]:
         raise ValueError("replay mutated inputs")
     return {"engine": engine, "python": sys.version, "cases": rows,
+            "baseline_source_commit": saved["source_commit"],
+            "native_source": native_source if engine == "native" else None,
             "selected_check_comparisons": len(rows) * 3 if engine == "vate" else None,
             "full_native_replays": len(rows) if engine == "native" else None,
             "reader_sha256": inventory(ROOT / "reader") if engine == "vate" else None}
