@@ -11,7 +11,7 @@ purchase is sent.
 | | A | B | Dispatched | Available afterwards |
 | --- | --- | --- | ---: | ---: |
 | **Example A, current:** per-request maximum 2,500 | admitted (`attenuate` to 2,500), dispatched | admitted (`attenuate` to 2,500), dispatched | 4,900 | not tracked |
-| **Example B, proposed:** shared budget 2,500 | admitted, 2,450 reserved | refused: 2,450 of 2,500 already reserved or committed | 2,450 | 50 |
+| **Example B, proposed:** shared budget 2,500 | admitted, 2,450 reserved | refused: 2,450 of 2,500 already reserved or committed | not exercised (2,450 reserved) | 50 |
 
 Neither request in Example A exceeds the per-request cap. The cap applies to
 each request separately, so together they dispatch 4,900, more than either
