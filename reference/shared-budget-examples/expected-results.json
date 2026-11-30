@@ -1,0 +1,21 @@
+{
+  "contract": "vate-shared-budget-examples-v1",
+  "example_a": {
+    "status": "current",
+    "orders": {
+      "A": {"admission": "attenuate", "admitted_max_minor": 2500, "dispatch": "callback_invoked"},
+      "B": {"admission": "attenuate", "admitted_max_minor": 2500, "dispatch": "callback_invoked"}
+    },
+    "dispatched_minor": 4900,
+    "every_request_within_per_request_max": true
+  },
+  "example_b": {
+    "status": "proposed",
+    "orders": {
+      "A": {"admission": "admitted", "reserved_minor": 2450, "available_before_minor": 2500, "available_after_minor": 50},
+      "B": {"admission": "refused", "reason": "shared budget: 2450 of 2500 reserved or committed; 2450 more would exceed it", "available_before_minor": 50, "available_after_minor": 50}
+    },
+    "reserved_or_committed_minor": 2450,
+    "available_minor": 50
+  }
+}

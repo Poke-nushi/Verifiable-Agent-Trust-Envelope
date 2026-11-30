@@ -1,0 +1,19 @@
+{
+  "contract": "vate-shared-budget-examples-v1",
+  "note": "Synthetic, non-normative reference inputs. Amounts are integer minor units of USD (1 USD = 100). No purchase is sent.",
+  "orders": [
+    {"label": "A", "order_id": "order-shared-budget-a", "request_id": "areq-shared-budget-a", "operation_id": "op-shared-budget-a", "amount_minor": 2450, "currency": "USD"},
+    {"label": "B", "order_id": "order-shared-budget-b", "request_id": "areq-shared-budget-b", "operation_id": "op-shared-budget-b", "amount_minor": 2450, "currency": "USD"}
+  ],
+  "example_a": {
+    "status": "current",
+    "semantics": "per-request maximum (policy max_amount), as in reference/request-binding",
+    "per_request_max_minor": 2500
+  },
+  "example_b": {
+    "status": "proposed",
+    "note": "Proposed behaviour for discussion. Not current VATE functionality: VATE does not define or enforce a shared budget.",
+    "semantics": "one shared budget for the same mandate and period; an order is admitted only if the amount already reserved or committed plus its own fits",
+    "shared_budget": {"mandate": "mandate-shared-budget-example", "period": "2026-12", "limit_minor": 2500, "currency": "USD"}
+  }
+}

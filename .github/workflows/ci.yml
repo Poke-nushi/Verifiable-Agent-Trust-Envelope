@@ -103,6 +103,9 @@ jobs:
       - name: Check request binding, source identity, and durable dispatch
         run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
 
+      - name: Check the shared-budget reference examples
+        run: python -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
+
       - name: Replay the fixed DPS refund recipient examples
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
         working-directory: docs/interop/dps-scitt-refund
