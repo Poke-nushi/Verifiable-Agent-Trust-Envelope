@@ -126,6 +126,17 @@ reported with the most specific applicable post-execution reason code, such as
 `POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED`. `POST_EXEC_LINKAGE_MISMATCH` remains
 a generic fallback for older or underspecified fixtures.
 
+`execution.runtime` names the reported executor. To accept the receipt as that
+runtime's own signed report, the receiver checks that `issuer` identifies the
+runtime, verifies the receipt signature with a key it independently trusts for
+that issuer, and checks the issuer's authority to report this result. The
+receiver separately checks linkage to the runtime's admission and effective
+request.
+
+In the [handoff sample](../reference/runtime-handoff-sample/CONTRACT.md#time-evidence-and-linkage),
+the runtime signs its attempt. A local observer derives the unsigned
+post-execution receipt from the provider's execution record. [Discussion in #153](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/issues/153).
+
 ## Request-to-Admission-to-Effect Binding Invariant
 
 A post-execution artifact belongs to an admission only when the selected
