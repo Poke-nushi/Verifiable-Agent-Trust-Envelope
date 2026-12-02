@@ -1,29 +1,11 @@
 """Project admitted simulator records to unsigned inputs for VATE's receipt-pair API."""
 from datetime import datetime, timezone
 import re
-import types
-from pathlib import Path
 
 from adc_bundle import need, sha, wire
 
 PROFILE = "VATE-AL2-Verifier-Admission-v0.3"
 ISSUER = "urn:vate:example:adc-receipt-projection"
-ADC_REFERENCE_COMMIT = "6fe3a7bd11d452532ab5391ec8c2a3bee9e91cea"
-ADC_RECORDS_PATH = "packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/records.py"
-ADC_RECORDS_SHA256 = "887d36a817e45c52f561920edda69870ee2f60b141749423b58e3fa2b8a88692"
-
-
-def load_profile(checkout):
-    """Use ADC's canonical step digest and nominal clock from operator-selected, pinned code."""
-    source = Path(checkout) / ADC_RECORDS_PATH
-    data = source.read_bytes()
-    observed = sha(data)
-    if observed != ADC_RECORDS_SHA256:
-        raise RuntimeError(f"configured ADC records helper differs from the supported revision "
-                           f"(observed SHA-256 {observed}, expected {ADC_RECORDS_SHA256})")
-    module = types.ModuleType("pinned_adc_records")
-    exec(compile(data, str(source), "exec", dont_inherit=True), module.__dict__)
-    return module
 
 
 def text(value, name):
@@ -83,19 +65,25 @@ def admission(row, manifest, run, profile):
          and all(isinstance(w, list) and len(w) >= 2 and isinstance(w[0], str) for w in dec["writes"]),
          "cannot reconstruct the authorized step")
     binding = profile.record_binding(dec)
+    expires = dec.get("expires_at_ms")
+    if expires is None:
+        expires = dec["time_ms"]
     return {
         "version": "vate-0.3", "profile": PROFILE, "receipt_type": "admission",
         "receipt_id": f"{run}:{dec['decision_ref']}", "proof": {"format": "none"},
-        "issued_at": instant(profile, dec["time_ms"]), "expires_at": instant(profile, dec["expires_at_ms"]),
+        "issued_at": instant(profile, dec["time_ms"]), "expires_at": instant(profile, expires),
         "verifier": {"id": ISSUER}, "evidence": [],
         "subject": {"actor": actor, "principal": actor, "runtime": run},
-        "policy": {"policy_id": gate, "policy_version": manifest["code_commit"], "policy_ref": f"{run}:gate:{gate}"},
+        "policy": {"policy_id": "urn:vate:adc:allow-record-projection", "policy_version": "1",
+                   "policy_ref": f"{run}:gate:{gate}"},
         "request": {"request_id": proposal, "transaction_id": f"{run}:{proposal}", "action": contract,
                     "input_hash": "sha-256:" + binding[7:], "action_binding": descriptor(binding),
                     "constraints": {"tool_allowlist": [contract]}},
         "decision": {"outcome": "allow", "reason_codes": ["POLICY_MATCH"]},
         "adc_projection": {"source": row.source, "binding_in_source": "action_binding" in dec,
-                           "time_anchor_in_manifest": "time_anchor_utc" in manifest},
+                           "time_anchor_in_manifest": "time_anchor_utc" in manifest, "source_gate": gate,
+                           "source_code_commit": manifest.get("code_commit"),
+                           "source_gate_commit": manifest.get("gate_commit")},
     }
 
 

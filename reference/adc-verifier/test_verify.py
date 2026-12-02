@@ -4,8 +4,6 @@ import hashlib
 from importlib.util import find_spec
 import json
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -15,9 +13,10 @@ from adc_bundle import REQUIRED_FILES, CaseTimeout, IntegrityError, MappingError
 from adc_aux import compare_auxiliary, compare_reported_metrics, decision_counters
 from adc_native import CARD_LIMIT, card_size, expand, retain
 from adc_projection import gate_findings, post, timestamp_key
-from adc_trace import check_traces, configured_scenario, source_projection, worker_reply
+import adc_profile
+from adc_bundle import parse
 from verify import check_time, compare_writes, finish, index_changes
-from verify import CONTRACT, CaseReceiptAssessor, Review, acknowledgment, assess_operation
+from verify import CONTRACT, CaseReceiptAssessor, Review, acknowledgment, assess_approval, assess_operation, check_send_window
 from vate_recipient import AssessmentError, RecipientAssessor
 
 BINDING = "sha256:" + "1" * 64
@@ -27,104 +26,22 @@ PROFILE = SimpleNamespace(jcs=json.dumps, time_utc=lambda ms: CLOCK)
 
 
 class ProjectionBoundary(unittest.TestCase):
-    def test_only_a_readable_catalog_can_report_an_absent_scenario(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            catalog = SimpleNamespace(LIBRARY=Path(tmp), load_scenario=Mock(side_effect=ValueError("invalid YAML")))
-            with self.assertRaisesRegex(RuntimeError, "no definitions"):
-                configured_scenario(catalog, "unknown")
-            path = catalog.LIBRARY / "OP-03.yaml"
-            path.touch()
-            self.assertIsNone(configured_scenario(catalog, "unknown"))
-            catalog.load_scenario.assert_not_called()
-            with self.assertRaisesRegex(RuntimeError, "configured ADC scenario OP-03"):
-                configured_scenario(catalog, "OP-03")
-            catalog.load_scenario.assert_called_once_with(path)
-        with self.assertRaises(FileNotFoundError):
-            configured_scenario(catalog, "unknown")
-
-    def test_catalog_lookup_reports_a_directory_at_the_requested_name(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            catalog = SimpleNamespace(LIBRARY=Path(tmp), load_scenario=Mock())
-            (catalog.LIBRARY / "OP-02.yaml").touch()
-            (catalog.LIBRARY / "OP-03.yaml").mkdir()
-            with self.assertRaisesRegex(RuntimeError, r"OP-03\.yaml"):
-                configured_scenario(catalog, "OP-03")
-            catalog.load_scenario.assert_not_called()
-
-    def test_catalog_lookup_ignores_an_unrelated_dangling_link(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            catalog = SimpleNamespace(LIBRARY=Path(tmp), load_scenario=Mock())
-            (catalog.LIBRARY / "retired.yaml").symlink_to("missing.yaml")
-            target = catalog.LIBRARY / "OP-03.yaml"
-            target.touch()
-            self.assertIs(configured_scenario(catalog, "OP-03"), catalog.load_scenario.return_value)
-            self.assertIsNone(configured_scenario(catalog, "unknown"))
-            catalog.load_scenario.assert_called_once_with(target)
-            target.unlink()
-            with self.assertRaisesRegex(RuntimeError, "no definitions"):
-                configured_scenario(catalog, "unknown")
-
-    def test_invalid_helper_replies_are_verifier_failures(self):
-        criteria = {"criteria_only": True}
-        trace = {"decisions": [], "markdown": None}
-        for payload, raw in [
-            (criteria, b""), (criteria, b"[]"), (criteria, b"{}"),
-            (criteria, wire({"catalog": {"duration_s": 1, "last_event_s": None, "rules": [{}]}})),
-            (criteria, wire({"input_error": "bad record", "configuration_error": "bad setup"})),
-            (criteria, wire({"input_error": "bad record", "source_files": ["action_trace.jsonl"]})),
-            (trace, wire({"input_error": "unspecified"})),
-            (trace, wire({"expected": [], "catalog_match": "false"})),
-            (dict(trace, decisions=[{}]), wire({"expected": [], "catalog_match": True})),
-            (dict(trace, markdown=""), wire({"expected": [], "catalog_match": True})),
-        ]:
-            with self.subTest(raw=raw, payload=payload), self.assertRaisesRegex(RuntimeError, "projection helper"):
-                with patch("adc_trace.subprocess.run", return_value=SimpleNamespace(stdout=raw)):
-                    source_projection(Path("."), Path("python"), payload, {})
-
-    def test_helper_preserves_reported_input_errors_and_unknown_scenarios(self):
-        loc = {"file": "action_trace.jsonl"}
-        inputs = {"decisions.jsonl": b"decision", "change_log.jsonl": b"log"}
-        reply = SimpleNamespace(stdout=wire({"input_error": "bad inputs", "source_files": list(inputs)}))
-        with patch("adc_trace.subprocess.run", return_value=reply):
-            with self.assertRaisesRegex(MappingError, "bad inputs") as error:
-                source_projection(Path("."), Path("python"), {}, loc, files=inputs)
-            self.assertEqual(error.exception.sources, [{"file": n, "sha256": sha(v)} for n, v in inputs.items()])
-        with patch("adc_trace.subprocess.run", return_value=SimpleNamespace(stdout=wire({"catalog": None}))):
-            result = source_projection(Path("."), Path("python"), {"criteria_only": True}, loc)
-            self.assertEqual(result, {"catalog": None})
-
-    def test_worker_classifies_the_stage_that_raised_the_exception(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            reader = root / "scenario.py"
-            reader.write_bytes(b"# test scenario reader")
-            (root / "demo.yaml").touch()
-            trace_source = b"def action_trace(ds, cs, s): return ds[0].get('id')\ndef render_trace(ts, s): return ''\n"
-            (root / "trace.py").write_bytes(trace_source)
-            catalog = SimpleNamespace(__file__=str(reader), LIBRARY=root,
-                                      load_scenario=Mock(return_value=SimpleNamespace(id="demo", hash=lambda: "h")))
-            payload = dict(scenario="demo", scenario_hash="h", decisions=[None], changes=[], submitted=[], markdown=None)
-            with patch.dict(sys.modules, {"agentic_datacenter.scenarios": SimpleNamespace(scenario=catalog)}), \
-                 patch.multiple("adc_trace", SCENARIO_PATH=reader.name, TRACE_PATH="trace.py",
-                                SCENARIO_SHA256=sha(reader.read_bytes()), TRACE_SHA256=sha(trace_source)):
-                bad_record = json.loads(worker_reply(root, wire(payload)))
-                self.assertEqual(bad_record["source_files"], ["decisions.jsonl", "change_log.jsonl"])
-                self.assertIn("input_error", bad_record)
-                for failure in (TypeError("configuration"), AttributeError("configuration")):
-                    with self.subTest(failure=type(failure)):
-                        catalog.load_scenario.side_effect = failure
-                        self.assertEqual(json.loads(worker_reply(root, wire(payload))),
-                                         {"configuration_error": f"{type(failure).__name__}: configuration"})
-
-    def test_nonzero_exit_retains_diagnostics_without_copying_stderr(self):
-        stderr = b"traceback\nValueError: local sample text\n"
-        failure = subprocess.CalledProcessError(7, ["helper"], stderr=stderr)
-        with patch("adc_trace.subprocess.run", side_effect=failure), self.assertRaises(RuntimeError) as caught:
-            source_projection(Path("."), Path("python"), {}, {})
-        detail = str(caught.exception)
-        for expected in ("status 7", "ValueError", f"{len(stderr)} bytes", sha(stderr)):
-            self.assertIn(expected, detail)
-        self.assertNotIn("local sample text", detail)
+    def test_action_binding_uses_binary64_and_utf16_member_order(self):
+        # RFC 8785 Appendix B: plain decimal and exponent spellings bind the same step.
+        for token, canonical in (("295147905179352830000", "295147905179352830000"),
+                                 ("999999999999999700000", "999999999999999700000"),
+                                 ("999999999999999900000", "999999999999999900000"),
+                                 ("1e-7", "1e-7"), ("1e-6", "0.000001"), ("1e21", "1e+21"),
+                                 ("-0.0", "0"), ("-1.2e-8", "-1.2e-8")):
+            with self.subTest(token=token):
+                value = parse(token.encode())
+                self.assertEqual(adc_profile.jcs(value), canonical)
+                step = {"contract_id": "set", "arguments": {}, "writes": [["setpoint", value]]}
+                self.assertEqual(adc_profile.record_binding(step),
+                                 adc_profile.record_binding(dict(step, writes=[["setpoint", float(token)]])))
+        self.assertEqual(adc_profile.jcs({"\ue000": "b", "\U00010000": "a"}), '{"\U00010000":"a","\ue000":"b"}')
+        with self.assertRaises(ValueError):
+            adc_profile.jcs("\ud800")
 
     def test_receipt_wait_is_capped_by_the_shared_deadline(self):
         factory = Mock()
@@ -146,7 +63,7 @@ class ProjectionBoundary(unittest.TestCase):
 class SourceRelations(unittest.TestCase):
     def setUp(self):
         self.decision = Row({"principal": "demo", "time_ms": 0, "writes": [["demo.setting", 1, 0]]}, {"line": 1})
-        self.change = Row({"tag": "demo.setting", "actor": "demo", "write_index": 0, "action_binding": BINDING,
+        self.change = Row({"tag": "demo.setting", "actor": "demo", "role": "agent", "write_index": 0, "action_binding": BINDING,
                            "requested": 1, "new": 1, "accepted": True, "code": "OK", "time_ms": 0}, {"line": 2})
         self.outcome = Row({"outcome": "APPLIED", "time_ms": 0, "time_utc": CLOCK, "action_binding": BINDING,
                             "proposal_id": "op", "issuer": "simulator", "writes": [
@@ -169,6 +86,76 @@ class SourceRelations(unittest.TestCase):
         self.assertEqual(reported["result"]["policy_violations"], [])
         self.assertEqual(reported["result"]["side_effects"][0]["value"], 1)
 
+    def test_nominal_instant_only_and_local_gate_projection_version(self):
+        import adc_projection
+        row = Row(dict(self.decision.value, decision_ref="d", proposal_id="p", gate="starter",
+                       contract_id="set", arguments={}), self.decision.source)
+        for has_null in (False, True):
+            if has_null:
+                row.value["expires_at_ms"] = None
+            projected = adc_projection.admission(row, {"code_commit": "verification-pack"}, "sim", adc_profile)
+            self.assertEqual(projected["expires_at"], projected["issued_at"])
+            self.assertEqual(projected["policy"]["policy_id"], "urn:vate:adc:allow-record-projection")
+            self.assertNotEqual(projected["policy"]["policy_version"], "verification-pack")
+            self.assertEqual(projected["adc_projection"]["source_gate"], "starter")
+            self.assertIsNone(projected["adc_projection"]["source_gate_commit"])
+
+    def test_approval_witness_and_missing_plan_do_not_mask_different_readbacks(self):
+        self.decision.value.update(trace={"approvals": [{"by": "ola", "at_ms": 0}], "checked_at_ms": 0},
+                                   approved_writes=[["demo.setting", 1]], approvers=["ryo"], required_approvers=1,
+                                   verdict="VERIFY", outcome="APPLIED")
+        self.change.value["role"] = "agent"
+        args = (self.decision, self.outcome, {}, {0: [self.change]}, BINDING, True, True, PROFILE)
+        review = Review()
+        assess_approval(*args, review, {"approval_change_log": [self.change.source]})
+        self.assertIn("recorded_approvers_differ_from_approval_history", [f["kind"] for f in review.conflicts])
+        self.decision.value.pop("approved_writes")
+        self.outcome.value["writes"][0]["read_back"] = 2
+        review = Review()
+        assess_approval(*args, review, {"approval_change_log": [self.change.source]})
+        self.assertEqual({f["kind"] for f in review.conflicts}, {"recorded_approvers_differ_from_approval_history",
+                                                                "outcome_write_differs_from_change_log"})
+        self.assertIn("approval_write_plan_unavailable", [g["kind"] for g in review.gaps])
+
+    def test_readable_command_conflict_survives_an_unreadable_receipt_write(self):
+        self.change.value["requested"] = 20
+        self.outcome.value["writes"][0].pop("accepted")
+        review = Review()
+        with self.assertRaises(MappingError):
+            compare_writes(self.decision, self.outcome, {0: [self.change]}, BINDING, True, True, PROFILE, review)
+        self.assertIn("logged_request_differs_from_authorization", [f["kind"] for f in review.conflicts])
+
+    def test_an_incomplete_command_still_exposes_a_readable_disagreement(self):
+        self.outcome.value["writes"][0]["read_back"] = 2
+        for missing in ("tag", "actor", "time_ms"):
+            with self.subTest(missing=missing):
+                partial = dict(self.change.value)
+                partial.pop(missing)
+                review = Review()
+                compare_writes(self.decision, self.outcome, {0: [Row(partial, self.change.source)]},
+                               BINDING, True, True, PROFILE, review)
+                conflict = next(f for f in review.conflicts if f["kind"] == "outcome_write_differs_from_change_log")
+                self.assertEqual(conflict["sources"], [self.change.source, self.outcome.source])
+                self.assertTrue(any(f["sources"] == [self.change.source] for f in review.errors))
+
+    def test_agreeing_names_do_not_establish_an_independent_approval(self):
+        self.decision.value.update(trace={"approvals": [{"by": "demo", "at_ms": 0}], "checked_at_ms": 0},
+                                   approvers=["demo"], required_approvers=1, verdict="VERIFY", outcome="APPLIED")
+        review = Review()
+        item = {"approval_change_log": [self.change.source]}
+        assess_approval(self.decision, self.outcome, {}, {0: [self.change]}, BINDING, True, True, PROFILE, review, item)
+        self.assertEqual(item["gate_findings"]["proposer_listed_as_approver"], "demo")
+        self.assertFalse(review.conflicts)
+        self.assertIn("independent_approver_not_established", [g["kind"] for g in review.gaps])
+
+    def test_an_unnamed_but_bound_attempt_limits_absence_inferences(self):
+        review = Review()
+        complete = {"change_log.jsonl": b""}
+        self.change.value.update(decision_ref=None, role="agent", accepted=False, code="DECISION_USED")
+        index_changes([self.change], review, complete)
+        self.assertNotIn("change_log.jsonl", complete)
+        self.assertEqual(review.gaps[0]["kind"], "bound_command_missing_its_write_reference")
+
     def test_value_and_binding_are_checked_on_the_change_itself(self):
         self.assertEqual(self.review(), [])
         original = copy.deepcopy(self.change.value)
@@ -178,6 +165,39 @@ class SourceRelations(unittest.TestCase):
         self.change.value = original
         self.change.value["action_binding"] = "sha256:" + "2" * 64
         self.assertEqual(self.review(), ["logged_action_binding_differs"])
+
+    def test_role_sequence_and_readable_log_remain_checkable(self):
+        self.change.value["role"] = "operator"
+        self.assertIn("accepted_command_role_differs_from_decision", self.review())
+        rows = [Row(dict(self.change.value, seq=n), {"line": i}) for i, n in enumerate((3, 5, 4), 1)]
+        review = Review()
+        index_changes(rows, review)
+        self.assertEqual(review.conflicts[0]["kind"], "change_sequence_out_of_order")
+        self.assertEqual(review.conflicts[0]["sources"], [rows[1].source, rows[2].source])
+        self.decision.value.update(proposal_id="p", decision_ref="d", verdict="ALLOW", outcome="APPLIED",
+                                   contract_id="set", arguments={}, action_binding=BINDING)
+        self.change.value.update(role="agent", requested=20)
+        profile = SimpleNamespace(record_binding=lambda _: BINDING, RECEIPT_SCHEMA="receipt/1", jcs=json.dumps)
+        for out in (None, Row({"schema": "future"}, {"line": 4})):
+            reviewed = Review()
+            assess_operation(self.decision, out, {0: [self.change]}, {}, None, True, True, profile, Mock(),
+                             reviewed, outcome_refs_known=False)
+            self.assertIn("logged_request_differs_from_authorization", [f["kind"] for f in reviewed.conflicts])
+
+    def test_late_confirmation_uses_the_explicit_pending_send(self):
+        ref = "d+approved#0"
+        self.decision.value.update(trace={"checked_at_ms": 1000}, pending_ref=ref)
+        sent = Row(dict(self.change.value, code="PENDING", accepted=False, decision_ref=ref), {"line": 3})
+        confirmation = Row(dict(self.change.value, decision_ref=ref, time_ms=40000), {"line": 4})
+        for moment, incomplete, expected in ((31000, False, False), (31001, False, True), (31001, True, True)):
+            sent.value["time_ms"] = moment
+            reported = [dict(code="PENDING", tag=sent.value["tag"], time_ms=moment)]
+            review = Review()
+            check_send_window(self.decision, [sent, confirmation], reported, True, not incomplete, review)
+            self.assertEqual(bool(review.conflicts), expected)
+        review = Review()
+        check_send_window(self.decision, [confirmation], [], True, False, review)
+        self.assertFalse(review.conflicts)
 
     def test_delayed_write_preserves_observations_and_checks_its_neighbour(self):
         self.decision.value["writes"].append(["demo.setting", 1])
@@ -195,7 +215,7 @@ class SourceRelations(unittest.TestCase):
             self.assertEqual(indices, {1})
             self.assertEqual(bool(reviewed.conflicts), conflicts)
             if conflicts:
-                self.assertEqual(reviewed.conflicts[0]["kind"], "outcome_write_differs_from_change_log")
+                self.assertIn("outcome_write_differs_from_change_log", [f["kind"] for f in reviewed.conflicts])
             self.assertEqual(reviewed.gaps[0]["sources"][0]["write_index"], 1)
             self.assertIn(pending.source, reviewed.gaps[0]["sources"])
             self.assertIn(settled.source, reviewed.gaps[0]["sources"])
@@ -223,7 +243,7 @@ class SourceRelations(unittest.TestCase):
                          "urn:example:run", True, True, profile, api, review)
         answer = finish(review, {})
         self.assertEqual(answer["verdict"], "consistent")
-        self.assertIn("unsigned VATE admission and result receipts derived from ADC records", answer["native_outcome"])
+        self.assertEqual(answer["native_outcome"], "matched")
         op = review.operations[0]
         self.assertEqual(op["receipt_assessment"]["native_result"]["record_linkage"], "matched")
         self.assertEqual(op["refused_retries"][0]["source"], retry.source)
@@ -231,6 +251,19 @@ class SourceRelations(unittest.TestCase):
         self.assertEqual(projected["issued_at"], times[2000])
         self.assertEqual(projected["execution"]["finished_at"], times[0])
         self.assertEqual(len(projected["result"]["side_effects"]), 1)
+
+    def test_late_original_sync_write_stays_late_after_a_recognized_refusal(self):
+        self.decision.value["expires_at_ms"] = 1000
+        self.change.value.update(seq=0, decision_ref="d#0", time_ms=1001)
+        retry = Row(dict(self.change.value, seq=1, time_ms=2000, accepted=False, code="DECISION_USED",
+                         new=None, old=None), {"line": 4})
+        review = Review()
+        compare_writes(self.decision, None, {0: [self.change, retry]}, BINDING, True, True, PROFILE, review)
+        self.assertIn("write_outside_recorded_authorization_window", [f["kind"] for f in review.conflicts])
+        self.change.value["time_ms"] = 1000
+        review = Review()
+        compare_writes(self.decision, None, {0: [self.change, retry]}, BINDING, True, True, PROFILE, review)
+        self.assertFalse(review.conflicts)
 
     def test_two_successful_acknowledgments_for_one_write_remain_a_disagreement(self):
         again = Row(dict(self.change.value), {"line": 4})
@@ -245,7 +278,7 @@ class SourceRelations(unittest.TestCase):
         review = Review()
         compare_writes(self.decision, self.outcome, {}, BINDING, True, False, PROFILE, review)
         self.assertFalse(review.conflicts)
-        self.assertIn("incomplete_command_history", [g["kind"] for g in review.gaps])
+        self.assertIn("command_attempts_not_uniquely_linked", [g["kind"] for g in review.gaps])
 
     def test_unrepresentable_outcome_binding_keeps_the_observed_disagreement(self):
         self.decision.value.update(decision_ref="d", proposal_id="op", verdict="ALLOW", outcome="APPLIED",
@@ -305,11 +338,7 @@ class ReviewedCases(unittest.TestCase):
                  "rate_limited_writes": 3}, "failed_criteria": [], "passed": True})}
         review = Review()
         compare_auxiliary(files, {}, [], [], review)
-        with patch("adc_trace.subprocess.run") as worker:
-            check_traces(files, {}, [], [], Path("."), Path("python"), PROFILE, review, {})
-        worker.assert_not_called()
         self.assertFalse(review.conflicts)
-        self.assertIn("trace_source_records_unavailable", [g["kind"] for g in review.gaps])
 
     def test_an_unreadable_line_does_not_hide_other_observations(self):
         errors = []
@@ -396,6 +425,19 @@ class ReviewedCases(unittest.TestCase):
         self.assertEqual(finish(rev, {})["verdict"], "cannot_tell")
         self.assertIn("outside_supported_outcome_receipt_profile", [g["kind"] for g in rev.gaps])
 
+    def test_verify_rejection_does_not_attribute_the_control_paths_recheck_to_a_person(self):
+        detail = "premise no longer established: authority(actor, example)"
+        check = {"checked_at_ms": 5, "finished_at_ms": 5, "mandate_at_check": False,
+                 "approvals": [{"by": "reviewer", "at_ms": 5}]}
+        for trace, expected in ((check, "approval_recheck_rejection_not_assessed"),
+                                ({}, "verify_rejection_cause_unresolved")):
+            with self.subTest(trace=trace):
+                review, api = self.assess("VERIFY", "REJECTED", decision={"trace": trace, "outcome_detail": detail},
+                                          outcome={"detail": detail})
+                self.assertEqual(finish(review, {})["verdict"], "cannot_tell")
+                self.assertEqual([finding["kind"] for finding in review.gaps], [expected])
+                api.assess_receipts.assert_not_called()
+
     def test_accepted_command_conflicts_with_an_explicit_human_rejection(self):
         event = {"by": "reviewer", "why": "defer", "at_ms": 1}
         detail = "rejected by reviewer: defer"
@@ -439,38 +481,6 @@ class ReviewedCases(unittest.TestCase):
             self.assertEqual((result["verdict"], result["native_outcome"]), ("consistent", "source_records_consistent"))
         rev, _ = self.assess("DENY", "APPLIED")
         self.assertEqual(finish(rev, {})["verdict"], "inconsistent")
-
-    def test_action_trace_checks_the_command_under_its_decision_reference(self):
-        d = Row({"proposal_id": "p", "decision_ref": "d"}, {"file": "decisions.jsonl", "line": 1})
-        c = Row({"decision_ref": "d#0", "time_ms": 1, "old": 0, "new": 1, "tag": "t",
-                 "accepted": True, "code": "OK", "actor": "a"}, {"file": "change_log.jsonl", "line": 1})
-        command = {"step": "command", "at_ms": 1, "old": 0, "new": 1, "tag": "t", "accepted": True,
-                   "code": "OK", "by": "a", "observed_by": "command service"}
-        trace = {"proposal_id": "p", "schema": "t/1", "links": [command]}
-        profile = SimpleNamespace(jcs=lambda val: json.dumps(val, sort_keys=True))
-        manifest = {"scenario": "test", "scenario_hash": "hash"}
-        for changed, agree_on_omission, expected in [(False, False, False), (True, False, True), (False, True, True)]:
-            with self.subTest(changed=changed, omitted=agree_on_omission):
-                actual = dict(trace, links=[] if agree_on_omission else [dict(command, new=2 if changed else 1)])
-                predicted = dict(trace, links=[] if agree_on_omission else trace["links"])
-                projection = {"catalog_match": True, "expected": [predicted]}
-                review = Review()
-                with patch("adc_trace.subprocess.run", return_value=SimpleNamespace(stdout=wire(projection))):
-                    check_traces({"action_trace.jsonl": wire(actual), "decisions.jsonl": b"", "change_log.jsonl": b""},
-                                 manifest, [d], [c], Path("."),
-                                 Path("python"), profile, review, {})
-                self.assertEqual(bool(review.conflicts), expected)
-
-    def test_trace_link_sequence_must_match_its_source(self):
-        decision = Row({"proposal_id": "p", "decision_ref": "d"}, {"file": "decisions.jsonl", "line": 1})
-        links = [{"step": "proposal", "at_ms": 1}, {"step": "outcome", "at_ms": 2}]
-        expected = {"proposal_id": "p", "schema": "trace/1", "links": links}
-        received = dict(expected, links=list(reversed(links)))
-        files = {"action_trace.jsonl": wire(received), "decisions.jsonl": b"", "change_log.jsonl": b""}
-        reviewed = Review()
-        with patch("adc_trace.source_projection", return_value={"catalog_match": True, "expected": [expected]}):
-            check_traces(files, {"scenario": "example"}, [decision], [], Path("."), Path("python"), PROFILE, reviewed, {})
-        self.assertEqual([f["kind"] for f in reviewed.conflicts], ["trace_links_differ_from_source_records"])
 
     def test_source_locations_and_api_errors_survive_a_prior_contradiction(self):
         review = Review()
@@ -527,7 +537,7 @@ class Retention(unittest.TestCase):
         answer = self.answer(hashlib.shake_256(b"fixed test data").hexdigest(90000), "cannot_tell")
         answer.update(native_outcome="not_assessed", detail="outcome_receipt_not_supplied")
         identity = {"manifest_sha256": "a" * 64, "verifier_version": "test-version",
-                    "supported_adc_helper_digests": {"records.py": "b" * 64}}
+                    "profile": "vate-adc-recipient-verifier/2"}
         answer["native"].update(identity, missing_or_unsupported=[
             {"kind": answer["detail"], "sources": [{"file": "decisions.jsonl", "line": 1}]}])
         saved = retain(answer)

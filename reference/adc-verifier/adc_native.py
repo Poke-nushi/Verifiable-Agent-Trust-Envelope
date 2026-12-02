@@ -43,7 +43,7 @@ def retain(answer, directory=None):
     digest = sha(raw)
     envelope = {"format": FORMAT, "sha256": digest, "bytes": len(raw),
                 "record_counts": native.get("record_counts", {})}
-    for field in ("manifest_sha256", "verifier_version", "adc_reference_commit", "supported_adc_helper_digests"):
+    for field in ("manifest_sha256", "verifier_version", "profile"):
         if field in native:
             envelope[field] = native[field]
     for name in ("record_conflicts", "missing_or_unsupported", "processing_errors"):

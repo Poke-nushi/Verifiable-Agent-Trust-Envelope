@@ -114,11 +114,9 @@ def snapshot(path):
         if "schema_version" in manifest and (type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1):
             return manifest, manifest_hash, {}
         declared = manifest.get("files")
-        missing = sorted(REQUIRED_FILES - declared.keys()) if isinstance(declared, dict) else sorted(REQUIRED_FILES)
-        absent = sorted(REQUIRED_FIELDS - manifest.keys())
-        if missing or absent:
-            raise IntegrityError("manifest omits required ADC bundle fields or files",
-                                 {"manifest_sha256": manifest_hash, "missing_fields": absent, "unlisted_required": missing})
+        if "files" not in manifest:
+            return manifest, manifest_hash, {}
+        need(isinstance(declared, dict), "manifest file inventory must be an object")
         need(len(declared) <= 64, "file inventory exceeds reader limit")
         for name, digest in declared.items():
             need(name not in (".", "..", "manifest.json") and re.fullmatch(r"[A-Za-z0-9_.-]+", name),

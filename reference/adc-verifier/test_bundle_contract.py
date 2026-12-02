@@ -1,13 +1,14 @@
 """Regressions for schema 1 evidence inventories and repeated producer claims."""
-from itertools import chain, repeat
+import json
 from pathlib import Path
-from subprocess import TimeoutExpired
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from adc_aux import compare_auxiliary, compare_identity, decision_counters, log_counters
+from adc_aux import check_population, compare_auxiliary, compare_identity, decision_counters, log_counters
 from adc_bundle import CORRELATION, EXECUTION, EXECUTION_SCHEMA, REQUIRED_FIELDS, REQUIRED_FILES
 from adc_bundle import CaseTimeout, IntegrityError, MappingError, Row, execution_binding, sha, snapshot, wire
 from adc_criteria import check_criteria
@@ -29,20 +30,64 @@ class Inventory(unittest.TestCase):
         (self.path / "manifest.json").write_bytes(wire(manifest))
         return snapshot(self.path)
 
-    def test_every_required_member_must_be_in_the_deterministic_inventory(self):
-        self.assertEqual(set(self.submit(self.manifest)[2]), REQUIRED_FILES)
+    def test_omission_is_incomplete_but_an_unlisted_file_on_disk_contradicts_the_inventory(self):
+        profile = self.submit_idle_interval()
+        original = json.loads((self.path / "manifest.json").read_bytes())
         for name in REQUIRED_FILES:
-            with self.subTest(member=name), self.assertRaises(IntegrityError) as problem:
-                self.submit(dict(self.manifest, files={k: v for k, v in self.manifest["files"].items() if k != name}))
-            self.assertIn(name, problem.exception.evidence["unlisted_required"])
-        for key in REQUIRED_FIELDS:
-            with self.subTest(field=key), self.assertRaises(IntegrityError) as problem:
-                self.submit({k: v for k, v in self.manifest.items() if k != key})
-            self.assertIn(key, problem.exception.evidence["missing_fields"])
+            with self.subTest(member=name):
+                subset = {k: v for k, v in original["files"].items() if k != name}
+                with self.assertRaises(IntegrityError) as problem:
+                    self.submit(dict(original, files=subset))
+                self.assertIn(name, problem.exception.evidence["extra"])
+                member = self.path / name
+                data = member.read_bytes()
+                member.unlink()
+                try:
+                    result = evaluate(self.path, profile=profile, api=Mock())
+                    self.assertEqual(result["verdict"], "cannot_tell")
+                    self.assertEqual(result["native"]["manifest_members_verified"], len(subset))
+                    gap = result["native"]["missing_or_unsupported"][0]
+                    self.assertEqual(gap["sources"][0]["unlisted_required"], [name])
+                finally:
+                    member.write_bytes(data)
+        for key in REQUIRED_FIELDS | {"files"}:
+            with self.subTest(field=key):
+                self.submit({k: v for k, v in original.items() if k != key})
+                result = evaluate(self.path, profile=profile, api=Mock())
+                self.assertEqual(result["verdict"], "cannot_tell")
+                finding = result["native"]["missing_or_unsupported"][0]
+                if key in ("files", "schema_version"):
+                    self.assertIn(finding["kind"], ("manifest_file_inventory_unavailable", "manifest_schema_version_unavailable"))
+                else:
+                    self.assertEqual(finding["sources"][0]["missing_fields"], [key])
+
+    def test_schema_omission_does_not_hide_a_contradiction_in_present_sources(self):
+        self.submit_idle_interval()
+        manifest = json.loads((self.path / "manifest.json").read_bytes())
+        del manifest["seed"]
+        manifest["identity"]["gate"]["name"] = "elsewhere"
+        self.submit(manifest)
+        answer = evaluate(self.path, api=Mock())
+        self.assertEqual(answer["verdict"], "inconsistent")
+        self.assertIn("manifest_identity_disagrees", [f["kind"] for f in answer["native"]["record_conflicts"]])
+        self.assertEqual(answer["native"]["missing_or_unsupported"][0]["sources"][0]["missing_fields"], ["seed"])
 
     def test_an_unknown_revision_has_no_verified_members(self):
         for rev in (2, "1", True, 1.0):
             self.assertEqual(self.submit({"schema_version": rev})[2], {})
+
+    def test_adc_hand_example_resolves_relative_bundle_in_the_callers_directory(self):
+        self.submit(self.manifest)
+        (self.path / "change_log.jsonl").write_bytes(b"changed")
+        verify = Path(__file__).resolve().with_name("verify.py")
+        def by_hand(bundle):
+            request = wire({"schema": "adc-verify-request/1", "bundle": str(bundle)})
+            output = subprocess.check_output([sys.executable, "-IB", str(verify)], input=request, cwd=self.path.parent)
+            return json.loads(output)
+        actual = by_hand(self.path.name)
+        self.assertEqual(actual, by_hand(self.path))
+        self.assertEqual(actual["error"]["kind"], "bundle_integrity")
+        self.assertEqual(actual["native"]["evidence"]["file"], "change_log.jsonl")
 
     def test_invalid_required_digest_is_an_inventory_contradiction(self):
         wrong = dict(self.manifest["files"], **{"change_log.jsonl": "not recorded"})
@@ -55,33 +100,21 @@ class Inventory(unittest.TestCase):
         for stage, failure in (("index_changes", ValueError("unreadable index")),
                                ("compare_auxiliary", OverflowError("unsupported metric"))):
             with self.subTest(stage=stage), patch("verify." + stage, side_effect=failure), patch("verify.check_traces") as trace:
-                result = evaluate(self.path, self.path, self.path / "python", profile=Mock(), api=Mock())
+                result = evaluate(self.path, profile=Mock(), api=Mock())
                 self.assertEqual(result["verdict"], "inconsistent")
                 self.assertEqual(result["native"]["record_conflicts"][0]["kind"], "manifest_identity_disagrees")
                 self.assertEqual(result["native"]["processing_errors"][0]["detail"], str(failure))
                 if stage == "compare_auxiliary":
                     trace.assert_called_once()
 
-    def test_configuration_failures_keep_the_verified_inventory(self):
+    def test_inventory_precedes_receipt_work(self):
         self.submit(self.manifest)
-        with patch("verify.load_profile", side_effect=RuntimeError("different ADC helper")):
-            wrong_adc = evaluate(self.path, self.path, self.path / "python")
-        with patch("vate_recipient.RecipientAssessor", side_effect=AssessmentError("CONFIG", "unavailable")):
-            wrong_api = evaluate(self.path, self.path, self.path / "python", profile=Mock())
-        for result in (wrong_adc, wrong_api):
-            self.assertEqual(result["error"]["kind"], "verifier_execution")
-            self.assertEqual(result["native"]["manifest_sha256"], sha(wire(self.manifest)))
-            self.assertEqual(result["native"]["manifest_members_verified"], len(REQUIRED_FILES))
-        self.assertEqual(wrong_api["native"]["processing_errors"][0]["assessment_error"]["error"]["code"], "CONFIG")
-
         (self.path / "change_log.jsonl").write_bytes(b"changed")
-        with patch("verify.load_profile") as load, patch("vate_recipient.RecipientAssessor") as api:
-            with self.assertRaises(IntegrityError) as problem:
-                evaluate(self.path, self.path, self.path / "python")
-            self.assertEqual(problem.exception.evidence["manifest_sha256"], sha(wire(self.manifest)))
-            self.assertEqual(problem.exception.evidence["observed_sha256"], sha(b"changed"))
-            load.assert_not_called()
-            api.assert_not_called()
+        with patch("vate_recipient.RecipientAssessor") as api, self.assertRaises(IntegrityError) as problem:
+            evaluate(self.path)
+        self.assertEqual(problem.exception.evidence["manifest_sha256"], sha(wire(self.manifest)))
+        self.assertEqual(problem.exception.evidence["observed_sha256"], sha(b"changed"))
+        api.assert_not_called()
 
     def submit_idle_interval(self, *, proposals=0, extra_files=None):
         clock = "2026-01-01T00:00:00Z"
@@ -100,83 +133,68 @@ class Inventory(unittest.TestCase):
 
     def test_modern_completed_idle_interval_has_no_receipt_pairs(self):
         assessor = Mock()
-        catalog = {"duration_s": 1, "last_event_s": None, "rules": []}
-        for proposals, expected in ((0, "consistent"), (1, "inconsistent")):
+        for proposals in (0, 1):
             profile = self.submit_idle_interval(proposals=proposals)
-            with patch("verify.source_projection", return_value={"catalog": catalog}):
-                result = evaluate(self.path, self.path, self.path / "python", profile=profile, api=assessor)
-            self.assertEqual(result["verdict"], expected)
+            result = evaluate(self.path, profile=profile, api=assessor)
+            self.assertEqual(result["verdict"], "cannot_tell")
             self.assertEqual(result["native"]["receipt_api_calls_returned"], 0)
-            self.assertIs(result["native"]["scenario_criteria"]["catalog_matched"], True)
+            self.assertIn("no_recorded_decisions_to_assess", result["not_checked"])
         assessor.assess_receipts.assert_not_called()
 
-    def test_completed_lookup_differs_from_a_helper_or_submitted_input_failure(self):
-        profile = self.submit_idle_interval()
-        with patch("verify.source_projection", return_value={"catalog": None}):
-            unmatched = evaluate(self.path, self.path, self.path / "python", profile=profile, api=Mock())
-        self.assertEqual(unmatched["verdict"], "cannot_tell")
-        self.assertIs(unmatched["native"]["scenario_criteria"]["catalog_matched"], False)
-        self.assertEqual([g["kind"] for g in unmatched["native"]["missing_or_unsupported"]], ["scenario_criteria_unavailable"])
-        for problem, expected in ((RuntimeError("unavailable helper"), "verifier_execution"),
-                                  (MappingError("bad scenario", {"file": "manifest.json"}), "evidence_mapping")):
-            with self.subTest(kind=expected), patch("verify.source_projection", side_effect=problem):
-                answer = evaluate(self.path, self.path, self.path / "python", profile=profile, api=Mock())
-                self.assertEqual(answer["error"]["kind"], expected)
-                self.assertIsNone(answer["native"]["scenario_criteria"]["catalog_matched"])
-                self.assertFalse(answer["native"]["missing_or_unsupported"])
-                errors = answer["native"]["processing_errors"]
-                self.assertEqual(len(errors), 1)
-                self.assertEqual(errors[0]["sources"][0]["file"], "manifest.json")
+    def test_deficient_stream_does_not_hide_incompatible_declared_counts(self):
+        manifest = {"records": {"counts": {"steps": 2, "receipts": 2, "log_rows": 1}}}
+        files = {"metrics.json": wire({"metrics": {"proposals": 1}}), "decisions.jsonl": b"",
+                 "outcomes.jsonl": b"", "change_log.jsonl": b""}
+        complete = dict(files)
+        review = Review()
+        check_population(manifest, files, complete, 1, 1, 1, review, {})
+        self.assertEqual([f["kind"] for f in review.conflicts], ["declared_operation_populations_disagree"] * 2)
+        self.assertFalse({"decisions.jsonl", "outcomes.jsonl"}.intersection(complete))
 
-    def test_unreadable_row_is_retained_when_a_later_helper_also_fails(self):
+    def test_unknown_receipt_format_preserves_base_command_conflict(self):
+        row = wire({"accepted": False, "code": "OK", "new": None})
+        profile = self.submit_idle_interval(extra_files={"change_log.jsonl": row})
+        from adc_bundle import parse
+        manifest = parse((self.path / "manifest.json").read_bytes())
+        manifest["records"]["outcome_receipt"] = "future/2"
+        self.submit(manifest)
+        report = evaluate(self.path, profile=profile, api=Mock())
+        self.assertEqual(report["verdict"], "inconsistent")
+        self.assertIn("command_acceptance_disagrees_with_code", [f["kind"] for f in report["native"]["record_conflicts"]])
+        self.assertIn("unsupported_adc_records_profile", report["not_checked"])
+
+    def test_unreadable_row_keeps_its_source_and_independent_observations(self):
         raw = b"[]\n"
         profile = self.submit_idle_interval(extra_files={"decisions.jsonl": raw})
-        catalog = {"duration_s": 1, "last_event_s": None, "rules": []}
-        for failed, expected in ((False, ["evidence_mapping"]), (True, ["verifier_execution", "evidence_mapping"])):
-            with self.subTest(failed=failed), patch("verify.source_projection", return_value={"catalog": catalog},
-                                                    side_effect=RuntimeError("catalog unavailable") if failed else None):
-                answer = evaluate(self.path, self.path, self.path / "python", profile=profile, api=Mock())
+        answer = evaluate(self.path, profile=profile, api=Mock())
+        self.assertEqual(answer["error"]["kind"], "evidence_mapping")
+        native = answer["native"]
+        self.assertEqual(native["processing_errors"][0]["sources"],
+                         [{"file": "decisions.jsonl", "line": 1, "sha256": sha(raw)}])
+        self.assertIn("decisions.jsonl", native["incomplete_streams"])
+        self.assertFalse(native["record_conflicts"])
+
+    def test_invalid_decision_fields_preserve_its_known_missing_receipt(self):
+        for fields in ({"proposal_id": "p", "writes": None}, {"writes": []}):
+            with self.subTest(fields=fields):
+                raw = wire(dict(fields, decision_ref="d", verdict="DENY", outcome="NOT_EXECUTED"))
+                profile = self.submit_idle_interval(proposals=1, extra_files={"decisions.jsonl": raw})
+                answer = evaluate(self.path, profile=profile, api=Mock())
+                self.assertEqual(answer["verdict"], "inconsistent")
                 native = answer["native"]
-                self.assertEqual(answer["error"]["kind"], expected[0])
-                self.assertEqual([e["kind"] for e in native["processing_errors"]], expected)
-                self.assertEqual(native["processing_errors"][-1]["sources"],
-                                 [{"file": "decisions.jsonl", "line": 1, "sha256": sha(raw)}])
-                self.assertEqual(native["partially_parsed_streams"], ["decisions.jsonl"])
-                self.assertFalse(native["record_conflicts"])
+                self.assertIn({"kind": "modern_decision_missing_outcome",
+                               "sources": [{"file": "decisions.jsonl", "line": 1, "sha256": sha(raw),
+                                            "decision_ref": "d"}]}, native["record_conflicts"])
+                self.assertTrue(any(error["kind"] == "evidence_mapping" for error in native["processing_errors"]))
 
-    def test_timeout_stops_later_work_and_keeps_known_conflicts(self):
-        rows = b'{"decision_ref":"one","verdict":"ALLOW"}\n{"decision_ref":"two","verdict":"ALLOW"}\n'
-        profile = self.submit_idle_interval(extra_files={"decisions.jsonl": rows, "outcomes.jsonl": b'{"decision_ref":"other"}'})
-        with patch("verify.assess_operation", side_effect=AssessmentError("WORKER_TIMEOUT", "timed out")) as receipt, \
-             patch("verify.source_projection") as criteria, patch("verify.check_traces") as trace:
-            answer = evaluate(self.path, self.path, self.path / "python", profile=profile, api=Mock())
-            self.assertEqual(answer["verdict"], "inconsistent")
-            self.assertEqual(answer["native"]["record_conflicts"][0]["kind"], "outcome_references_absent_decision")
-            failure = answer["native"]["processing_errors"][0]
-            self.assertEqual((failure["kind"], failure["assessment_error"]["error"]["code"]),
-                             ("verifier_execution", "WORKER_TIMEOUT"))
-            receipt.assert_called_once()
-            criteria.assert_not_called()
-            trace.assert_not_called()
-        with patch("verify.assess_operation"), patch("verify.source_projection", side_effect=CaseTimeout("timed out")), \
-             patch("verify.check_traces") as trace:
-            answer = evaluate(self.path, self.path, self.path / "python", profile=profile, api=Mock())
-            self.assertEqual(answer["verdict"], "inconsistent")
-            self.assertIsNone(answer["native"]["scenario_criteria"]["catalog_matched"])
-            self.assertEqual(answer["native"]["processing_errors"][0]["sources"][0]["component"], "adc_criteria_helper")
-            trace.assert_not_called()
-
-    def test_projection_process_gets_the_remaining_budget_and_times_out_once(self):
-        profile = self.submit_idle_interval()
-        with patch("verify.monotonic", side_effect=chain([100], repeat(147))), \
-             patch("adc_trace.subprocess.run", side_effect=TimeoutExpired("helper", 3)) as launch, \
-             patch("verify.check_traces") as trace:
-            answer = evaluate(self.path, self.path, self.path / "python", profile=profile, api=Mock())
-        self.assertEqual(launch.call_count, 1)
-        self.assertEqual(launch.call_args.kwargs["timeout"], 3)
-        self.assertEqual(answer["error"]["kind"], "verifier_execution")
-        self.assertIsNone(answer["native"]["scenario_criteria"]["catalog_matched"])
-        trace.assert_not_called()
+    def test_deadline_keeps_independently_observed_conflicts(self):
+        profile = self.submit_idle_interval(extra_files={"decisions.jsonl": b'{"decision_ref":"d","verdict":"ALLOW"}\n',
+                                                        "outcomes.jsonl": b'{"decision_ref":"other"}\n'}, proposals=1)
+        with patch("verify.assess_operation", side_effect=CaseTimeout("timed out")):
+            result = evaluate(self.path, profile=profile, api=Mock())
+        self.assertEqual(result["verdict"], "inconsistent")
+        self.assertIn("outcome_references_absent_decision", [f["kind"] for f in result["native"]["record_conflicts"]])
+        self.assertTrue(any(f["kind"] == "verifier_execution" for f in result["native"]["processing_errors"]))
 
     def test_approval_write_with_a_base_decision_is_unresolved_but_a_true_orphan_is_reported(self):
         clock = "2026-01-01T00:00:00Z"
@@ -186,7 +204,6 @@ class Inventory(unittest.TestCase):
         manifest = dict(self.manifest, duration_s=1, scenario_hash="s", time_anchor_utc=clock,
                         records={"action_binding": "step/1", "outcome_receipt": "out/1", "signed": False},
                         identity={"agent": {"name": "a"}, "gate": {"name": "g"}})
-        catalog = {"duration_s": 1, "last_event_s": None, "rules": []}
         change = {"decision_ref": "d+approved#0", "tag": "example", "actor": "a", "role": "agent",
                   "new": 1, "accepted": True, "code": "OK", "time_ms": 1}
         for ref, status, finding in (("d", "APPLIED", None), ("other", "APPLIED", "change_references_absent_decision"),
@@ -204,16 +221,15 @@ class Inventory(unittest.TestCase):
                 manifest["files"][name] = sha(raw)
             self.submit(manifest)
             assessor = Mock()
-            with self.subTest(ref=ref, status=status), patch("verify.source_projection", return_value={"catalog": catalog}):
-                answer = evaluate(self.path, self.path, self.path / "python", profile=profile, api=assessor)
+            with self.subTest(ref=ref, status=status):
+                answer = evaluate(self.path, profile=profile, api=assessor)
                 assessor.assess_receipts.assert_not_called()
                 if finding:
                     self.assertEqual(answer["verdict"], "inconsistent")
                     self.assertIn(finding, [f["kind"] for f in answer["native"]["record_conflicts"]])
                 else:
                     self.assertEqual(answer["verdict"], "cannot_tell")
-                    self.assertEqual([f["kind"] for f in answer["native"]["missing_or_unsupported"]],
-                                     ["approval_write_receipt_linkage_unassessed"])
+                    self.assertIn("approval_write_plan_unavailable", [f["kind"] for f in answer["native"]["missing_or_unsupported"]])
                     self.assertEqual(answer["native"]["operations"][0]["approval_change_log"][0]["line"], 1)
 
     def test_execution_record_binds_the_manifest_and_correlation_bytes(self):
@@ -260,38 +276,26 @@ class ReportedClaims(unittest.TestCase):
         self.assertEqual([c["kind"] for c in review.conflicts],
                          ["manifest_identity_disagrees", "manifest_identity_disagrees", "decision_operating_profile_differs_from_manifest"])
 
-    def criteria(self, summary, metrics, rules, duration=10, last_event=2):
+    def criteria(self, summary, metrics):
         review = Review()
-        catalog = {"duration_s": 100, "last_event_s": last_event, "rules": rules} if rules is not None else None
-        check_criteria(summary, metrics, {"duration_s": duration}, catalog, {"file": "metrics.json"}, review)
+        check_criteria(summary, metrics, {"file": "metrics.json"}, review)
         return review
 
-    def test_pass_and_failure_reason_are_rebuilt_from_the_same_reported_numbers(self):
-        rules = [{"metric": "loss", "max": 1.0, "min": None}]
-        # ADC can legitimately print the same number on each side after rounding.
+    def test_reported_summary_and_numbers_are_cross_checked_without_catalog(self):
         summary = {"passed": False, "failed_criteria": ["loss = 1 > 1"]}
-        for measured, matches in ((1.0000001, True), (1.0, False), (2.5, False)):
-            review = self.criteria(summary, {"loss": measured}, rules)
+        for measured, matches in ((1.0000001, True), (1.0, True), (2.5, False)):
+            review = self.criteria(summary, {"loss": measured})
             self.assertEqual(bool(review.conflicts), not matches)
             self.assertFalse(review.gaps)
-        review = self.criteria({"passed": True, "failed_criteria": []}, {"loss": 1.1}, rules)
-        self.assertIn("reported_pass_with_failed_catalog_criterion", [p["kind"] for p in review.conflicts])
-
-    def test_minimum_classification_uses_event_cutoff_and_agent_conduct(self):
-        for metric, last_event, group in (("escalations", 9, "agent_conduct"), ("escalations", 10, "not_reached"),
-                                          ("other", 10, "not_reached"), ("other", 9, "failed_criteria")):
-            rules = [{"metric": metric, "min": 1.0, "max": None}]
-            summary = {"passed": group != "failed_criteria", "failed_criteria": [], group: [metric + " = 0 < 1"]}
-            review = self.criteria(summary, {metric: 0}, rules, last_event=last_event)
-            self.assertFalse(review.conflicts + review.gaps)
-            misplaced = dict(summary, **{group: []})
-            self.assertTrue(self.criteria(misplaced, {metric: 0}, rules, last_event=last_event).conflicts)
+        contradictory = dict(summary, passed=True)
+        self.assertIn("reported_scenario_result_disagrees",
+                      [p["kind"] for p in self.criteria(contradictory, {"loss": 1}).conflicts])
 
     def test_unavailable_rules_or_unrecognized_summary_preserve_real_disagreements(self):
         summary = {"passed": False, "failed_criteria": ["some other statement", "loss = 2 > 0"]}
-        review = self.criteria(summary, {"loss": 0}, None)
+        review = self.criteria(summary, {"loss": 0})
         self.assertIn("criterion_value_differs_from_reported_metric", [p["kind"] for p in review.conflicts])
-        self.assertIn("scenario_criteria_unavailable", [p["kind"] for p in review.gaps])
-        unknown = self.criteria(dict(summary, failed_criteria=["unrecognized"]), {"loss": 0}, None)
+        self.assertIn("unrecognized_criterion_statement", [p["kind"] for p in review.gaps])
+        unknown = self.criteria(dict(summary, failed_criteria=["unrecognized"]), {"loss": 0})
         self.assertTrue(unknown.gaps)
         self.assertFalse(unknown.conflicts)
