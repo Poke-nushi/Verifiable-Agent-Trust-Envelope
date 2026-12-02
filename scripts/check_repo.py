@@ -6673,6 +6673,8 @@ def main() -> int:
          str(ROOT / "reference/minimal-al2-demo"), "-p", "test_*.py"])
     run([sys.executable, "-m", "unittest", "discover", "-s",
          str(ROOT / "reference/http-verifier-demo"), "-p", "test_*.py"])
+    run([sys.executable, "-m", "unittest", "discover", "-s",
+         str(ROOT / "reference/adc-verifier"), "-p", "test_*.py"])
     check_corpus_index_requires_cases()
     check_bundle_case_coverage_binding()
     check_bundle_sut_actual_projection_binding()
