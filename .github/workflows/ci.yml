@@ -572,46 +572,69 @@ jobs:
           fi
 
   adc-fixed-pack:
-    name: ADC frozen verification pack (21 cases)
+    name: ADC frozen pack and W49 verification
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      ADC_VERIFIER: >-
+        "${{ github.workspace }}/vate/.venv/bin/python" -IB
+        "${{ github.workspace }}/vate/reference/adc-verifier/verify.py"
     steps:
       - name: Check out VATE
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: vate
           persist-credentials: false
 
-      - name: Check out the supported ADC revision
-        uses: actions/checkout@v7.0.1
+      - name: Check out the ADC season tag benchmark-v1.9
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agentic-datacenter/agentic-datacenter
-          ref: 6fe3a7bd11d452532ab5391ec8c2a3bee9e91cea
-          path: adc
+          ref: 8ec10127225382bca408767094c5147146b61364
+          path: adc-season
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
+      - name: Check out the ADC W49 runner and result reader
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
+          repository: agentic-datacenter/agentic-datacenter
+          ref: 8a22920cf442937a2eb9547395abb13d4c067e23
+          path: adc-week
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.13.4'
 
       - name: Prepare VATE and ADC environments
         run: |
-          python -m pip install --disable-pip-version-check -r vate/requirements-dev.txt
-          python -m pip install --disable-pip-version-check --only-binary=:all: uv==0.13.4
-          uv sync --project adc --frozen --no-default-groups --python "$(command -v python)"
+          uv venv --python 3.12 vate/.venv
+          uv pip sync --python vate/.venv/bin/python --require-hashes --only-binary :all: \
+            vate/reference/runtime-handoff-sample/requirements.lock
+          uv sync --project adc-season --python 3.12 --frozen --no-default-groups
+          uv sync --project adc-week --python 3.12 --frozen --no-default-groups
 
-      - name: Run the verifier and recheck ADC's saved card
+      - name: Run the frozen pack and record its saved results
+        working-directory: adc-season
         run: |
-          adc/.venv/bin/python -IB vate/reference/adc-verifier/check_fixed_pack.py \
-            --adc-root adc --vate-python "$(command -v python)" --out "$RUNNER_TEMP/adc-fixed21"
+          .venv/bin/python -IB ../vate/reference/adc-verifier/check_fixed_pack.py \
+            --out "$RUNNER_TEMP/adc-result/verify"
 
-      - name: Show ADC's result card
+      - name: Run W49 and check which monthly evidence ADC can retrieve
+        working-directory: adc-week
+        run: |
+          .venv/bin/python -IB ../vate/reference/adc-verifier/check_fixed_pack.py \
+            --week 2026-W49 --out "$RUNNER_TEMP/adc-result/weekly" \
+            --recorded-monthly "$RUNNER_TEMP/adc-result/verify"
+
+      - name: Show the two ADC cards
         if: ${{ !cancelled() }}
         run: |
-          if test -f "$RUNNER_TEMP/adc-fixed21/summary.md"; then
-            cat "$RUNNER_TEMP/adc-fixed21/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for dir in verify weekly; do
+            if test -f "$RUNNER_TEMP/adc-result/$dir/summary.md"; then
+              cat "$RUNNER_TEMP/adc-result/$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
 
   ci-complete:
     name: CI complete

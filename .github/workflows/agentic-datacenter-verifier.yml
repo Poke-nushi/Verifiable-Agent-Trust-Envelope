@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# Adapted from Agentic-Datacenter's examples/ci/agentic-datacenter-verifier.yml
+# at 8a22920cf442937a2eb9547395abb13d4c067e23. See the notice at the end.
+name: agentic-datacenter-verifier
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1' # Weekly cases on ADC main
+    - cron: '23 2 1 * *' # Frozen pack for the open season
+  workflow_dispatch:
+    inputs:
+      result:
+        description: Run and record the monthly verification-v1 pack
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  ADC_VERIFIER: >-
+    "${{ github.workspace }}/verifier/.venv/bin/python" -IB
+    "${{ github.workspace }}/verifier/reference/adc-verifier/verify.py"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      ADC_RESULT: ${{ (inputs.result || github.event.schedule == '23 2 1 * *') && 'yes' || 'no' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: verifier
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: agentic-datacenter/agentic-datacenter
+          ref: main
+          path: adc
+          fetch-depth: 0 # The monthly pack uses the season's tag.
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.13.4'
+      - name: Prepare the VATE verifier
+        working-directory: verifier
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip sync --python .venv/bin/python --require-hashes --only-binary :all: \
+            reference/runtime-handoff-sample/requirements.lock
+      - name: Prepare Agentic-Datacenter
+        working-directory: adc
+        run: |
+          uv sync --frozen
+          if [[ "$ADC_RESULT" == yes ]]; then
+            version=$(uv run --frozen python tools/season.py current --version)
+            git checkout --detach "$version"
+            uv sync --frozen
+          fi
+      - name: Run the verifier and check the card's status
+        working-directory: adc
+        run: |
+          if [[ "$ADC_RESULT" == yes ]]; then
+            pack=(--pack verification-v1)
+            out=../result/verify
+          else
+            pack=(--week "$(date -u +%G-W%V)")
+            out=../result/weekly
+          fi
+          card="$out/verification_card.json"
+          rm -f "$card"
+          verifier_version=$(git -C ../verifier rev-parse HEAD)
+          status=0
+          uv run --frozen agentic-datacenter verify run "${pack[@]}" --verifier "$ADC_VERIFIER" \
+            --name VATE --verifier-version "$verifier_version" --out "$out" || status=$?
+          said=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["status"])' "$card")
+          case "$status:$said" in
+            0:PASS | 1:REFUSED | 1:INCOMPLETE) ;;
+            *) echo "ADC verifier run failed (exit $status, card status $said)" >&2; exit 1 ;;
+          esac
+          cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record the monthly result
+        if: env.ADC_RESULT == 'yes'
+        working-directory: adc
+        run: uv run --frozen agentic-datacenter bench record ../result/verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agentic-datacenter-${{ env.ADC_RESULT == 'yes' && 'verification-result' || 'verification-week' }}-${{ github.run_id }}
+          path: result/
+          if-no-files-found: error
+
+  attest:
+    needs: verify
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' && (inputs.result || github.event.schedule == '23 2 1 * *') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agentic-datacenter-verification-result-${{ github.run_id }}
+          path: made
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: made/verify/provenance.json
+
+# MIT License
+# Copyright (c) 2026 Stian Skogbrott
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
