@@ -33,6 +33,8 @@ python3 -B reference/shared-budget-examples/check.py
 python3 -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
 ```
 
+The separate [mock checkout](mock-checkout/README.md) runs the same two order amounts through a local merchant with one shared budget authority. Both orders receive per-request approval. A reservation immediately before submission determines which order proceeds, and the saved merchant records show when the hold can be committed or released.
+
 ## When the amount is set aside
 
 A shared budget needs the amount set aside at some point. Which point a

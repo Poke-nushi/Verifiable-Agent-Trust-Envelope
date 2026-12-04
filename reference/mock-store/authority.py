@@ -34,11 +34,11 @@ TRUST_CONTEXT = {
 }
 
 
-def purchase(quote):
+def purchase(quote, *, policy=POLICY):
     return {"preimage_profile": b.PREIMAGE_PROFILE, "operation_id": quote["operation_id"],
             "action": b.ACTION, "target": TARGET,
             "payload": {"tool": TOOL, "order_id": quote["terms"]["order_id"], "amount": quote["terms"]["amount"]},
-            "constraints": {"max_amount": POLICY["max_amount"], "tool_allowlist": [TOOL]}}
+            "constraints": {"max_amount": policy["max_amount"], "tool_allowlist": [TOOL]}}
 
 
 def request_id(quote, statement):
@@ -56,7 +56,8 @@ class Instruction:
 
 class FixtureAuthority:
     """Trust and grants are provisioned here, never accepted from the HTTP client."""
-    def __init__(self):
+    def __init__(self, *, policy=POLICY):
+        self.policy = policy
         node = shutil.which("node")
         if not node:
             raise RuntimeError("The existing VATE ES256 backend requires Node.js 22+ on PATH.")
@@ -72,15 +73,15 @@ class FixtureAuthority:
             authority_policy_provider=lambda: caller.AuthorityPolicy(SECOND-2, SECOND+90, tuple(self.actor_grants)))
 
     def issue(self, quote, statement, principal=PRINCIPAL, *, now=NOW):
-        original = purchase(quote)
+        original = purchase(quote, policy=self.policy)
         key = request_id(quote, statement)
         req = {"version": b.core.VERSION, "profile": b.core.PROFILE, "request_id": key,
                "transaction_id": original["operation_id"], "action": b.ACTION, "target": TARGET,
                "actor": ACTOR, "principal": principal, "runtime": RUNTIME, "audience": AUDIENCE,
                "issued_at": b.core.iso(now), "expires_at": quote["expires_at"],
                "input_hash": b.object_hash(original), "constraints": original["constraints"],
-               "evidence_refs": [{"type": "local_policy", "uri": POLICY["policy_ref"],
-                                  "media_type": "application/json", "digest": b.digest(b.encode(POLICY))}]}
+               "evidence_refs": [{"type": "local_policy", "uri": self.policy["policy_ref"],
+                                  "media_type": "application/json", "digest": b.digest(b.encode(self.policy))}]}
         original_raw = b.encode(original)
         issued = int(now.timestamp())
         times = {"iat": issued, "nbf": issued, "exp": SECOND+80, "aud": AUDIENCE}
@@ -98,6 +99,7 @@ class FixtureAuthority:
                                         b.encode(claims))
         self.runtime_grants.append(jwt.RuntimeIssuerGrant(issuer, key, runtime_key, RUNTIME,
                                    AUDIENCE, SECOND-10, SECOND+90))
+        cap = self.policy["max_amount"]
         self.actor_grants.append(caller.DelegationGrant(key, principal, ACTOR, key, actor_key, RUNTIME,
-            AUDIENCE, TARGET["resource"], b.ACTION, "JPY", "5000", (TOOL,), SECOND-10, SECOND+90))
+            AUDIENCE, TARGET["resource"], b.ACTION, cap["currency"], cap["value"], (TOOL,), SECOND-10, SECOND+90))
         return Instruction(request_raw, original_raw, token, proof)

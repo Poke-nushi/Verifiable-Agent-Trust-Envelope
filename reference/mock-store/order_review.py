@@ -58,7 +58,7 @@ def reader_sources():
     return {str(p.resolve().relative_to(ROOT)): digest for p, digest in paths.items()}
 
 
-def selected_purchase(choice, selected, original):
+def selected_purchase(choice, selected, original, *, policy=authority.POLICY):
     """Derive the expected purchase terms from the receiver's retained offer."""
     request = b.decode(selected)
     required = {'order_id', 'operation_id', 'principal', 'request_ref', 'source', 'reason',
@@ -79,7 +79,7 @@ def selected_purchase(choice, selected, original):
     need(offer['operation_id'] == approval['operation_id'] == choice['operation_id']
          and offer['revision'] == approval['revision']
          and offer['terms']['order_id'] == choice['order_id'], 'SELECTION_OFFER_IDENTITY')
-    expected_purchase = authority.purchase(offer)
+    expected_purchase = authority.purchase(offer, policy=policy)
     need(b.decode(original) == expected_purchase, 'SELECTED_ORIGINAL_OFFER_MISMATCH')
     return expected_purchase, offer
 

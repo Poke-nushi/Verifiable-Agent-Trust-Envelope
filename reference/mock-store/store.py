@@ -9,6 +9,8 @@ EXPIRES = "2026-11-27T09:01:01Z"
 
 
 class Store:
+    purchase_policy = POLICY
+
     def __init__(self, directory: Path):
         directory.mkdir(mode=0o700, parents=True, exist_ok=False)
         self.directory = directory
@@ -24,13 +26,13 @@ class Store:
                 CREATE TABLE confirmation_requests (id TEXT PRIMARY KEY REFERENCES carts, offer BLOB NOT NULL);
                 CREATE TABLE orders (id TEXT PRIMARY KEY REFERENCES carts, record BLOB NOT NULL, checkpoint BLOB NOT NULL);
             """)
-        self.authority = FixtureAuthority()
+        self.authority = FixtureAuthority(policy=self.purchase_policy)
         self.proofs = {}
         state = b.durable_state_module().DurableStateStore.create(directory / "vate-state",
                     scope="mock checkout", verifier_id="did:web:shop.example")
         self.now = NOW
         self.boundary = b.DispatchBoundary(execute=self._commit_order, clock=lambda: self.now)
-        self.verifier = b.core.VateVerifier(verifier_id=state.verifier_id, policy=POLICY, state_store=state,
+        self.verifier = b.core.VateVerifier(verifier_id=state.verifier_id, policy=self.purchase_policy, state_store=state,
             dispatch_boundary=self.boundary, runtime_evidence_verifier=self.authority.runtime.as_runtime_verifier(),
             caller_authorizer=self.authority.actor.as_caller_authorizer())
 
@@ -42,9 +44,9 @@ class Store:
             with connection:
                 yield connection
 
-    def add_cart(self, cart, sku="notebook-set", *, owner=PRINCIPAL):
+    def add_cart(self, cart, sku="notebook-set", *, owner=PRINCIPAL, price_minor=5000):
         with self.db() as db:
-            db.execute("INSERT INTO carts(id,sku,yen,owner) VALUES (?,?,5000,?)", (cart, sku, owner))
+            db.execute("INSERT INTO carts(id,sku,yen,owner) VALUES (?,?,?,?)", (cart, sku, price_minor, owner))
 
     def cart_owner(self, cart):
         with self.db() as db:
@@ -72,12 +74,16 @@ class Store:
         return 403, {"status": "merchant_declined", "scope": "operation"}
 
     @staticmethod
-    def _offer(db, cart):
+    def _offer_amount(price_minor):
+        return {"currency": "JPY", "value": str(price_minor)}
+
+    @classmethod
+    def _offer(cls, db, cart):
         row = db.execute("SELECT * FROM carts WHERE id=?", (cart,)).fetchone()
         if row is None:
             raise KeyError(cart)
         return {"operation_id": "purchase-" + cart, "revision": str(row["revision"]), "expires_at": EXPIRES,
-                "terms": {"order_id": cart, "sku": row["sku"], "amount": {"currency": "JPY", "value": str(row["yen"])}}}
+                "terms": {"order_id": cart, "sku": row["sku"], "amount": cls._offer_amount(row["yen"])}}
 
     def offer(self, cart):
         with self.db() as db:
@@ -121,11 +127,11 @@ class Store:
         with self.db() as db:
             return db.execute("SELECT * FROM approvals WHERE id=?", (cart,)).fetchone()
 
-    @staticmethod
-    def check_terms(quote, approval):
+    @classmethod
+    def check_terms(cls, quote, approval):
         # The native profile knows order ID and amount. The store also binds the complete offer.
         request = b.decode(approval["selected_request"])
-        b.validate_admission(request, purchase(quote))
+        b.validate_admission(request, purchase(quote, policy=cls.purchase_policy))
         b.need(request["request_id"] == request_id(quote, b.decode(approval["approval"])) and b.encode(quote) == approval["offer"],
                "STORE_OFFER_REVISION_MISMATCH")
 
