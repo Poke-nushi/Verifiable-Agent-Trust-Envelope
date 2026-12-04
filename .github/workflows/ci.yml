@@ -106,6 +106,12 @@ jobs:
       - name: Check the shared-budget reference examples
         run: python -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
 
+      - name: Reconcile two mock checkouts against a shared budget
+        run: |
+          python -IB reference/shared-budget-examples/mock-checkout/test_budget.py
+          python -IB reference/shared-budget-examples/mock-checkout/run.py capture "$RUNNER_TEMP/shared-budget"
+          python -IB reference/shared-budget-examples/mock-checkout/run.py replay "$RUNNER_TEMP/shared-budget"
+
       - name: Replay the fixed DPS refund recipient examples
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
         working-directory: docs/interop/dps-scitt-refund
