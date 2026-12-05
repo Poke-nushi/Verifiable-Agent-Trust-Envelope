@@ -420,11 +420,108 @@ jobs:
         run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
 
       - name: Check the standalone sample from a source archive
+        env:
+          # The sample as published before the status-migration profile was added.
+          EARLIER_SAMPLE: ad54788260af6dfbad04b34b9022045dd6690b7a
         run: |
           archive_dir="$(mktemp -d)"
-          trap 'rm -rf "$archive_dir"' EXIT
+          earlier_dir="$(mktemp -d)"
+          trap 'rm -rf "$archive_dir" "$earlier_dir"' EXIT
           git archive HEAD:reference/post-admission-revocation-sample | tar -x -C "$archive_dir"
-          python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir"
+          git fetch --no-tags --depth=1 origin "$EARLIER_SAMPLE"
+          git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
+          python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --legacy-archive "$earlier_dir"
+
+  post-admission-status-migration:
+    name: Status-signature migration (pinned OpenSSL with ML-DSA-65)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      EARLIER_SAMPLE: ad54788260af6dfbad04b34b9022045dd6690b7a
+      # https://github.com/openssl/openssl/releases/tag/openssl-3.6.2
+      # Update the version and the source archive checksum together.
+      OPENSSL_VERSION: "3.6.2"
+      OPENSSL_SHA256: aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+            3.14
+          check-latest: true
+
+      - name: Build the pinned OpenSSL command
+        run: |
+          build_dir="$(mktemp -d)"
+          trap 'rm -rf "$build_dir"' EXIT
+          archive="openssl-$OPENSSL_VERSION.tar.gz"
+          curl -q --fail --location --silent --show-error \
+            --proto '=https' --proto-redir '=https' \
+            --connect-timeout 15 --max-time 300 --retry 2 \
+            "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/$archive" \
+            --output "$build_dir/$archive"
+          (cd "$build_dir" && printf '%s  %s\n' "$OPENSSL_SHA256" "$archive" | sha256sum -c -)
+          tar -xzf "$build_dir/$archive" -C "$build_dir"
+          cd "$build_dir/openssl-$OPENSSL_VERSION"
+          ./Configure --prefix="$RUNNER_TEMP/pinned-openssl" --openssldir="$RUNNER_TEMP/pinned-openssl/ssl" \
+            --libdir=lib no-shared no-tests
+          make -j"$(nproc)" build_sw
+          make install_sw
+          echo "$RUNNER_TEMP/pinned-openssl/bin" >> "$GITHUB_PATH"
+
+      - name: Require the pinned OpenSSL on PATH
+        run: |
+          test "$(command -v openssl)" = "$RUNNER_TEMP/pinned-openssl/bin/openssl"
+          openssl version | tee "$RUNNER_TEMP/openssl-version.txt"
+          grep -qx "OpenSSL $OPENSSL_VERSION .*" "$RUNNER_TEMP/openssl-version.txt"
+
+      - name: Check the status-migration profile from a source archive
+        run: |
+          archive_dir="$(mktemp -d)"
+          earlier_dir="$(mktemp -d)"
+          trap 'rm -rf "$archive_dir" "$earlier_dir"' EXIT
+          git archive HEAD:reference/post-admission-revocation-sample | tar -x -C "$archive_dir"
+          git fetch --no-tags --depth=1 origin "$EARLIER_SAMPLE"
+          git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
+          for python in python3.11 python3.12 python3.13 python3.14; do
+            "$python" -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --ml-dsa-65 required --legacy-archive "$earlier_dir"
+          done
+
+  post-admission-status-migration-unsupported:
+    name: Status-signature migration (OpenSSL without ML-DSA-65)
+    # Ubuntu 24.04 ships OpenSSL 3.0, which has no ML-DSA. The check fails if that changes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      EARLIER_SAMPLE: ad54788260af6dfbad04b34b9022045dd6690b7a
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+          check-latest: true
+
+      - name: Check that a receiver without ML-DSA-65 reports that and keeps the original profile working
+        run: |
+          openssl version
+          archive_dir="$(mktemp -d)"
+          earlier_dir="$(mktemp -d)"
+          trap 'rm -rf "$archive_dir" "$earlier_dir"' EXIT
+          git archive HEAD:reference/post-admission-revocation-sample | tar -x -C "$archive_dir"
+          git fetch --no-tags --depth=1 origin "$EARLIER_SAMPLE"
+          git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
+          python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --ml-dsa-65 absent --legacy-archive "$earlier_dir"
 
   runtime-handoff:
     name: Runtime handoff and receipt (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -501,6 +598,9 @@ jobs:
 
       - name: Test handoff CI result checks
         run: python -E -s -B -m unittest discover -s scripts -p test_check_runtime_handoff_sample.py -v
+
+      - name: Test revocation-sample CI result checks
+        run: python -E -s -B -m unittest discover -s scripts -p test_check_post_admission_revocation_sample.py -v
 
       - name: Run quickstart demo
         run: python reference/quickstart-demo/run_demo.py
@@ -645,7 +745,7 @@ jobs:
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, runtime-handoff, validate, adc-fixed-pack]
+    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -657,6 +757,8 @@ jobs:
           REPOSITORY_RESULT: ${{ needs.validate.result }}
           MUSUBI_RESULT: ${{ needs.musubi-receiving.result }}
           REVOCATION_RESULT: ${{ needs.post-admission-revocation.result }}
+          STATUS_MIGRATION_RESULT: ${{ needs.post-admission-status-migration.result }}
+          STATUS_UNSUPPORTED_RESULT: ${{ needs.post-admission-status-migration-unsupported.result }}
           HANDOFF_RESULT: ${{ needs.runtime-handoff.result }}
           ADC_RESULT: ${{ needs.adc-fixed-pack.result }}
         run: |
@@ -666,5 +768,7 @@ jobs:
           test "$REPOSITORY_RESULT" = success
           test "$MUSUBI_RESULT" = success
           test "$REVOCATION_RESULT" = success
+          test "$STATUS_MIGRATION_RESULT" = success
+          test "$STATUS_UNSUPPORTED_RESULT" = success
           test "$HANDOFF_RESULT" = success
           test "$ADC_RESULT" = success

@@ -97,7 +97,8 @@ dispatch. [Protocol mappings](docs/README.md#crosswalks-and-boundary-notes) ·
 - **Was the order recorded after the response was lost?**
   [Check the mock merchant's order](reference/mock-store/README.md).
 - **Did a runtime key lose authority after approval?**
-  [Recheck a revocation before the provider accepts work](reference/post-admission-revocation-sample/README.md).
+  [Recheck a revocation before the provider accepts work](reference/post-admission-revocation-sample/README.md)
+  or [try the status authority's switch to ML-DSA-65](reference/post-admission-revocation-sample/README.md#run-the-status-signature-migration-scenarios).
 - **What changes when a missing result arrives later?**
   [Reassess the saved records](reference/recipient-inbox/README.md).
 - **Who signed this record, and did the receiver authorize that signer to issue it?**

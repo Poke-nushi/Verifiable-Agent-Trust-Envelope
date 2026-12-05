@@ -2,15 +2,23 @@
 
 Does not import Provider, open its DB, or perform file effects. A producer's event
 history is local evidence, not independent timestamping or a tamper-proof audit log.
+
+The record is read with the rules of the profile the receiver selected. Passing
+``--policy`` selects ``local-runtime-status-migration-demo-v1``; without it the
+record must be ``local-runtime-revocation-demo-v1``. A record or anchor of the
+other profile is reported as ``profile_mismatch`` and is not read.
 """
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 import re
+import sys
 
-from contract import (PROFILE, VERIFICATION_ERRORS, Selection, b64, decode, encode, exact,
+from contract import (PROFILE, VERIFICATION_ERRORS, Selection, VerificationUnavailable, b64, decode, encode, exact,
                       integer, need, safe_read, sha, unb64)
+from profiles import MIGRATION_PROFILE, anchor_profile, bundle_profile
+from status_migration import check_proof_outage_input
 
 
 def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
@@ -66,6 +74,7 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
             need(type(body["clock_high"]) is int and body["clock_high"] == last_time and
                  type(body["clock_bad"]) is bool and body["clock_bad"] == clock_bad, "clock history mismatch")
         elif kind == "challenge":
+            need(not clock_bad, "challenge issued after clock rollback")
             exact(body, {"attempt_id", "nonce", "created"})
             need(type(body["attempt_id"]) is str and body["attempt_id"] not in challenges and
                  type(body["nonce"]) is str and body["nonce"] not in used_nonces, "repeated challenge")
@@ -135,6 +144,8 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
             if kind == "verification_unavailable":
                 # The historical outage is a provider assertion. Its originals
                 # are bound, but neither proof validity nor refusal is claimed.
+                if "proof" in unavailable:
+                    check_proof_outage_input(proof_raw)
                 unavailable_count += 1
                 continue
             try:
@@ -219,9 +230,46 @@ def main():
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--selection", required=True, type=Path)
     parser.add_argument("--anchor", required=True, type=Path, help="separately selected store identity")
+    parser.add_argument("--policy", type=Path,
+                        help="separately selected status policy; selects " + MIGRATION_PROFILE)
     args = parser.parse_args()
-    print(encode(verify(safe_read(args.bundle), safe_read(args.selection), safe_read(args.anchor))).decode())
+    from read_migration_evidence import ReaderUnsupported
+    try:
+        return read_selected(args)
+    except ReaderUnsupported as exc:
+        # This reader could not check a signature the record relies on. Nothing is confirmed.
+        print(encode({"verified": False, "error": "reader_algorithm_unsupported", "algorithm": str(exc)}).decode())
+        return 2
+    except VerificationUnavailable as exc:
+        print(encode({"verified": False, "error": "reader_verification_unavailable",
+                      "unavailable": exc.code}).decode())
+        return 2
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        print(encode({"verified": False, "error": "invalid_evidence_or_input", "detail": str(exc)}).decode())
+        return 1
+
+
+def read_selected(args):
+    from read_migration_evidence import verify as verify_migration
+    raw, selection, anchor = safe_read(args.bundle), safe_read(args.selection), safe_read(args.anchor)
+    selected = PROFILE if args.policy is None else MIGRATION_PROFILE
+    found = {}
+    for name, read in (("evidence_profile", lambda: bundle_profile(decode(raw))),
+                       ("anchor_profile", lambda: anchor_profile(decode(anchor)))):
+        try:
+            found[name] = read()
+        except ValueError:
+            pass  # A malformed input is reported by the selected profile's own checks below.
+    if any(value != selected for value in found.values()):
+        print(encode({"verified": False, "error": "profile_mismatch", "selected_profile": selected,
+                      **found}).decode())
+        return 2
+    if selected == PROFILE:
+        print(encode(verify(raw, selection, anchor)).decode())
+        return 0
+    print(encode(verify_migration(raw, selection, safe_read(args.policy), anchor)).decode())
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

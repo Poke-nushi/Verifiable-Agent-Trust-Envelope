@@ -398,6 +398,23 @@ class IntegratedChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "decision reason"):
             verify(encode(changed), self.c.selection_raw, self.c.provider.anchor_raw)
 
+    def test_reader_refuses_challenge_issuance_after_clock_rollback(self):
+        self.c.provider.challenge()
+        self.c.clock.value = BASE - 1
+        with self.assertRaisesRegex(ValueError, "clock_uncertain"):
+            self.c.provider.challenge()
+        self.c.clock.value = BASE + 1
+        with self.assertRaisesRegex(ValueError, "clock_uncertain"):
+            self.c.provider.challenge()
+        raw, checked = self.exported()
+        self.assertEqual(checked["outcome"], "not_accepted")
+        history = decode(raw)
+        events = history["events"]
+        events.append({"id": len(events) + 1, "kind": "challenge",
+                       "body": {"attempt_id": "unissued", "nonce": "unused", "created": self.c.clock()}})
+        with self.assertRaisesRegex(ValueError, "challenge issued after clock rollback"):
+            verify(encode(history), self.c.selection_raw, self.c.provider.anchor_raw)
+
     def test_admission_expiry_cannot_be_refreshed_by_new_status(self):
         self.c.clock.value = BASE + 600
         self.c.set_status(sequence=2, generated_at=BASE + 600, next_update_at=BASE + 660)
