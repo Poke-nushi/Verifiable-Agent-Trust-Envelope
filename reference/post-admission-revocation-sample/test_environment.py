@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from check_environment import ROOT, REQUIRED, verify_sources
+from check_environment import ROOT, REQUIRED, ml_dsa_65, verify_sources
 
 
 class EnvironmentChecks(unittest.TestCase):
@@ -59,7 +59,7 @@ class EnvironmentChecks(unittest.TestCase):
                                  cwd=self.temp.name, capture_output=True, text=True, timeout=90)
         self.assertEqual(process.returncode, 0, process.stderr)
         summary = json.loads((output / "SUMMARY.json").read_text())
-        self.assertEqual(len(summary["source_sha256"]), 10)
+        self.assertEqual(len(summary["source_sha256"]), 17)
         self.assertEqual(summary["results"][0]["outcome"], "effect_observed")
         self.assertTrue(summary["test_keys_deleted"])
 
@@ -83,6 +83,38 @@ class EnvironmentChecks(unittest.TestCase):
                                  cwd=self.temp.name, env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertIn("Ran 1 test", process.stderr)
+
+    def test_ml_dsa_capability_is_reported_and_can_be_required(self):
+        real = shutil.which("openssl")
+        self.assertIn(ml_dsa_65(real, self.root), ("known-answer check passed", "unsupported"))
+        tools = Path(self.temp.name) / "tools"
+        tools.mkdir()
+        # Stand-ins: a build without the algorithm, and one that accepts every signature.
+        for name, body in (("absent", 'echo "pkeyutl: Error loading key" >&2; exit 1'),
+                           ("careless", "echo 'Signature Verified Successfully'; exit 0"),
+                           ("signalled", 'kill -TERM "$$"'), ("unexplained", "exit 1")):
+            (tools / name).mkdir()
+            tool = tools / name / "openssl"
+            tool.write_text('#!/bin/sh\ncase "$1" in pkeyutl) ' + body + ' ;; esac\nexec "' + real + '" "$@"\n')
+            tool.chmod(0o700)
+        self.assertEqual(ml_dsa_65(str(tools / "absent/openssl"), self.root), "unsupported")
+        for name in ("careless", "signalled", "unexplained"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                ml_dsa_65(str(tools / name / "openssl"), self.root)
+        env = {**os.environ, "PATH": str(tools / "absent") + os.pathsep + os.environ.get("PATH", "")}
+        command = [sys.executable, "-E", "-s", "-B", str(self.root / "check_environment.py")]
+        plain = subprocess.run(command, cwd=self.temp.name, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual((plain.returncode, json.loads(plain.stdout)["ml_dsa_65"]), (0, "unsupported"), plain.stdout)
+        required = subprocess.run(command + ["--require-ml-dsa-65"], cwd=self.temp.name, env=env,
+                                  capture_output=True, text=True, timeout=60)
+        self.assertEqual((required.returncode, json.loads(required.stdout)["status"]), (2, "error"), required.stdout)
+
+    def test_saved_records_are_part_of_the_verified_inventory(self):
+        self.assertEqual(len([name for name in REQUIRED if name.startswith("fixtures/")]), 40)
+        path = self.root / "fixtures/status-migration-v1/overlap-both-signatures/expected.json"
+        path.write_bytes(path.read_bytes().replace(b"effect_observed", b"not_accepted"))
+        with self.assertRaises(ValueError):
+            verify_sources(self.root)
 
 
 if __name__ == "__main__":

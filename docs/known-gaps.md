@@ -139,6 +139,17 @@ completion or the later effect. General certificate revocation, remote
 propagation, cancellation after acceptance and independently established time
 or history completeness remain outside this sample.
 
+Its status-migration profile covers one status authority moving from an ES256
+key to one ML-DSA-65 successor, pinned by the receiver or approved once by a
+registrar the receiver selected. The receiver's own policy decides which
+signatures a notice needs at the decision time. The runtime's possession proof
+remains ES256 and the original admission remains unsigned, so a result for
+status notices does not extend to them. How an organization establishes and
+distributes those keys, a chain of more than one handover, conversion of
+existing stores, long-term preservation of earlier signatures, and transport
+confidentiality are not covered. The profile is local to this sample; it adds
+no algorithm to the AL2 conformance corpus or the common schemas.
+
 The [runtime handoff and receipt sample](../reference/runtime-handoff-sample/README.md)
 adds a second runtime under one trusted local provider. Confirmed nonexecution
 requires excluding the old worker and checking acceptance and effects in that

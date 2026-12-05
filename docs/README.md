@@ -159,7 +159,10 @@ after `v0.7.0`; they are not in that archive.
 ### Authority changes, revocation and handoff
 
 - [Post-Admission Runtime-Key Revocation Sample](../reference/post-admission-revocation-sample/README.md):
-  eight scenarios with disposable test keys and a fixed clock.
+  eight revocation scenarios with disposable test keys and a fixed clock.
+  A separate profile follows the status authority's transition from ES256 to
+  ML-DSA-65 with a successor key the receiver preselects or registers through
+  its chosen registrar.
 - [Runtime Handoff and Receipt Sample](../reference/runtime-handoff-sample/README.md):
   six local file-creation histories that keep an unknown result unknown when
   execution moves to another runtime.

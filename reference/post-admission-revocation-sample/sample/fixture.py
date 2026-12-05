@@ -41,16 +41,17 @@ class Keys:
 
 class Case:
     def __init__(self, path: Path, keys: Keys, *, journal="WAL", clock=None, hook=None,
-                 permit_issued_at=None, permit_expires_at=None, evaluated_at=None):
+                 permit_issued_at=None, permit_expires_at=None, evaluated_at=None, files=None):
         self.path, self.keys = path, keys
         self.clock = clock or Clock()
         resource = "urn:vate:demo:revocation-sandbox"
+        if files is None:
+            files = [{"name": "first.txt", "text": "first synthetic effect\n"},
+                     {"name": "second.txt", "text": "second synthetic effect\n"}]
         operation = {"contract": CONTRACT, "operation_key": "operation-fixed-1", "action": ACTION,
-                     "target": {"resource": resource, "files": [
-                         {"name": "first.txt", "text": "first synthetic effect\n"},
-                         {"name": "second.txt", "text": "second synthetic effect\n"}]}}
+                     "target": {"resource": resource, "files": files}}
         policy = make_policy()
-        policy["allowed_output_names"] = ["first.txt", "second.txt"]
+        policy["allowed_output_names"] = [item["name"] for item in files]
         issued = permit_issued_at or datetime.fromtimestamp(BASE, timezone.utc).isoformat().replace("+00:00", "Z")
         permit = make_permit(operation, "permit-fixed-1", issued_at=issued)
         if permit_expires_at is not None:
@@ -66,9 +67,12 @@ class Case:
             self.selection[role + "_public_pem"] = b64(keys.items[role]["public_key"].read_bytes())
             self.selection[role + "_spki_sha256"] = keys.items[role]["spki_sha256"]
         self.selection_raw = encode(self.selection)
-        initialize(path, self.selection_raw, journal=journal)
-        self.provider = Provider(path, clock=self.clock, hook=hook)
+        self.create(journal, hook)
         self.set_status()
+
+    def create(self, journal, hook):
+        initialize(self.path, self.selection_raw, journal=journal)
+        self.provider = Provider(self.path, clock=self.clock, hook=hook)
 
     def status_payload(self, **overrides):
         value = {"profile": PROFILE, "object_type": "runtime", "runtime": self.selection["runtime"],

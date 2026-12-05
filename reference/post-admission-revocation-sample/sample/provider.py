@@ -16,30 +16,10 @@ import uuid
 
 from contract import (MAX, PROFILE, Selection, VerificationUnavailable, b64, decode, encode, exact, exclusive_write,
                       integer, need, safe_read, sha, unb64, unurl64)
+from profiles import APPLICATION_IDS, ProfileMismatch, anchor_profile, application_profile
 
-APPLICATION_ID = 1447121989
-
-
-def _directory(path):
-    need(stat.S_ISDIR(path.lstat().st_mode), "unsafe directory")
-
-
-def initialize(case: Path, selection_raw: bytes, *, journal="WAL"):
-    """Explicit initialization of a NEW private test case only; never recovery."""
-    Selection(selection_raw)
-    need(journal in ("WAL", "DELETE"), "unsupported journal mode")
-    case.mkdir(mode=0o700, parents=False, exist_ok=False)
-    (case / "sandbox").mkdir(mode=0o700)
-    exclusive_write(case / "selection.json", selection_raw)
-    exclusive_write(case / "worker.lock", b"")
-    db = case / "provider.sqlite3"
-    c = sqlite3.connect(db, isolation_level=None)
-    store_id = str(uuid.uuid4())
-    try:
-        c.execute(f"PRAGMA journal_mode={journal}")
-        c.execute("PRAGMA synchronous=FULL")
-        c.execute(f"PRAGMA application_id={APPLICATION_ID}")
-        c.executescript("""
+APPLICATION_ID = APPLICATION_IDS[PROFILE]
+SCHEMA = """
           CREATE TABLE identity (store_id TEXT PRIMARY KEY, selection_sha256 TEXT NOT NULL);
           CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), sequence INTEGER,
             raw BLOB, signing_input_sha256 TEXT, revoked INTEGER NOT NULL,
@@ -51,25 +31,80 @@ def initialize(case: Path, selection_raw: bytes, *, journal="WAL"):
           CREATE TABLE accepted (operation_key TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL,
             attempt_id TEXT UNIQUE NOT NULL, event_id INTEGER UNIQUE NOT NULL, body BLOB NOT NULL);
           CREATE TABLE native (operation_key TEXT PRIMARY KEY, body BLOB NOT NULL);
-        """)
+        """
+
+
+def _directory(path):
+    need(stat.S_ISDIR(path.lstat().st_mode), "unsafe directory")
+
+
+def initialize(case: Path, selection_raw: bytes, *, journal="WAL"):
+    """Explicit initialization of a NEW private test case only; never recovery."""
+    Selection(selection_raw)
+    create_store(case, selection_raw, journal, APPLICATION_ID)
+
+
+def create_store(case, selection_raw, journal, application_id, *, files=None, schema="", identity=None):
+    """Create one empty store. ``identity`` members name a non-legacy profile in the first
+    event and the anchor; the legacy profile passes none and keeps its original layout."""
+    files, identity = files or {}, identity or {}
+    need(journal in ("WAL", "DELETE"), "unsupported journal mode")
+    case.mkdir(mode=0o700, parents=False, exist_ok=False)
+    (case / "sandbox").mkdir(mode=0o700)
+    exclusive_write(case / "selection.json", selection_raw)
+    for name, raw in files.items():
+        exclusive_write(case / name, raw)
+    exclusive_write(case / "worker.lock", b"")
+    db = case / "provider.sqlite3"
+    c = sqlite3.connect(db, isolation_level=None)
+    store_id = str(uuid.uuid4())
+    try:
+        c.execute(f"PRAGMA journal_mode={journal}")
+        c.execute("PRAGMA synchronous=FULL")
+        c.execute(f"PRAGMA application_id={application_id}")
+        c.executescript(SCHEMA + schema)
         c.execute("INSERT INTO identity VALUES (?,?)", (store_id, sha(selection_raw)))
         c.execute("INSERT INTO events(kind,body) VALUES (?,?)", ("initialized", encode({
-            "store_id": store_id, "selection_sha256": sha(selection_raw)})))
+            "store_id": store_id, "selection_sha256": sha(selection_raw), **identity})))
     finally:
         c.close()
     info = db.stat()
     exclusive_write(case / "anchor.json", encode({"store_id": store_id, "selection_sha256": sha(selection_raw),
-                                                   "db_dev": info.st_dev, "db_ino": info.st_ino}))
+                                                   "db_dev": info.st_dev, "db_ino": info.st_ino, **identity}))
+
+
+class EvidenceCapacity(ValueError):
+    """This one-operation history cannot take another write within its export limit."""
+    def __init__(self):
+        super().__init__("evidence_capacity_reached")
+
+
+class StatusTurn:
+    """What one submit read from the status source and what the profile rules found."""
+    def __init__(self, pull=None):
+        self.pull = pull
 
 
 class Provider:
+    """Provider for ``local-runtime-revocation-demo-v1`` stores.
+
+    Subclasses for another profile replace only the status methods grouped below
+    ``merge_status``. Attempt consumption, the acceptance transaction, the file
+    effect, and query/export are shared.
+    """
+    PROFILE = PROFILE
+    APPLICATION_ID = APPLICATION_ID
+    ANCHOR_FIELDS = frozenset({"store_id", "selection_sha256", "db_dev", "db_ino"})
+
     def __init__(self, case: Path, *, clock=None, hook=None, timeout=2.0):
         self.case = case.absolute()
         _directory(self.case)
         self.selection = Selection(safe_read(self.case / "selection.json"))
         self.anchor_raw = safe_read(self.case / "anchor.json")
         self.anchor = decode(self.anchor_raw)
-        exact(self.anchor, {"store_id", "selection_sha256", "db_dev", "db_ino"})
+        if isinstance(self.anchor, dict) and anchor_profile(self.anchor) != self.PROFILE:
+            raise ProfileMismatch(self.PROFILE, anchor_profile(self.anchor))
+        exact(self.anchor, self.ANCHOR_FIELDS)
         need(type(self.anchor["store_id"]) is str and bool(self.anchor["store_id"]), "invalid store identity")
         need(self.anchor["selection_sha256"] == sha(self.selection.raw), "anchor selection mismatch")
         need(all(type(self.anchor[key]) is int and self.anchor[key] >= 0 for key in ("db_dev", "db_ino")),
@@ -79,8 +114,15 @@ class Provider:
         # Private deterministic test seam, absent from the CLI: exceptions/delays at named boundaries.
         self.hook = hook or (lambda point: None)
         self.timeout = timeout
+        self.configure()
         with self.connect():
             pass
+
+    def configure(self):
+        """Read any further receiver configuration before the store is opened."""
+
+    def check_identity(self, c):
+        """Profile-specific identity rows, checked on every connection."""
 
     @contextmanager
     def connect(self):
@@ -101,10 +143,14 @@ class Provider:
         c.row_factory = sqlite3.Row
         try:
             c.execute("PRAGMA synchronous=FULL")
-            need(c.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID, "wrong DB application")
+            application = c.execute("PRAGMA application_id").fetchone()[0]
+            if application != self.APPLICATION_ID and application_profile(application) is not None:
+                raise ProfileMismatch(self.PROFILE, application_profile(application))
+            need(application == self.APPLICATION_ID, "wrong DB application")
             identity = c.execute("SELECT * FROM identity").fetchall()
             need(len(identity) == 1 and identity[0]["store_id"] == self.anchor["store_id"] and
                  identity[0]["selection_sha256"] == sha(self.selection.raw), "wrong DB identity")
+            self.check_identity(c)
             need(c.execute("PRAGMA quick_check").fetchone()[0] == "ok", "DB integrity failed")
             need(c.execute("SELECT count(*) FROM state").fetchone()[0] == 1, "missing state")
             yield c
@@ -129,10 +175,18 @@ class Provider:
     def event(c, kind, body):
         return c.execute("INSERT INTO events(kind,body) VALUES (?,?)", (kind, encode(body))).lastrowid
 
-    def clock_check(self, c, now):
+    def begin_write(self, c):
+        c.execute("BEGIN IMMEDIATE")
+
+    def commit_write(self, c, now=None):
+        c.commit()
+
+    def clock_check(self, c, now, *, changes_only=False):
         integer(now)
         s = c.execute("SELECT * FROM state").fetchone()
         bad = bool(s["clock_bad"] or now < s["clock_high"])
+        if changes_only and now <= s["clock_high"] and bad == bool(s["clock_bad"]):
+            return not bad
         c.execute("UPDATE state SET clock_high=?,clock_bad=?", (max(now, s["clock_high"]), int(bad)))
         self.event(c, "clock", {"checked_at": now, "clock_high": max(now, s["clock_high"]), "clock_bad": bad})
         return not bad
@@ -165,6 +219,40 @@ class Provider:
                     "signing_input_sha256": verified.signing_input_sha256, "checked_at": now,
                     "source": source, "revoked": revoked, "conflict": conflict})
 
+    # ---- Status rules of this profile. The submit path below calls only these. ----
+
+    def begin_status(self, c, consumed_event) -> StatusTurn:
+        """Inside the consumption transaction, before any signature is checked."""
+        return StatusTurn()
+
+    def read_status(self, turn):
+        """One fresh read of the configured local status source per submit."""
+        try:
+            turn.pull = safe_read(self.case / "authority-status.jws", 65536)
+        except (ValueError, OSError):
+            pass  # Preserve an invalid original for the refusal record; never trust it as status.
+        return turn.pull
+
+    def authenticate_status(self, turn):
+        """Signature arithmetic, outside the acceptance write lock."""
+        return self.selection.authenticate_status(turn.pull)
+
+    def status_at(self, c, authenticated, now, clock_ok, turn):
+        """Inside the write lock: decide at ``now`` whether the checked original is adopted."""
+        return self.selection.status_at(authenticated, now)
+
+    def status_unavailable(self, turn):
+        """A verifier-availability code found while deciding adoption, if any."""
+        return None
+
+    def status_record(self, turn, verified, now, state) -> dict:
+        """Further members of the decision record for this profile."""
+        return {}
+
+    def status_refusal(self, turn) -> str:
+        """Why the fresh pull gave no adopted status."""
+        return "status_unavailable"
+
     def notify(self, raw: bytes):
         """Authenticated notification may stop execution; it never creates a pull ticket."""
         try:
@@ -183,17 +271,17 @@ class Provider:
     def challenge(self):
         """Receiver-generated attempt and nonce. Old-instance attempts cannot be submitted."""
         with self.worker(), self.connect() as c:
-            c.execute("BEGIN IMMEDIATE")
+            self.begin_write(c)
             now = integer(self.clock())
             okay = self.clock_check(c, now)
             attempt = {"attempt_id": str(uuid.uuid4()), "nonce": str(uuid.uuid4()), "created": now}
             if not okay:
-                c.commit()
+                self.commit_write(c, now)
                 raise ValueError("clock_uncertain")
             c.execute("INSERT INTO attempts VALUES (?,?,?,?,?,NULL)",
                       (attempt["attempt_id"], self.boot, attempt["nonce"], now, "pending"))
             self.event(c, "challenge", attempt)
-            c.commit()
+            self.commit_write(c, now)
             return attempt
 
     def submit(self, attempt_id: str, proof_raw: bytes):
@@ -201,33 +289,32 @@ class Provider:
         try:
             with self.worker():
                 return self._submit(attempt_id, proof_raw)
+        except EvidenceCapacity as exc:
+            return {"status": "unknown", "reason": str(exc), "next": "query",
+                    "operation_key": self.selection.operation["operation_key"]}
         except (ValueError, OSError, sqlite3.Error, RuntimeError):
             # This is NEVER an automatic retry or a statement that no effect occurred.
             return {"status": "unknown", "next": "query", "operation_key": self.selection.operation["operation_key"]}
 
     def _submit(self, attempt_id, proof_raw):
         with self.connect() as c:
-            c.execute("BEGIN IMMEDIATE")
+            self.begin_write(c)
             row = c.execute("SELECT * FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
             need(row is not None and row["boot"] == self.boot and row["state"] == "pending",
                  "attempt unavailable or already consumed")
             attempt = dict(row)
             c.execute("UPDATE attempts SET state='consumed' WHERE attempt_id=?", (attempt_id,))
-            self.event(c, "consumed", {"attempt_id": attempt_id})
-            c.commit()  # Every attempted submission consumes its ticket, even on invalid proof/pull.
+            turn = self.begin_status(c, self.event(c, "consumed", {"attempt_id": attempt_id}))
+            self.commit_write(c)  # Every attempted submission consumes its ticket, even on invalid proof/pull.
         need(type(proof_raw) is bytes and len(proof_raw) <= 65536, "invalid proof bytes")
-        pull = None
-        try:
-            pull = safe_read(self.case / "authority-status.jws", 65536)
-        except (ValueError, OSError):
-            pass  # Preserve an invalid original for the refusal record; never trust it as status.
+        pull = self.read_status(turn)
         authenticated_status = authenticated_proof = None
         unavailable = {}
         # Cryptography runs before the acceptance write lock. Time/binding checks use the
         # freshly selected clock after verification AND lock acquisition below.
         if pull is not None:
             try:
-                authenticated_status = self.selection.authenticate_status(pull)
+                authenticated_status = self.authenticate_status(turn)
             except VerificationUnavailable as exc:
                 unavailable["status"] = exc.code
             except ValueError:
@@ -241,16 +328,18 @@ class Provider:
         self.hook("after_pull")
         with self.connect() as c:
             self.hook("before_accept_lock")
-            c.execute("BEGIN IMMEDIATE")
+            self.begin_write(c)
             now = integer(self.clock())  # Re-read after lock acquisition, never the pre-gate clock.
             clock_ok = self.clock_check(c, now)
             verified = None
             if authenticated_status is not None:
                 try:
-                    verified = self.selection.status_at(authenticated_status, now)
+                    verified = self.status_at(c, authenticated_status, now, clock_ok, turn)
                     self.merge_status(c, verified, now, "pull:" + attempt_id)
                 except ValueError:
                     pass
+                if self.status_unavailable(turn) is not None:
+                    unavailable["status"] = self.status_unavailable(turn)
             try:
                 need(authenticated_proof is not None, "proof not authenticated")
                 self.selection.proof_at(authenticated_proof, attempt, now)
@@ -263,13 +352,14 @@ class Provider:
                         "pull": b64(pull) if pull is not None else None,
                         "pull_sha256": sha(pull) if pull is not None else None,
                         "pull_outcome": "received" if pull is not None else "unavailable",
-                        "status_sequence": state["sequence"], "store_id": self.anchor["store_id"]}
+                        "status_sequence": state["sequence"], "store_id": self.anchor["store_id"],
+                        **self.status_record(turn, verified, now, state)}
             if unavailable:
                 # Keep any authenticated status/clock update. This observation
                 # is about the verifier, not a refusal inferred from signed input.
                 self.event(c, "verification_unavailable", {**original, "unavailable_checks": unavailable})
                 self.hook("before_commit")
-                c.commit()
+                self.commit_write(c, now)
                 self.hook("after_commit")
                 return {"status": "unknown", "next": "query", "operation_key": original["operation_key"]}
             old = c.execute("SELECT body FROM accepted WHERE operation_key=?",
@@ -291,7 +381,7 @@ class Provider:
             elif state["revoked"]:
                 reason = "revoked"
             elif verified is None:
-                reason = "status_unavailable"
+                reason = self.status_refusal(turn)
             elif verified.payload["sequence"] != state["sequence"]:
                 reason = "status_rollback"
             elif not self.selection.fresh(verified.payload, now):
@@ -309,7 +399,7 @@ class Provider:
                 c.execute("INSERT INTO accepted VALUES (?,?,?,?,?)", (self.selection.operation["operation_key"],
                           attempt["nonce"], attempt_id, event_id, encode(decision)))
             self.hook("before_commit")
-            c.commit()
+            self.commit_write(c, now)
             self.hook("after_commit")  # Simulate loss before the caller learns commit succeeded.
         if reason != "accepted":
             next_step = "query" if old else ("stop" if reason in {"revoked", "authority_conflict", "clock_uncertain"} else "new_attempt")
@@ -350,7 +440,7 @@ class Provider:
             files.append({"name": path.name, "sha256": sha(raw), "size": len(raw)})
         return files
 
-    def _snapshot(self):
+    def _snapshot(self, *, query_only=False):
         # Called with shared/exclusive worker flock: no effect worker is alive during observation.
         with self.connect() as c:
             c.execute("BEGIN")  # Always a new connection/snapshot, including WAL.
@@ -374,16 +464,29 @@ class Provider:
                             for x in self.selection.operation["target"]["files"]]
                 if n["outcome"] == "success" and n["files"] == files == expected:
                     result["status"] = "effect_observed"
-            return {"profile": PROFILE, "store_id": self.anchor["store_id"], "selection": b64(self.selection.raw),
+            if query_only:
+                return {**result, **self.query_record(c)}
+            return {"profile": self.PROFILE, "store_id": self.anchor["store_id"],
+                    "selection": b64(self.selection.raw),
                     "selection_sha256": sha(self.selection.raw), "events": events, "acceptance": a,
-                    "native": n, "observation": result, "worker_fenced": True}
+                    "native": n, "observation": result, "worker_fenced": True, **self.snapshot_record(c)}
+
+    def snapshot_record(self, c) -> dict:
+        """Further members of the exported record for this profile, read in the same snapshot."""
+        return {}
+
+    def query_record(self, c):
+        return {}
 
     def query(self):
         try:
             with self.worker(shared=True):
-                return self._snapshot()["observation"]
+                return self._snapshot(query_only=True)
         except (ValueError, OSError, sqlite3.Error):
             return {"status": "unknown", "accepted": None, "files": None, "native": None}
+
+    def check_export_size(self, size):
+        need(size <= MAX, "export exceeds local demo size bound")
 
     def export(self, destination: Path):
         """Read-only re-export is safe; publish the complete file atomically, never re-execute."""
@@ -392,7 +495,7 @@ class Provider:
             bundle["file_bytes"] = {f["name"]: b64(safe_read(self.case / "sandbox" / f["name"], 4096))
                                     for f in bundle["observation"]["files"]}
             raw = encode(bundle)
-            need(len(raw) <= MAX, "export exceeds local demo size bound")
+            self.check_export_size(len(raw))
             temporary = destination.with_name("." + destination.name + "." + str(uuid.uuid4()))
             try:
                 exclusive_write(temporary, raw)

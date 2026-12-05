@@ -11,12 +11,23 @@ and a repeated signature. This is a single-provider technical sample with
 disposable test keys and a fixed clock. See [CONTRACT.md](CONTRACT.md) for the
 decision rules and evidence limits.
 
+A second profile, selected explicitly, follows the status authority through a
+signature migration: status notices signed with ES256, with ML-DSA-65, or with
+both over one payload, and a successor key the receiver either pinned in advance
+or accepts later from a registrar it selected. See
+[Run the status-signature migration scenarios](#run-the-status-signature-migration-scenarios).
+
 ## Prepare an environment
 
 Use **CPython 3.11–3.14 on macOS or Linux**, with the `openssl` command available
 on `PATH`. The sample uses Python's standard library, including SQLite and POSIX
 file locks. No Python package installation is required. Windows is not supported
 by this sample. Exact tested combinations are in [VALIDATION.md](VALIDATION.md).
+
+The eight original scenarios need ES256 only. Running all migration scenarios
+also requires ML-DSA-65, available in OpenSSL from 3.5. A receiver with an
+older OpenSSL can still act when its policy is satisfied by ES256 alone.
+The environment check below reports the local capability.
 
 Extract the entire distribution into a fresh folder; keep `sample/` and
 `reference/` together. Do not overlay it onto an older copy.
@@ -52,14 +63,20 @@ downloaded by these commands. If Python, its `venv`/SQLite modules, or OpenSSL a
 missing, provision those tools using your platform's normal installation method
 before continuing.
 
-The check must return `"status": "ok"`. It verifies the 16 source/document files
-against `SOURCE-MANIFEST.json` and reports the selected tools. This detects
-missing or changed files relative to the supplied manifest; it does not establish
-who published the manifest or replace execution tests. Unlisted Python modules,
-packages, bytecode caches, and native modules are rejected to prevent leftover
-code from an earlier extraction being imported. If that check fails, extract a
-fresh copy and use the commands above. Non-importable notes and OS metadata are
-not checked as source files.
+The check must return `"status": "ok"`. It verifies the 63 source, document, and
+saved-record files against `SOURCE-MANIFEST.json` and reports the selected tools.
+This detects missing or changed files relative to the supplied manifest; it does
+not establish who published the manifest or replace execution tests. Unlisted
+Python modules, packages, bytecode caches, and native modules are rejected to
+prevent leftover code from an earlier extraction being imported. If that check
+fails, extract a fresh copy and use the commands above. Non-importable notes and
+OS metadata are not checked as source files.
+
+`"ml_dsa_65"` in the result is `"known-answer check passed"` when the selected
+`openssl` verifies the bundled ML-DSA-65 signature and rejects it over a changed
+message. An OpenSSL key or algorithm diagnostic on the known input gives
+`"unsupported"`. A process failure or a wrong answer gives an error.
+To make the check fail without ML-DSA-65, add `--require-ml-dsa-65`.
 
 ## Run all eight scenarios
 
@@ -99,6 +116,71 @@ The clock starts at 2026-10-23 00:00 UTC for each scenario. Signatures and store
 identifiers can differ across runs, so compare the outcomes and bindings rather
 than expecting identical evidence hashes.
 
+## Run the status-signature migration scenarios
+
+ML-DSA-65 protects status-authority notices and successor-key registrations.
+The runtime still proves possession with ES256. The original demo admission is unsigned.
+
+```sh
+migration_dir="$work_dir/migration-run"
+"$sample_python" -E -s -B sample/run_demo.py run --profile local-runtime-status-migration-demo-v1 --out "$migration_dir"
+```
+
+`migration_dir` must not exist yet. The run creates new stores of the
+`local-runtime-status-migration-demo-v1` profile. It generates disposable P-256
+and ML-DSA-65 test keys, plays the status authority, the registrar, and the
+runtime against the local provider, and deletes the private keys when it
+finishes. Without ML-DSA-65 the command exits with code 2 and
+`"error": "ml_dsa_65_unsupported"`, and creates nothing.
+
+The receiver's policy in these scenarios requires ES256 before +10 seconds, both
+signatures or either one from +10 (the overlap), and ML-DSA-65 from +20 (the
+cutover). A held request records no revocation. After registration, a new
+attempt can present the identical notice. If a signature is missing, present
+the payload with the required signatures together in one notice.
+
+| Scenario | What the receiver reads | Decision | Files observed |
+| --- | --- | --- | ---: |
+| `es256-before-overlap` | ES256 notice before the overlap | accepted | 2 |
+| `overlap-both-signatures` | one payload with both signatures; both required | accepted | 2 |
+| `overlap-both-missing-one` | ES256 only; both required | held: `status_signature_missing` | 0 |
+| `overlap-either-one-signature` | ES256 only; either one allowed | accepted | 2 |
+| `legacy-receiver-compact` | a store of the original profile: the two-signature JSON, then the ES256 compact JWS rebuilt from it | `status_unavailable`, then accepted | 2 |
+| `cutover-during-verification` | same ES256 notice at +19, then submitted across +20 | adopted at +19, held at +20 (`status_signature_missing`) | 0 |
+| `cutover-held-then-revoked` | ES256 revocation after the cutover; then the same payload under ML-DSA-65 | held, then `revoked` | 0 |
+| `revocation-survives-cutover` | ES256 revocation before the cutover; restart; newer ML-DSA-65 `active` | `revoked` both times | 0 |
+| `resigned-same-payload` | one payload under ES256, later under ML-DSA-65 | repeat, accepted | 2 |
+| `conflicting-payload` | another payload at the same sequence from the authorized key | `authority_conflict` | 0 |
+| `adopted-but-not-permitting` | authenticated `active` past its update time; then `suspended` | `status_stale`, then `status_not_active` | 0 |
+| `revoked-between-pull-and-acceptance` | revocation committed after the pull, before acceptance | `revoked` | 0 |
+| `revoked-after-acceptance` | revocation committed after acceptance | accepted; not cancelled | 2 |
+| `accepted-before-revocation` | accepted earlier; revocation and a repeated request later | `already_accepted` | 2 |
+| `partial-effect-then-revocation` | fault after the first file; revocation; repeated request | `unknown`, then `already_accepted` | 1 |
+| `lost-response-then-retry` | response lost after completion; repeated request | `unknown`, then `already_accepted` | 2 |
+| `successor-registration-revocation` | one revocation three times: unregistered key; registration for another purpose; registration for runtime status | held, held, `revoked` | 0 |
+| `successor-registration-active` | notification from an unapproved key; `active` before and after registration | not stored; held; accepted | 2 |
+| `registration-period-boundaries` | notice issued before the registered period; decision time at the period's end | held twice | 0 |
+
+`RESULT.json` labels its `steps` array with `"steps_order": "call_return_order"`.
+The calls appear in the order they returned. In the two revocation races,
+read the event IDs in `evidence.json` to see which transaction committed
+first. The notification is the `status` event with `body.source` set to `notification`.
+
+- In `revoked-between-pull-and-acceptance`, the demo delivers the notification
+  after the signature checks on the fetched notice and the runtime's proof,
+  before taking the write lock for the acceptance decision. After `consumed`,
+  the export records the notification, the clock check, adoption of the fetched
+  notice (a `status` event whose `body.source` starts with `pull:`), and the
+  refusal. The fetch itself has no event.
+- In `revoked-after-acceptance`, the demo delivers the notification after
+  acceptance commits and before the first file write. The export records the
+  accepting `decision`, the notification, and the `native` completion in that
+  order. Both files were observed. Individual writes have no recorded timestamp.
+
+The 18 migration-profile folders also include `status-policy.json`. Read
+`legacy-receiver-compact` with the original profile's selection and anchor.
+It shows how a receiver using the original profile handles the same notice.
+
 ## Inspect an existing run without repeating its effects
 
 In the same terminal, continue with the variables above. In a later terminal,
@@ -136,12 +218,76 @@ of the record and success of the operation are different results. For an export
 received from someone else, select the expected keys and anchor independently;
 accepting whatever selection accompanies the export does not establish trust.
 
+`query` and `export` read a store with the rules of the profile it was created
+under. For a status-migration case, also pass the separately retained status
+policy to the reader:
+
+```sh
+case_dir="$migration_dir/successor-registration-revocation"
+"$sample_python" -E -s -B sample/run_demo.py export "$case_dir" --out "$work_dir/migration-reexport.json"
+"$sample_python" -E -s -B sample/read_evidence.py "$work_dir/migration-reexport.json" --selection "$case_dir/selection.json" --policy "$case_dir/status-policy.json" --anchor "$case_dir/anchor.json"
+```
+
+The reader checks the exported originals under its own policy and recomputes
+the adoption decisions and refusal reasons. For this case it returns `"decision_reasons"` of
+`status_key_not_authorized`, `status_key_not_authorized`, `revoked`.
+
+To inspect a simulated verification timeout, read this saved record from the
+distribution folder. The test signed the revocation notice with a disposable
+ML-DSA-65 key. Its protected `kid` was `status-key`, which matched neither
+candidate's identifier, so the provider tried its preselected key first.
+The test substituted a timeout for that verification call and exported the
+store before any retry.
+
+```sh
+case_dir="fixtures/status-migration-v1/outage-before-offered-key"
+"$sample_python" -E -s -B sample/read_evidence.py "$case_dir/evidence.json" --selection "$case_dir/selection.json" --policy "$case_dir/status-policy.json" --anchor "$case_dir/anchor.json"
+```
+
+In this preselected-key example, compare `provider_tried_keys` and
+`reader_matched_key` in `provider_tool_observations` with `successor.key` in
+`status-policy.json`. The provider recorded trying only the preselected key.
+An ML-DSA-65 reader returns `valid` for a different key attached to the
+notice. That key had no authority to issue it. The operation stayed
+`not_accepted` and `status.revoked` stayed `false`. Follow the observation's
+`event` to `body.status_assessment.signatures[].tried` in this export.
+Compare the parsed JSON with `expected.json`. A reader without ML-DSA-65
+returns a null matched key, as in `expected-unsupported.json`. Only the CLI
+output has a trailing newline.
+
+With a registrar policy, the reader's `registration.registered` describes the
+end of the export. Use the recorded registration order, key, and validity period
+to check the successor's authority at the observation. [Reading a registered key](CONTRACT.md#reading-a-registered-key)
+
+`reader_proof_observations` covers the runtime's proof of key possession.
+Here `valid` also checks that the proof belongs to this attempt and was within
+its validity window at the provider's recorded check time.
+
+A profile is never guessed or converted. `--policy` selects the status-migration
+profile for the reader; `query` and `export` accept `--profile` to state the
+profile the caller expects. A store, anchor, or record of the other profile
+returns `"error": "profile_mismatch"` with exit code 2 and is not read. A reader
+whose `openssl` lacks ML-DSA-65 returns
+`"error": "reader_algorithm_unsupported"` for a record that relies on such a
+signature. This includes an optional ML-DSA-65 signature recorded as verified
+when ES256 alone authorized the operation. A malformed record or a wrong policy
+file returns `verified: false` with exit code 1.
+
+An existing store keeps its profile and its history. `run` only creates new
+stores; `run --continue-from CASE` exits with
+`"error": "store_continuation_unsupported"` and creates nothing, because an
+empty store would not hold that case's revocations, acceptance, or effects.
+
 Use `query` and `export` after an interrupted response or failed export. They
 read saved state and do not resubmit the operation. `query` returns exit code 2
 for `unknown`. `query` and `export` also return JSON with exit code 2 when local
 evidence is unavailable. A successful export returns 0 even if the saved outcome
 is `unknown`. The reader returns 0 when its evidence checks pass; that does not
 turn an unknown outcome into success.
+
+When a migration store returns `evidence_capacity_reached`, use `query` for the
+operation outcome and `export` for its history. The store closes to new
+admissions while enough room remains to describe a completed or partial effect.
 
 The store anchor binds the live database's filesystem identity as well as its
 store ID and selected inputs. Keep a live case in its original storage location;
@@ -161,24 +307,43 @@ not reopen the live database.
 "$sample_python" -E -s -B test_environment.py
 ```
 
-These run 69 behavior tests and 7 distribution/relocation tests. They create only
-temporary synthetic stores and keys. The behavior tests exercise both SQLite
-`WAL` and `DELETE` journal modes; the demo uses `WAL`.
+```sh
+VATE_SAMPLE_ML_DSA_65=required "$sample_python" -E -s -B sample/test_status_migration.py
+```
+
+These run 70 behavior tests of the original profile, 9 distribution/relocation
+tests, and 70 tests in the status-migration suite. They create only temporary
+synthetic stores and keys. The behavior tests exercise both SQLite `WAL` and
+`DELETE` journal modes; the demo uses `WAL`.
+
+`VATE_SAMPLE_ML_DSA_65=required` turns a missing ML-DSA-65 capability into an
+error. Without the variable, tests that need to issue or verify ML-DSA-65
+are skipped on such a tool and the summary line reports the skips; that run is
+not a result for the status-migration profile. `VATE_SAMPLE_ML_DSA_65=absent`
+asserts the opposite environment and fails if the capability is present.
 
 ## Included sources and scope
 
 `sample/` contains the runtime-key revocation demonstration.
 `reference/` contains four unchanged modules from VATE commit
 `6c9bc7434c3fa2298268ced27afe5cefd0c85ee6` needed to construct and check the
-original demo admission. `SOURCE-MANIFEST.json` records their paths and SHA-256
-hashes alongside the sample and documentation files. The manifest excludes
-itself. The code can run without the original repository checkout.
+original demo admission. `fixtures/` contains saved public records: three exports
+of the original profile written by the sample at commit
+`ad54788260af6dfbad04b34b9022045dd6690b7a`, five exports of the status-migration
+profile with expected reader results, and the ML-DSA-65
+known-answer vector. The NIST ACVP verification case includes public inputs and
+its published expected result. All signing keys used to generate scenarios are disposable.
+`SOURCE-MANIFEST.json` records all paths and SHA-256 hashes. The manifest
+excludes itself. The code can run without the original repository checkout.
 
 The original admission is an unsigned local VATE demo artifact. The sample's
-cryptographic checks cover the selected status-authority and runtime signatures.
-It does not implement general certificate revocation, remote cancellation,
-independent time proof, or recovery from a malicious provider's history deletion.
-It is a demonstration, not a production-ready verifier or a general compatibility
-result.
+cryptographic checks cover the selected status-authority signatures (ES256 and,
+in the status-migration profile, ML-DSA-65), the registrar's ML-DSA-65
+signature, and the runtime's ES256 possession proof. The original admission and
+the runtime proof are unchanged by the status-migration profile.
+The sample does not implement general certificate revocation, remote
+cancellation, independent time proof, or recovery from a malicious provider's
+history deletion. It is a demonstration, not a production-ready verifier or a
+general compatibility result.
 
 Licensed under [Apache-2.0](LICENSE).
