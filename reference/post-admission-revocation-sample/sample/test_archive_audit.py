@@ -14,7 +14,7 @@ from unittest.mock import patch
 import archive_time
 import audit_notice
 from audit_notice import audit
-from contract import ROOT, b64, decode, encode, openssl, raw_to_der, sha, unb64
+from contract import ROOT, VerificationUnavailable, b64, decode, encode, openssl, raw_to_der, sha, unb64
 
 FIXTURE = ROOT / "fixtures/archive-audit/warehouse"
 CASE = "IR-B-warehouse-calibration-20261206"
@@ -300,6 +300,8 @@ class Warehouse(unittest.TestCase):
         r = self.read(case="different-case")
         self.assertEqual(r["signing"]["status"], "witnessed_within_grant")
         self.assertEqual(r["signing"]["exclusive_key_attribution"], "unproven")
+        self.assertEqual(r["selected_issuer_key"]["history"], self.trust["issuer_history"])
+        self.assertEqual(r["signing"]["issuer_key_history"], r["selected_issuer_key"]["history"])
         self.assertEqual(r["case_link"]["status"], "other_case")
         self.assertEqual(r["retention"]["status"], "unproven")
         self.assertEqual(r["existence"]["by_deadline"], "established")
@@ -387,17 +389,30 @@ class Warehouse(unittest.TestCase):
                 self.assertEqual(r["existence"]["stamps"][0]["basis"], "verifier_unavailable")
                 self.assertEqual(r["signing"]["status"], "witnessed_within_grant")
 
-    def test_missing_witness_does_not_unprove_the_bytes(self):
+    def test_visible_issuer_history_survives_a_missing_witness(self):
         self.trust["records"].pop("sign")
-        r = self.read()
-        self.assertEqual(r["signing"]["status"], "unproven")
-        self.assertEqual(r["existence"]["by_deadline"], "established")
+        retirement = {"reason": "retired", "known_at": CHECKPOINT, "effective_at": OLD + 1}
+        compromise = {"reason": "compromised", "known_at": AS_OF, "effective_at": OLD - 6}
+        self.trust["issuer_history"] = [retirement, compromise]
+        key = decode(self.selection)["authority_spki_sha256"]
+        for at, visible in [(CHECKPOINT - 1, []), (CHECKPOINT, [retirement]),
+                            (AS_OF - 1, [retirement]), (AS_OF, [retirement, compromise])]:
+            with self.subTest(at=at):
+                r = self.read(at=at)
+                self.assertEqual(r["selected_issuer_key"], {"spki_sha256": key, "history": visible})
+                self.assertEqual(r["signing"], {"status": "unproven", "basis": "record_missing"})
+                self.assertEqual(r["selected_notice"]["status"], "matched")
+                self.assertEqual(r["existence"]["by_deadline"], "established")
 
     def test_wrong_original_has_no_matching_evidence(self):
         self.raw += b"\n"
+        disclosure = {"reason": "compromised", "known_at": AS_OF, "effective_at": None}
+        self.trust["issuer_history"] = [disclosure]
         r = self.read()
         self.assertEqual([r[n]["status"] for n in ("selected_notice", "signing", "case_link", "retention")],
                          ["unproven"] * 4)
+        self.assertEqual(r["selected_issuer_key"], {"spki_sha256": decode(self.selection)["authority_spki_sha256"],
+                                                   "history": [disclosure]})
         self.assertIsNone(r["existence"]["earliest_supported_upper"])
 
     def test_audit_inputs_bound_to_receiver_and_snapshot(self):
@@ -454,6 +469,36 @@ class Warehouse(unittest.TestCase):
             self.assertEqual(skew["export_known_at"], local_time - 1)
             self.assertEqual(skew["attempts"], [{**r["attempts"][0], "clock_note": "provider_time_after_export_known_at"}])
 
+    def test_migration_notice_use_during_verifier_outages(self):
+        from fixture import Keys
+        from migration_fixture import MigrationCase
+        import status_migration
+
+        pem = status_migration.known_answer()["pem"]
+        successor = {"public_pem": pem, "key": status_migration.public_key(pem, status_migration.PQ)}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            c = MigrationCase(root / "case", Keys(root), SimpleNamespace(items={"successor": successor}))
+            self.raw = c.set_status(sequence=2, state="revoked")
+            with patch.object(status_migration, "verify_jws", side_effect=VerificationUnavailable("timeout")):
+                self.assertEqual(c.submit()["status"], "unknown")
+            with patch.object(c.provider.selection, "authenticate_proof", side_effect=VerificationUnavailable("timeout")):
+                self.assertEqual(c.submit()["status"], "unknown")
+                # The same ES256-only notice now lacks a required signature.
+                c.clock.value = c.policy["schedule"]["pq_required_from"]
+                self.assertEqual(c.submit()["status"], "unknown")
+            export = root / "export.json"
+            c.provider.export(export)
+            self.selection = c.selection_raw
+            self.native_export(export.read_bytes(), c.provider.anchor_raw, c.policy_raw)
+        decisions = self.read()["receiver_decisions"]
+        self.assertEqual(decisions["status"], "matched")
+        attempts = decisions["attempts"]
+        self.assertEqual([a["use"] for a in attempts], ["verification_unavailable", "adopted", "held"])
+        self.assertEqual([a["reason"] for a in attempts], ["verification_unavailable"] * 3)
+        self.assertEqual([a["unavailable_checks"] for a in attempts],
+                         [{"status": "timeout"}, {"proof": "timeout"}, {"proof": "timeout"}])
+
     def test_original_profile_notification_and_pull(self):
         from fixture import Case, Keys
         with TemporaryDirectory() as tmp:
@@ -463,6 +508,8 @@ class Warehouse(unittest.TestCase):
             self.assertEqual(c.provider.notify(self.raw)["status"], "stored")
             c.clock.value += 1
             c.submit()
+            with patch.object(c.provider.selection, "authenticate_status", side_effect=VerificationUnavailable("timeout")):
+                self.assertEqual(c.submit()["status"], "unknown")
             export = root / "export.json"
             c.provider.export(export)
             self.selection = c.selection_raw
@@ -471,17 +518,20 @@ class Warehouse(unittest.TestCase):
         self.assertEqual(r["status"], "matched")
         self.assertEqual((r["match_basis"], r["time_source"]), ("exact_signed_notice", "provider_local_clock"))
         self.assertEqual([n["use"] for n in r["notifications"]], ["authenticated_notification"])
-        self.assertEqual([a["use"] for a in r["attempts"]], ["authenticated_pull"])
+        self.assertEqual([a["use"] for a in r["attempts"]], ["authenticated_pull", "no_authenticated_pull"])
+        self.assertNotIn("unavailable_checks", r["attempts"][0])
+        self.assertEqual(r["attempts"][1]["unavailable_checks"], {"status": "timeout"})
         notified = r["notifications"][0]["receiver_local_time"]
         for received_by in (notified - 1, notified, notified + 1):
             self.trust["native"]["export"]["known_at"] = received_by
             skew = self.read()["receiver_decisions"]
             self.assertEqual(skew["export_known_at"], received_by)
             for group in ("notifications", "attempts"):
-                expected = r[group][0].copy()
-                if expected["receiver_local_time"] > received_by:
-                    expected["clock_note"] = "provider_time_after_export_known_at"
-                self.assertEqual(skew[group], [expected])
+                expected = [entry.copy() for entry in r[group]]
+                for entry in expected:
+                    if entry["receiver_local_time"] > received_by:
+                        entry["clock_note"] = "provider_time_after_export_known_at"
+                self.assertEqual(skew[group], expected)
         for ref in (self.trust["native"]["export"], self.trust["records"]["custody"]):
             previous = ref["known_at"]
             ref["known_at"] = AS_OF + 1

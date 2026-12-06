@@ -182,12 +182,18 @@ class Audit:
             if kind not in ("decision", "verification_unavailable") or body["pull_sha256"] != self.digest:
                 continue
             need(unb64(body["pull"]) == self.raw, "decision original mismatch")
+            unavailable = body.get("unavailable_checks", {})
             if legacy:
                 action = "authenticated_pull" if body["attempt_id"] in pulls else "no_authenticated_pull"
+            elif "status" in unavailable:
+                action = "verification_unavailable"
             else:
                 action = "adopted" if body["status_use"]["adopted"] else "held"
-            matches.append({"event_id": event["id"], "attempt_id": body["attempt_id"], "use": action,
-                            "reason": body.get("reason", kind), "receiver_local_time": body["checked_at"]})
+            attempt = {"event_id": event["id"], "attempt_id": body["attempt_id"], "use": action,
+                       "reason": body.get("reason", kind), "receiver_local_time": body["checked_at"]}
+            if unavailable:
+                attempt["unavailable_checks"] = unavailable
+            matches.append(attempt)
         received_by = info["export"]["known_at"]
         for entry in notifications + matches:
             if entry["receiver_local_time"] > received_by:
@@ -259,6 +265,7 @@ def audit(raw, selection, packet_raw, trust_raw, case, deadline, as_of):
         notice_keys = {scope[k] for k in ("authority_spki_sha256", "runtime_spki_sha256")}
         return {"profile": "vate-archive-audit-v1", "case": case, "as_of": as_of, "deadline": deadline,
                 "trust_id": trust["id"], "trust_sha256": sha(trust_raw), "selection_sha256": sha(selection),
+                "selected_issuer_key": {"spki_sha256": scope["authority_spki_sha256"], "history": a.issuer_history},
                 "notice_sha256": sha(raw), "packet_sha256": sha(packet_raw), "selected_notice": original,
                 "existence": existence(raw, trust, packet.get, by, at, Path(tmp), notice_keys),
                 "signing": partial(a.signing, selected), "case_link": linked,

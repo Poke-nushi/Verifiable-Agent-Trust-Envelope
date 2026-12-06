@@ -1,5 +1,20 @@
 # Validation of the post-admission sample
 
+## Issuer history and receiver decisions on 2026-12-07
+
+All 37 archive tests passed offline on macOS arm64 with CPython 3.11.14 and
+OpenSSL 3.6.2, and with CPython 3.14.8 and OpenSSL 4.0.3. The warehouse
+audit reported each issuer-key disclosure from its recorded second, including
+when the signing witness was missing. A migration receiver recorded three
+attempts with the same ES256 revocation. The receiver could not decide whether
+to adopt the notice while its notice verifier was unavailable. Two proof-verifier
+outages preserved the receiver's adoption before the signature cutover and its
+hold at the cutover.
+
+The SHA-256 of the distribution's compact, key-sorted JSON `files` map,
+excluding `VALIDATION.md` and with no trailing newline, is
+`e795d1f87e66b05a1f434ac704ce79b72099762e83ee8b15663f59ba366ee6f3`.
+
 ## Offline archive audit on 2026-12-07
 
 All 36 archive tests passed on macOS arm64 with CPython 3.11.14 and
