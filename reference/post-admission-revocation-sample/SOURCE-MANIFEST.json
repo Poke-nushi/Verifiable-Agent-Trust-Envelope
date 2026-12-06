@@ -1,10 +1,15 @@
 {
   "files": {
+    "ARCHIVE-AUDIT.md": "74c1b8a4767d01bce16ca1602406e9ffe41db9448b8b8ce7857d2f9dd7793489",
     "CONTRACT.md": "df072eae8352bed341101cec42d6b94e7bf532f3f3202b1ba3ea93d6ac3b1d7c",
     "LICENSE": "a7f02d0ab1cc53abde08c95ab75725d673aa5af2d3184cfa07907d34c1f7a318",
-    "README.md": "fdfaa61da8c26ceb1e23c99a2aceafb2e742966b8b0fb7b2d6166592fbf68558",
+    "README.md": "b29d612916a6275c679b197d6595316b2cd63d6a9a203be179045e0653c43c35",
     "VALIDATION.md": "599a99e4f91938ca020852d9f70d16eb61beef22d112a6b078f36554099d2b95",
-    "check_environment.py": "0e2094c277ffa464b11dafbed3f50b5a636ab6eb3160f3bcf9989f5afb7d73bd",
+    "check_environment.py": "6caafe3ad7b070c0cb7f20762d4b0c7a540fd52cc2e704e9e2afea14857700fc",
+    "fixtures/archive-audit/warehouse/notice.jws": "a3e5956ae281debd32d4f633f3f13c85d7c59ba5255311be80595f23811807cf",
+    "fixtures/archive-audit/warehouse/packet.json": "5cdf715adeb6d909e151c7c40481832effd16f0d28a4874a73e6a6d22c160c88",
+    "fixtures/archive-audit/warehouse/selection.json": "9beef8da5f505589a4419e50b6ad37df9e2754419800914616c9bed65dccc7d3",
+    "fixtures/archive-audit/warehouse/trust.json": "9fee9df39b34ecc9a082d77c681e47f57b20c125200330a5d94616095c3942fa",
     "fixtures/legacy-v1/expired-conflict/anchor.json": "919feb8512109b06ad979ea2e612d625a23eb814c9cdaa1496a618071f128adc",
     "fixtures/legacy-v1/expired-conflict/evidence.json": "5ad63d518539e49dc508df2ebb4e2646f2b98d0cb17993515edfd1a64fcb9c57",
     "fixtures/legacy-v1/expired-conflict/expected.json": "08c9dfb38baba4a85239d8c293597ab4d518e031de9afc05c7057f4c04ffab33",
@@ -49,6 +54,8 @@
     "reference/execution-evidence-demo/demo_contract.py": "f23ab66b0731f14cd6c76dd8c6ea9daa50f66c79a9fd050cad93591bb6d703ae",
     "reference/minimal-al2-demo/trust_envelope_demo.py": "b0c380b04fe4f357e136456055832009ac41723bca2f47bd8a1ad70f18bdda94",
     "reference/vate-verifier-core/vate_verifier_core.py": "ead16bebda908187485cf095f71538b23102ec32ea94c6efca0d7e0a44849e84",
+    "sample/archive_time.py": "e31863fc34408c2c1b352eacbdb3fe1bdc988f3070d06480ab7aec3a98b7f427",
+    "sample/audit_notice.py": "6a8adb3e82f2d9f8c57ae88d3fe93f5c1bca9979aad12f75ed9d26edc66d2aa8",
     "sample/contract.py": "6dc9c377bf493f2574074caf4dc4eaba50093b8b300ae73f237ce9d242a825ec",
     "sample/fixture.py": "cd11aeffed08ecf8f20374eb41419b094b7c6b5fa0a611f9d16a57970871f4d6",
     "sample/migration_demo.py": "6a569a54efd154fa475fbfe4771971d5539ba6d427862931f269656934d5bb13",
@@ -60,9 +67,10 @@
     "sample/read_migration_evidence.py": "df9ae9497bcb9eadb30a3cede962928945793c4489c60971e80109983bce1268",
     "sample/run_demo.py": "c55921c10d21a909ec142855f54e8519b11203d46ff44ec945bd1e75cfee2b55",
     "sample/status_migration.py": "809eb64c0179f005be006e2ec4f643a7e8eac07ac3b79878d496ba69aab17cd5",
+    "sample/test_archive_audit.py": "0d4981a01dff1a2e2f484d75dd1b5c02fbd86e847aee1fcb2c6376ebce806e0b",
     "sample/test_revocation.py": "e6ec8d680a7e845a492463fbeb3c7c9257a8d645b13536078a2816b602dc26ed",
     "sample/test_status_migration.py": "4f2ad61e3ed2a811c05d390887f1b2796db484cff4affff04c43b77875308f4e",
-    "test_environment.py": "48a44dc35d57b1dbd4aff4074787417daec93c0543ef2d40f2b67d6c8588eaad"
+    "test_environment.py": "ad7454f70f3786c8c30cb41eb634fff8162eb00b05c04d2c56bb9d37b3cee493"
   },
   "format": "vate-local-sample-files-1",
   "scope": "raw SHA-256 of the listed distribution files; manifest excludes itself",

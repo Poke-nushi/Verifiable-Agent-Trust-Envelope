@@ -59,7 +59,7 @@ class EnvironmentChecks(unittest.TestCase):
                                  cwd=self.temp.name, capture_output=True, text=True, timeout=90)
         self.assertEqual(process.returncode, 0, process.stderr)
         summary = json.loads((output / "SUMMARY.json").read_text())
-        self.assertEqual(len(summary["source_sha256"]), 17)
+        self.assertEqual(len(summary["source_sha256"]), 20)
         self.assertEqual(summary["results"][0]["outcome"], "effect_observed")
         self.assertTrue(summary["test_keys_deleted"])
 
@@ -110,7 +110,7 @@ class EnvironmentChecks(unittest.TestCase):
         self.assertEqual((required.returncode, json.loads(required.stdout)["status"]), (2, "error"), required.stdout)
 
     def test_saved_records_are_part_of_the_verified_inventory(self):
-        self.assertEqual(len([name for name in REQUIRED if name.startswith("fixtures/")]), 40)
+        self.assertEqual(len([name for name in REQUIRED if name.startswith("fixtures/")]), 44)
         path = self.root / "fixtures/status-migration-v1/overlap-both-signatures/expected.json"
         path.write_bytes(path.read_bytes().replace(b"effect_observed", b"not_accepted"))
         with self.assertRaises(ValueError):

@@ -17,6 +17,8 @@ both over one payload, and a successor key the receiver either pinned in advance
 or accepts later from a registrar it selected. See
 [Run the status-signature migration scenarios](#run-the-status-signature-migration-scenarios).
 
+An offline auditor can also check when an exact ES256 revocation notice already existed and how a receiver handled it. [Audit a saved revocation notice](ARCHIVE-AUDIT.md).
+
 ## Prepare an environment
 
 Use **CPython 3.11–3.14 on macOS or Linux**, with the `openssl` command available
@@ -63,7 +65,7 @@ downloaded by these commands. If Python, its `venv`/SQLite modules, or OpenSSL a
 missing, provision those tools using your platform's normal installation method
 before continuing.
 
-The check must return `"status": "ok"`. It verifies the 63 source, document, and
+The check must return `"status": "ok"`. It verifies the listed source, document, and
 saved-record files against `SOURCE-MANIFEST.json` and reports the selected tools.
 This detects missing or changed files relative to the supplied manifest; it does
 not establish who published the manifest or replace execution tests. Unlisted
