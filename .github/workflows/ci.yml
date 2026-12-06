@@ -439,10 +439,10 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       EARLIER_SAMPLE: ad54788260af6dfbad04b34b9022045dd6690b7a
-      # https://github.com/openssl/openssl/releases/tag/openssl-3.6.2
-      # Update the version and the source archive checksum together.
-      OPENSSL_VERSION: "3.6.2"
-      OPENSSL_SHA256: aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f
+      # Choose a supported 3.5 LTS patch from https://openssl-library.org/source/
+      # Update the version and its published source archive SHA-256 together.
+      OPENSSL_VERSION: "3.5.10"
+      OPENSSL_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
@@ -496,7 +496,7 @@ jobs:
 
   post-admission-status-migration-unsupported:
     name: Status-signature migration (OpenSSL without ML-DSA-65)
-    # Ubuntu 24.04 ships OpenSSL 3.0, which has no ML-DSA. The check fails if that changes.
+    # Ubuntu maintains the 24.04 OpenSSL 3.0 package. This job requires ML-DSA-65 to be absent.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -514,6 +514,8 @@ jobs:
 
       - name: Check that a receiver without ML-DSA-65 reports that and keeps the original profile working
         run: |
+          test "$(command -v openssl)" -ef /usr/bin/openssl
+          dpkg-query -W openssl
           openssl version
           archive_dir="$(mktemp -d)"
           earlier_dir="$(mktemp -d)"
