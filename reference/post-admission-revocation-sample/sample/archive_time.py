@@ -73,6 +73,59 @@ def run(*args, check=True):
     return cp
 
 
+def command_options(command):
+    result = run(command, "-help", check=False)
+    options = set(re.findall(rb"(?<![\w-])-[A-Za-z][\w-]*", result.stdout + b"\n" + result.stderr))
+    return result.returncode, options
+
+
+def timestamp_verifier(check_crl=False):
+    """Describe the local CLI before judging any of the auditor's evidence."""
+    required = {
+        "ts": "-reply -query -verify -config -text -in -token_out -queryfile -data -auth_level -CAfile -untrusted -attime",
+        "verify": "-no-CApath -no-CAstore -auth_level -purpose -CAfile -attime",
+        "cms": "-cmsout -print -verify -binary -inform -in -nointern -certfile -noverify -out",
+        "x509": "-in -pubkey -noout",
+        "pkey": "-pubin -in -outform",
+    }
+    version = None
+    try:
+        result = run("version", check=False)
+        if result.returncode or not result.stdout.strip():
+            raise VerificationUnavailable("version_unavailable")
+        version = result.stdout.decode("ascii", errors="replace").splitlines()[0][:256]
+        for command, options in required.items():
+            code, advertised = command_options(command)
+            missing = [opt for opt in options.split() if opt.encode() not in advertised]
+            if missing:
+                return {"status": "unavailable", "version": version, "reason": "required_options_missing",
+                        "command": command, "missing_options": missing}
+            if code:
+                raise VerificationUnavailable("capability_probe_failed")
+            if command == "verify":
+                verify_crl = {b"-CRLfile", b"-crl_check"} <= advertised
+    except VerificationUnavailable as exc:
+        return {"status": "unavailable", "version": version, "reason": exc.code}
+    report = {"status": "available", "version": version}
+    if check_crl:
+        try:
+            code, options = command_options("crl")
+            report["crl_options_available"] = verify_crl and code == 0 and {b"-in", b"-noout"} <= options
+        except VerificationUnavailable:
+            report["crl_options_available"] = False
+    return report
+
+
+def verify_result(*args, success, failure):
+    result = run(*args, check=False)
+    lines = (result.stdout + b"\n" + result.stderr).splitlines()
+    if result.returncode == 0 and success in lines:
+        return
+    if result.returncode != 0 and failure in lines:
+        raise ValueError("timestamp verification failed")
+    raise VerificationUnavailable("process_failed")
+
+
 def tst_info(text):
     def field(name):
         values = re.findall("^" + name + ": (.+)$", text, re.MULTILINE)
@@ -132,22 +185,33 @@ def write_pem(path, value, label):
     return path
 
 
+def signer_identity(value, directory):
+    """Identify the pinned public key even if its policy or CRL cannot be used."""
+    directory.mkdir()
+    leaf = write_pem(directory / "leaf", value["leaf"], b"CERTIFICATE")
+    public = directory / "public"
+    public.write_bytes(run("x509", "-in", leaf, "-pubkey", "-noout").stdout)
+    der = run("pkey", "-pubin", "-in", public, "-outform", "DER").stdout
+    if not der:
+        raise VerificationUnavailable("process_failed")
+    return leaf, sha(der)
+
+
 class Authority:
-    def __init__(self, value, directory, as_of):
+    def __init__(self, value, leaf, as_of):
         exact(value, ("leaf", "root", "crl", "require_crl", "oid", "control", "from", "until", "history"))
         self.start, self.end = second(value["from"]), second(value["until"])
         need(self.start < self.end and isinstance(value["control"], str) and value["control"] and
              isinstance(value["oid"], str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", value["oid"]) and
              type(value["require_crl"]) is bool, "invalid TSA selection")
         self.history, self.control, self.oid = history(value["history"], as_of), value["control"], value["oid"]
-        directory.mkdir()
-        self.leaf = write_pem(directory / "leaf", value["leaf"], b"CERTIFICATE")
-        self.root = write_pem(directory / "root", value["root"], b"CERTIFICATE")
-        self.crl = None if value["crl"] is None else write_pem(directory / "crl", value["crl"], b"X509 CRL")
+        self.leaf = leaf
+        self.root = write_pem(leaf.with_name("root"), value["root"], b"CERTIFICATE")
+        self.crl = None if value["crl"] is None else write_pem(leaf.with_name("crl"), value["crl"], b"X509 CRL")
         self.require_crl, self.validity = value["require_crl"], {}
-        public = directory / "public"
-        public.write_bytes(run("x509", "-in", self.leaf, "-pubkey", "-noout").stdout)
-        self.key = sha(run("pkey", "-pubin", "-in", public, "-outform", "DER").stdout)
+        run("x509", "-in", self.root, "-noout")
+        if self.crl is not None:
+            run("crl", "-in", self.crl, "-noout")
 
     def valid_at(self, at):
         if self.require_crl and self.crl is None:
@@ -156,7 +220,13 @@ class Authority:
             args = ["verify", "-no-CApath", "-no-CAstore", "-auth_level", "2", "-purpose", "timestampsign", "-CAfile", self.root]
             if self.crl is not None:
                 args += ["-CRLfile", self.crl, "-crl_check"]
-            self.validity[at] = run(*args, "-attime", at, self.leaf, check=False).returncode == 0
+            result = run(*args, "-attime", at, self.leaf, check=False)
+            if result.returncode == 0 and result.stdout.strip() == os.fsencode(self.leaf) + b": OK":
+                self.validity[at] = True
+            elif result.returncode == 2 and re.search(rb"^error [0-9]+ at [0-9]+ depth lookup:", result.stderr, re.MULTILINE):
+                self.validity[at] = False
+            else:
+                raise VerificationUnavailable("process_failed")
         return self.validity[at]
 
 
@@ -173,6 +243,10 @@ class Stamp:
     signature_oid: str
 
     @property
+    def lower(self):
+        return self.center - self.error
+
+    @property
     def upper(self):
         return self.center + self.error
 
@@ -180,7 +254,7 @@ class Stamp:
         a = self.authority
         if self.error is None:
             return "no_numeric_accuracy", None
-        lower = self.center - self.error
+        lower = self.lower
         if lower > self.known_at * US:
             return "timestamp_after_recorded_receipt", None
         lo, hi = lower // US, (self.upper + US - 1) // US
@@ -212,13 +286,90 @@ def verify_stamp(item, authority, ancestors, target, query_bytes, response_bytes
     request_info = run("ts", "-query", "-config", os.devnull, "-in", query, "-text").stdout
     need(re.search(rb"^Nonce: 0x[0-9A-Fa-f]+$", request_info, re.MULTILINE), "request nonce missing")
     opts = ["-auth_level", "2", "-in", response, "-CAfile", authority.root, "-untrusted", authority.leaf, "-attime", center // US]
-    run("ts", "-verify", "-queryfile", query, *opts)
-    run("ts", "-verify", "-data", target, *opts)
+    for binding, source in (("-queryfile", query), ("-data", target)):
+        verify_result("ts", "-verify", binding, source, *opts, success=b"Verification: OK", failure=b"Verification: FAILED")
     token.write_bytes(run("ts", "-reply", "-in", response, "-token_out").stdout)
     digest, signature = cms_algorithms(run("cms", "-cmsout", "-print", "-inform", "DER", "-in", token).stdout)
-    run("cms", "-verify", "-binary", "-inform", "DER", "-in", token, "-nointern", "-certfile",
-        authority.leaf, "-noverify", "-out", os.devnull)
+    verify_result("cms", "-verify", "-binary", "-inform", "DER", "-in", token, "-nointern", "-certfile",
+                  authority.leaf, "-noverify", "-out", os.devnull,
+                  success=b"CMS Verification successful", failure=b"CMS Verification failure")
     return Stamp(item["id"], ancestors, authority, token, center, error, item["known_at"], digest, signature)
+
+
+def select_clocks(verified, as_of):
+    """Select time bounds separately from the verified links between token bytes."""
+    clocks = {}
+    for name, stamp in verified.items():
+        try:
+            clocks[name] = stamp.clock_policy(as_of)
+        except VerificationUnavailable:
+            clocks[name] = ("verifier_unavailable", None)
+
+    def resolve(disputed_controls):
+        @lru_cache(maxsize=None)
+        def clock_path(name, excluded_controls):
+            stamp = verified[name]
+            authority = stamp.authority
+            reason, cutoff = clocks[name]
+            if reason == "supported":
+                return (name,)
+            if reason != "checkpoint_required":
+                return ()
+            outage = None
+            unavailable_controls = excluded_controls | {authority.control}
+            for later in verified.values():
+                if (name not in later.ancestors or later.authority.control in unavailable_controls or
+                        later.error is None or (cutoff is not None and later.upper >= cutoff)):
+                    continue
+                try:
+                    if authority.valid_at((later.upper + US - 1) // US):
+                        rest = clock_path(later.id, unavailable_controls)
+                        if rest:
+                            return (name, *rest)
+                except VerificationUnavailable as exc:
+                    outage = exc
+            if outage is not None:
+                raise outage
+            return ()
+
+        paths, reasons = {}, {}
+        for name, stamp in verified.items():
+            if stamp.authority.control in disputed_controls:
+                continue
+            try:
+                path = clock_path(name, disputed_controls)
+            except VerificationUnavailable:
+                reasons[name] = "verifier_unavailable"
+                continue
+            if path:
+                paths[name] = path
+                reasons[name] = "supported" if len(path) == 1 else "supported_by_token_checkpoint"
+            else:
+                reason = clocks[name][0]
+                reasons[name] = "no_eligible_independent_token_checkpoint" if reason == "checkpoint_required" else reason
+        return paths, reasons
+
+    # Only clocks that could supply a bound under the selected key histories can
+    # dispute each other. The exact-token links establish the causal order even
+    # when intervals overlap or an intermediate token supplies no clock.
+    paths, reasons = resolve(frozenset())
+    conflicts = {}
+    for name in paths:
+        stamp = verified[name]
+        for ancestor in stamp.ancestors:
+            if ancestor in paths and stamp.upper < verified[ancestor].lower:
+                conflicts.setdefault(name, []).append(ancestor)
+                conflicts.setdefault(ancestor, []).append(name)
+    if conflicts:
+        # Either clock could be wrong. For this audit neither control can date
+        # the bytes or preserve another clock's bound. Its token links survive.
+        disputed_controls = frozenset(verified[name].authority.control for name in conflicts)
+        for name in paths:
+            if verified[name].authority.control in disputed_controls:
+                reasons[name] = "inconsistent_timestamp_order" if name in conflicts else "disputed_clock_control"
+        paths, remaining_reasons = resolve(disputed_controls)
+        reasons.update(remaining_reasons)
+    return paths, reasons, conflicts
 
 
 def existence(raw, policy, objects, deadline, as_of, work, notice_keys):
@@ -227,16 +378,24 @@ def existence(raw, policy, objects, deadline, as_of, work, notice_keys):
          "invalid timestamp inventory")
     subject = work / "notice"
     subject.write_bytes(raw)
-    verified, authorities, reasons, visible, paths = {}, {}, {}, {}, {}
-    for idx, (tsa, config) in enumerate(configs.items()):
-        try:
-            authorities[tsa] = Authority(config, work / ("tsa" + str(idx)), as_of)
-        except VerificationUnavailable:
-            authorities[tsa] = "verifier_unavailable"
-        except (ValueError, TypeError, KeyError):
-            authorities[tsa] = "invalid_authority"
+    verifier = timestamp_verifier(any(isinstance(a, dict) and a.get("crl") is not None for a in configs.values()))
+    verified, authorities, reasons, visible = {}, {}, {}, {}
+    keys, unidentified = {}, {}
+    if verifier["status"] == "available":
+        for idx, (tsa, config) in enumerate(configs.items()):
+            try:
+                leaf, key = signer_identity(config, work / ("tsa" + str(idx)))
+                keys[tsa] = key
+                if config.get("crl") is not None and not verifier["crl_options_available"]:
+                    raise VerificationUnavailable("crl_options_missing")
+                authorities[tsa] = Authority(config, leaf, as_of)
+            except VerificationUnavailable:
+                authorities[tsa] = "verifier_unavailable"
+            except (ValueError, TypeError, KeyError):
+                authorities[tsa] = "invalid_authority"
+        unidentified = {tsa: authorities[tsa] for tsa in configs if tsa not in keys}
     # Two names for one key cannot give an incident two different histories.
-    key_ids = [a.key for a in authorities.values() if isinstance(a, Authority)]
+    key_ids = list(keys.values())
     for idx, item in enumerate(stamps):
         exact(item, ("id", "parent", "tsa", "query", "response", "known_at"))
         name, parent, tsa = item["id"], item["parent"], item["tsa"]
@@ -247,6 +406,9 @@ def existence(raw, policy, objects, deadline, as_of, work, notice_keys):
         if known > as_of:
             continue
         visible[name] = item
+        if verifier["status"] == "unavailable":
+            reasons[name] = "verifier_unavailable"
+            continue
         if tsa not in configs or parent is not None and parent not in verified:
             reasons[name] = "authority_or_parent_unavailable"
             continue
@@ -255,8 +417,11 @@ def existence(raw, policy, objects, deadline, as_of, work, notice_keys):
             if isinstance(a, str):
                 reasons[name] = a
                 continue
-            if key_ids.count(a.key) != 1 or "sha256:" + a.key in notice_keys:
+            if key_ids.count(keys[tsa]) != 1 or "sha256:" + keys[tsa] in notice_keys:
                 reasons[name] = "authority_key_not_distinct"
+                continue
+            if unidentified:
+                reasons[name] = "authority_key_uniqueness_unestablished"
                 continue
             target = subject if parent is None else verified[parent].token
             ancestry = () if parent is None else (*verified[parent].ancestors, parent)
@@ -269,58 +434,27 @@ def existence(raw, policy, objects, deadline, as_of, work, notice_keys):
             reasons[name] = "verifier_unavailable"
         except (ValueError, TypeError, KeyError, OverflowError):
             reasons[name] = "timestamp_material_unverified"
-    clocks = {}
-    for name, stamp in verified.items():
-        try:
-            clocks[name] = stamp.clock_policy(as_of)
-        except VerificationUnavailable:
-            clocks[name] = ("verifier_unavailable", None)
+    result = {"verifier": verifier, **clock_report(verified, visible, reasons, deadline, as_of)}
+    if unidentified:
+        result["unidentified_authorities"] = unidentified
+    return result
 
-    @lru_cache(maxsize=None)
-    def clock_path(name, excluded):
-        stamp = verified[name]
-        authority = stamp.authority
-        if authority.control in excluded:
-            return ()
-        reason, cutoff = clocks[name]
-        if reason == "supported":
-            return (name,)
-        if reason != "checkpoint_required":
-            return ()
-        # Any descendant commits to the exact token through verified imprints.
-        # The clocks relied upon for its protection must also be independent
-        # of this authority. Try alternatives when a path reuses a control.
-        for later in verified.values():
-            if (name not in later.ancestors or later.error is None or later.center - later.error < stamp.upper
-                    or cutoff is not None and later.upper >= cutoff):
-                continue
-            if authority.valid_at((later.upper + US - 1) // US):
-                rest = clock_path(later.id, excluded | {authority.control})
-                if rest:
-                    return (name, *rest)
-        return ()
 
-    for name, stamp in verified.items():
-        try:
-            witnesses = clock_path(name, frozenset())
-        except VerificationUnavailable:
-            reasons[name] = "verifier_unavailable"
-            continue
-        if witnesses:
-            paths[name] = witnesses
-            reasons[name] = "supported" if len(witnesses) == 1 else "supported_by_token_checkpoint"
-        else:
-            reason = clocks[name][0]
-            reasons[name] = "no_eligible_independent_token_checkpoint" if reason == "checkpoint_required" else reason
+def clock_report(verified, visible, material_reasons, deadline, as_of):
+    """Report what the authenticated token links and selected clocks establish."""
+    paths, clock_reasons, conflicts = select_clocks(verified, as_of)
+    reasons = {**material_reasons, **clock_reasons}
     best = min((verified[n] for n in paths), key=lambda s: (s.upper, s.id), default=None)
     last = verified[paths[best.id][-1]] if best else None
     details = []
     for name, v in visible.items():
         item = {"id": name, "authority": v["tsa"], "known_at": v["known_at"], "response_sha256": v["response"],
                 "basis": reasons[name]}
+        if name in conflicts:
+            item["conflicts_with"] = sorted(conflicts[name])
         if name in verified:
             stamp = verified[name]
-            item.update(signed_time=utc(stamp.center), accuracy_microseconds=stamp.error,
+            item.update(control=stamp.authority.control, signed_time=utc(stamp.center), accuracy_microseconds=stamp.error,
                         token_sha256=sha(stamp.token.read_bytes()), key_history=stamp.authority.history,
                         signer_digest=stamp.digest, signature_oid=stamp.signature_oid)
         details.append(item)

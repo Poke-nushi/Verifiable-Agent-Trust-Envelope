@@ -7,12 +7,14 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import archive_time
+import audit_notice
 from audit_notice import audit
-from contract import ROOT, b64, decode, encode, openssl, sha, unb64
+from contract import ROOT, b64, decode, encode, openssl, raw_to_der, sha, unb64
 
 FIXTURE = ROOT / "fixtures/archive-audit/warehouse"
 CASE = "IR-B-warehouse-calibration-20261206"
@@ -23,6 +25,117 @@ AS_OF = 1796565986         # the extended retention record is now available
 
 def utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class ClockSelection(unittest.TestCase):
+    """Evaluate clock intervals on already authenticated links, without signing any test tokens."""
+
+    @staticmethod
+    def stamp(name, lower, upper, ancestors=(), *, control=None, cutoff=None, numeric=True):
+        history = [] if cutoff is None else [{"reason": "compromised", "effective_at": cutoff, "known_at": 90}]
+        authority = SimpleNamespace(control=control or name, start=0, end=100, history=history, valid_at=lambda at: True)
+        center = (upper + lower) * archive_time.US // 2
+        error = (upper - lower) * archive_time.US // 2 if numeric else None
+        return archive_time.Stamp(name, ancestors, authority, None, center, error, 90, "sha256", "")
+
+    def select(self, *stamps):
+        return archive_time.select_clocks({stamp.id: stamp for stamp in stamps}, 90)
+
+    def test_overlapping_and_touching_intervals_preserve_the_original(self):
+        first = self.stamp("first", 10, 14, cutoff=20)
+        for lower, upper in [(12, 16), (14, 18), (8, 10)]:
+            with self.subTest(interval=(lower, upper)):
+                renewal = self.stamp("renewal", lower, upper, ("first",))
+                paths, reasons, conflicts = self.select(first, renewal)
+                self.assertEqual(paths["first"], ("first", "renewal"))
+                self.assertEqual(reasons["first"], "supported_by_token_checkpoint")
+                self.assertEqual(conflicts, {})
+
+    def test_incompatible_clocks_do_not_displace_an_independent_bound(self):
+        independent = self.stamp("direct", 22, 24)
+        for cutoff in (None, 20):
+            with self.subTest(cutoff=cutoff):
+                first = self.stamp("first", 10, 14, cutoff=cutoff)
+                renewal = self.stamp("renewal", 4, 8, ("first",))
+                paths, reasons, conflicts = self.select(first, renewal, independent)
+                self.assertEqual(paths, {"direct": ("direct",)})
+                self.assertEqual(conflicts, {"first": ["renewal"], "renewal": ["first"]})
+                self.assertEqual([reasons[n] for n in conflicts], ["inconsistent_timestamp_order"] * 2)
+
+    def test_causal_order_across_an_intermediate_token(self):
+        first = self.stamp("first", 20, 24)
+        middle = self.stamp("middle", 10, 30, ("first",))
+        last = self.stamp("last", 12, 16, ("first", "middle"))
+        paths, _, conflicts = self.select(first, middle, last)
+        self.assertEqual(paths, {"middle": ("middle",)})
+        self.assertEqual(conflicts, {"first": ["last"], "last": ["first"]})
+
+    def test_report_withholds_clocks_from_both_disputed_controls(self):
+        parent = self.stamp("parent", 20, 24, control="A")
+        renewal = self.stamp("renewal", 12, 16, ("parent",), control="B")
+        direct_a = self.stamp("direct-a", 8, 10, control="A")
+        direct_b = self.stamp("direct-b", 12, 14, control="B")
+        no_time = self.stamp("no-time", 12, 14, control="A", numeric=False)
+        independent = self.stamp("independent", 23, 27, ("parent", "renewal"), control="C")
+        stamps = [parent, renewal, direct_a, direct_b, no_time]
+        # Inert bytes stand in for token links already authenticated by the caller.
+        with TemporaryDirectory() as tmp:
+            def report(records, by):
+                verified, visible = {}, {}
+                for stamp in records:
+                    raw = stamp.id.encode()
+                    stamp.token = Path(tmp) / stamp.id
+                    stamp.token.write_bytes(raw)
+                    verified[stamp.id] = stamp
+                    visible[stamp.id] = {"tsa": stamp.id, "known_at": 90, "response": sha(raw)}
+                return archive_time.clock_report(verified, visible, {}, by, 90)
+
+            alone = report(stamps, 27)
+            self.assertEqual((alone["by_deadline"], alone["earliest_supported_upper"], alone["path"]),
+                             ("unproven", None, []))
+            details = {s["id"]: s for s in alone["stamps"]}
+            for direct, peer in [("parent", "renewal"), ("renewal", "parent")]:
+                self.assertEqual(details[direct]["basis"], "inconsistent_timestamp_order")
+                self.assertEqual(details[direct]["conflicts_with"], [peer])
+            for name, control in [("direct-a", "A"), ("direct-b", "B")]:
+                self.assertEqual((details[name]["basis"], details[name]["control"]), ("disputed_clock_control", control))
+                self.assertNotIn("conflicts_with", details[name])
+            self.assertEqual(details["no-time"]["basis"], "no_numeric_accuracy")
+
+            for deadline, expected in [(26, "unproven"), (27, "established")]:
+                result = report([*stamps, independent], deadline)
+                self.assertEqual((result["by_deadline"], result["earliest_supported_upper"]), (expected, utc(27)))
+                self.assertEqual(result["path"], ["parent", "renewal", "independent"])
+                self.assertEqual(result["relied_on_clocks"], ["independent"])
+
+    def test_checkpoint_cannot_borrow_another_clock_from_a_disputed_control(self):
+        first = self.stamp("first", 2, 4, cutoff=30)
+        parent = self.stamp("parent", 18, 20, control="A")
+        renewal = self.stamp("renewal", 10, 12, ("parent",), control="B")
+        relay = self.stamp("relay", 15, 17, ("first",), control="B")
+        independent = self.stamp("independent", 24, 26, ("first", "relay"))
+        for stamps in [(first, parent, renewal, relay), (parent, renewal, first, relay)]:
+            paths, reasons, _ = self.select(*stamps)
+            self.assertEqual(paths, {})
+            self.assertEqual(reasons["first"], "no_eligible_independent_token_checkpoint")
+            paths, _, _ = self.select(*stamps, independent)
+            self.assertEqual(paths["first"], ("first", "independent"))
+
+    def test_disputed_checkpoint_has_an_alternative(self):
+        first = self.stamp("first", 2, 4, cutoff=20)
+        one = self.stamp("one", 12, 14, ("first",))
+        two = self.stamp("two", 8, 10, ("first", "one"))
+        other = self.stamp("other", 16, 18, ("first",))
+        self.assertEqual(self.select(first, one, two)[0], {})
+        for stamps in [(first, one, two, other), (first, other, one, two)]:
+            self.assertEqual(self.select(*stamps)[0]["first"], ("first", "other"))
+
+    def test_digest_only_ancestor_does_not_disqualify_a_clock(self):
+        for first in [self.stamp("first", 20, 24, numeric=False), self.stamp("first", 20, 24, cutoff=18)]:
+            renewal = self.stamp("renewal", 12, 16, ("first",))
+            paths, _, conflicts = self.select(first, renewal)
+            self.assertEqual(paths, {"renewal": ("renewal",)})
+            self.assertEqual(conflicts, {})
 
 
 class Warehouse(unittest.TestCase):
@@ -50,6 +163,8 @@ class Warehouse(unittest.TestCase):
                                 cwd=directory, capture_output=True, check=True, timeout=30)
             self.assertEqual(list(Path(directory).iterdir()), [])
         r = decode(cp.stdout)
+        self.assertEqual(r["existence"]["verifier"]["status"], "available")
+        self.assertTrue(r["existence"]["verifier"]["version"])
         self.assertEqual((r["selected_notice"]["status"], r["existence"]["earliest_supported_upper"],
                           r["retention"]["retain_through"]), ("matched", utc(OLD), "2030-12-06"))
 
@@ -95,6 +210,33 @@ class Warehouse(unittest.TestCase):
         self.trust["stamps"] = [self.first]
         self.assertIsNone(self.read()["existence"]["earliest_supported_upper"])
 
+    def test_unusable_alias_still_counts_in_the_key_inventory(self):
+        alias = self.trust["authorities"]["alias"] = copy.deepcopy(self.authority)
+        alias["crl"] = b64(b"-----BEGIN X509 CRL-----\n\n-----END X509 CRL-----")
+        # A second selection of the same public key cannot become independent
+        # when its CRL is unreadable or the CLI cannot process that CRL.
+        real_options = archive_time.command_options
+        for crl_available in (True, False):
+            def options(command):
+                if command == "crl" and not crl_available:
+                    return 1, set()
+                return real_options(command)
+            with self.subTest(crl=crl_available), patch.object(archive_time, "command_options", side_effect=options):
+                result = self.read()["existence"]
+                self.assertEqual(result["stamps"][0]["basis"], "authority_key_not_distinct")
+                self.assertEqual(result["by_deadline"], "unproven")
+                self.assertEqual(result["earliest_supported_upper"], utc(CHECKPOINT))
+                self.assertEqual(result["relied_on_clocks"], [self.direct["id"]])
+
+    def test_an_unidentified_selected_key_leaves_distinctness_unproven(self):
+        alias = self.trust["authorities"]["unidentified"] = copy.deepcopy(self.authority)
+        alias["leaf"] = b64(b"unreadable certificate")
+        r = self.read()
+        self.assertEqual(r["existence"]["unidentified_authorities"], {"unidentified": "invalid_authority"})
+        self.assertEqual(r["existence"]["stamps"][0]["basis"], "authority_key_uniqueness_unestablished")
+        self.assertIsNone(r["existence"]["earliest_supported_upper"])
+        self.assertEqual(r["signing"]["status"], "witnessed_within_grant")
+
     def test_unknown_accuracy_never_assumes_zero(self):
         fields = ("Hash Algorithm: sha256\nNonce: 0x01\nPolicy OID: 1.2.3\n"
                   "Time stamp: Dec  6 14:01:13.125 2026 GMT\nAccuracy: ")
@@ -109,9 +251,36 @@ class Warehouse(unittest.TestCase):
         self.assertEqual(r["existence"]["by_deadline"], "unproven")
         self.assertEqual(r["signing"]["status"], "witnessed_within_grant")
 
+    def test_warehouse_certificates_after_expiry(self):
+        # Re-read the original local certificates at two later audit instants.
+        for at, bound in [("2027-01-05T14:04:24Z", utc(OLD)), ("2036-12-03T14:01:11Z", None)]:
+            with self.subTest(at=at):
+                self.trust["through"] = audit_notice.instant(at)
+                result = self.read(at=self.trust["through"])["existence"]
+                self.assertEqual(result["earliest_supported_upper"], bound)
+                for stamp in result["stamps"][1:]:
+                    self.assertEqual(stamp["basis"], "no_eligible_independent_token_checkpoint")
+
+    def test_unreadable_list_and_missing_crl_command_are_distinct(self):
+        self.authority["crl"] = b64(b"-----BEGIN X509 CRL-----\n\n-----END X509 CRL-----")
+        self.authority["require_crl"] = True
+        result = self.read()["existence"]
+        self.assertEqual(result["stamps"][0]["basis"], "invalid_authority")
+        self.assertEqual(result["earliest_supported_upper"], utc(CHECKPOINT))
+
+        inspect_options = archive_time.command_options
+        def no_crl(command):
+            return (1, set()) if command == "crl" else inspect_options(command)
+        with patch.object(archive_time, "command_options", side_effect=no_crl):
+            result = self.read()["existence"]
+        self.assertIs(result["verifier"]["crl_options_available"], False)
+        self.assertEqual(result["stamps"][0]["basis"], "verifier_unavailable")
+        self.assertEqual(result["earliest_supported_upper"], utc(CHECKPOINT))
+
     def test_wrong_request_and_missing_parent_isolate_unrelated_path(self):
         self.first["query"] = self.direct["query"]
         r = self.read()["existence"]
+        self.assertEqual(r["stamps"][0]["basis"], "timestamp_material_unverified")
         self.assertEqual((r["earliest_supported_upper"], r["path"]), (utc(CHECKPOINT), [self.direct["id"]]))
         self.trust["stamps"].remove(self.direct)
         self.assertIsNone(self.read()["existence"]["earliest_supported_upper"])
@@ -139,8 +308,84 @@ class Warehouse(unittest.TestCase):
         with patch.object(archive_time, "OPENSSL", None):
             r = self.read()
         self.assertEqual(r["existence"]["by_deadline"], "unproven")
+        self.assertEqual(r["existence"]["verifier"],
+                         {"status": "unavailable", "version": None, "reason": "executable_missing"})
         self.assertEqual(r["existence"]["stamps"][0]["basis"], "verifier_unavailable")
         self.assertEqual(r["retention"]["retain_through"], "2030-12-06")
+
+    def test_installed_timestamp_tool_missing_a_required_option(self):
+        real_run = archive_time.run
+        def without_attime(*args, **kwargs):
+            result = real_run(*args, **kwargs)
+            if args == ("ts", "-help"):
+                result.stdout = result.stdout.replace(b"-attime", b"")
+                result.stderr = result.stderr.replace(b"-attime", b"")
+            return result
+        with patch.object(archive_time, "run", side_effect=without_attime):
+            r = self.read()
+        verifier = r["existence"]["verifier"]
+        self.assertEqual((verifier["status"], verifier["reason"], verifier["command"], verifier["missing_options"]),
+                         ("unavailable", "required_options_missing", "ts", ["-attime"]))
+        self.assertTrue(verifier["version"])
+        self.assertEqual({s["basis"] for s in r["existence"]["stamps"]}, {"verifier_unavailable"})
+        self.assertEqual(r["signing"]["status"], "witnessed_within_grant")
+
+    def test_role_signature_verdict_and_verifier_outage_are_distinct(self):
+        real_openssl = audit_notice.openssl
+        outcomes = [(1, b"Verification failure", "invalid_or_mismatched_evidence"),
+                    (1, b"", "verifier_unavailable"), (0, b"", "verifier_unavailable")]
+        for code, output, basis in outcomes:
+            def result(*args, **kwargs):
+                if args[0] == "dgst" and Path(args[-1]).name == "statement":
+                    return subprocess.CompletedProcess(args, code, stdout=output, stderr=b"")
+                return real_openssl(*args, **kwargs)
+            with self.subTest(basis=basis), patch.object(audit_notice, "openssl", side_effect=result):
+                r = self.read()
+                self.assertEqual(r["signing"], {"status": "unproven", "basis": basis})
+                self.assertEqual(r["existence"]["by_deadline"], "established")
+
+    def test_role_record_in_jose_encoding_is_an_evidence_error(self):
+        from fixture import test_crypto
+        ref = self.trust["records"]["grant"]
+        record = decode(unb64(self.packet["objects"][ref["sha256"]]))
+        der = unb64(record["signature"])
+        jose = test_crypto.der_to_raw_ecdsa(der)
+        self.assertEqual(raw_to_der(jose), der)
+        record["signature"] = b64(jose)
+        raw = encode(record)
+        ref["sha256"] = sha(raw)
+        self.packet["objects"][sha(raw)] = b64(raw)
+        result = self.read()
+        self.assertEqual(result["signing"], {"status": "unproven", "basis": "invalid_or_mismatched_evidence"})
+        self.assertEqual(result["existence"]["by_deadline"], "established")
+        self.assertEqual(result["case_link"]["status"], "matched")
+
+    def test_role_signature_accepts_only_canonical_in_range_scalars(self):
+        order = audit_notice.P256_ORDER
+        def pair(r, s):
+            return raw_to_der(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
+        # A canonical DER sequence can itself be 64 bytes long.
+        for sig in [pair(1, 1), pair(1 << 224, 1 << 224), pair(order - 1, order - 1)]:
+            self.assertEqual(audit_notice.role_signature(b64(sig)), sig)
+        for sig in [pair(0, 1), pair(1, order), bytes.fromhex("300702020001020101"),
+                    bytes.fromhex("30060201ff020101"), bytes.fromhex("3006020101020201"),
+                    bytes.fromhex("300702010102010100")]:
+            with self.subTest(signature=sig.hex()), self.assertRaises(ValueError):
+                audit_notice.role_signature(b64(sig))
+
+    def test_timestamp_subcommand_without_a_verdict_is_unavailable(self):
+        real_run = archive_time.run
+        for command in ("ts", "cms", "verify"):
+            def stop(*args, **kwargs):
+                if args[0] == command and ("-verify" in args or command == "verify" and "-attime" in args):
+                    return subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"")
+                return real_run(*args, **kwargs)
+            with self.subTest(command=command), patch.object(archive_time, "run", side_effect=stop):
+                self.trust["stamps"] = [self.first]
+                r = self.read()
+                self.assertEqual(r["existence"]["verifier"]["status"], "available")
+                self.assertEqual(r["existence"]["stamps"][0]["basis"], "verifier_unavailable")
+                self.assertEqual(r["signing"]["status"], "witnessed_within_grant")
 
     def test_missing_witness_does_not_unprove_the_bytes(self):
         self.trust["records"].pop("sign")
@@ -202,6 +447,12 @@ class Warehouse(unittest.TestCase):
         else:
             self.assertEqual(r["status"], "matched")
             self.assertEqual([(v["use"], v["reason"]) for v in r["attempts"]], [("held", "status_signature_missing")])
+            local_time = first["body"]["checked_at"]
+            self.trust["native"]["export"]["known_at"] = local_time - 1
+            skew = self.read()["receiver_decisions"]
+            self.assertEqual(skew["status"], "matched")
+            self.assertEqual(skew["export_known_at"], local_time - 1)
+            self.assertEqual(skew["attempts"], [{**r["attempts"][0], "clock_note": "provider_time_after_export_known_at"}])
 
     def test_original_profile_notification_and_pull(self):
         from fixture import Case, Keys
@@ -210,6 +461,7 @@ class Warehouse(unittest.TestCase):
             c = Case(root / "case", Keys(root))
             self.raw = c.set_status(sequence=2, state="revoked")
             self.assertEqual(c.provider.notify(self.raw)["status"], "stored")
+            c.clock.value += 1
             c.submit()
             export = root / "export.json"
             c.provider.export(export)
@@ -217,8 +469,24 @@ class Warehouse(unittest.TestCase):
             self.native_export(export.read_bytes(), c.provider.anchor_raw, None)
         r = self.read()["receiver_decisions"]
         self.assertEqual(r["status"], "matched")
+        self.assertEqual((r["match_basis"], r["time_source"]), ("exact_signed_notice", "provider_local_clock"))
         self.assertEqual([n["use"] for n in r["notifications"]], ["authenticated_notification"])
         self.assertEqual([a["use"] for a in r["attempts"]], ["authenticated_pull"])
+        notified = r["notifications"][0]["receiver_local_time"]
+        for received_by in (notified - 1, notified, notified + 1):
+            self.trust["native"]["export"]["known_at"] = received_by
+            skew = self.read()["receiver_decisions"]
+            self.assertEqual(skew["export_known_at"], received_by)
+            for group in ("notifications", "attempts"):
+                expected = r[group][0].copy()
+                if expected["receiver_local_time"] > received_by:
+                    expected["clock_note"] = "provider_time_after_export_known_at"
+                self.assertEqual(skew[group], [expected])
+        for ref in (self.trust["native"]["export"], self.trust["records"]["custody"]):
+            previous = ref["known_at"]
+            ref["known_at"] = AS_OF + 1
+            self.assertEqual(self.read()["receiver_decisions"], {"status": "unproven", "basis": "not_yet_available"})
+            ref["known_at"] = previous
 
     def test_signer_algorithm_is_checked_separately_from_imprint(self):
         rsa = b"1.2.840.113549.1.1.1"

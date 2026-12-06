@@ -17,7 +17,7 @@ both over one payload, and a successor key the receiver either pinned in advance
 or accepts later from a registrar it selected. See
 [Run the status-signature migration scenarios](#run-the-status-signature-migration-scenarios).
 
-An offline auditor can also check when an exact ES256 revocation notice already existed and how a receiver handled it. [Audit a saved revocation notice](ARCHIVE-AUDIT.md).
+An offline auditor can check whether an exact ES256 revocation notice existed by a deadline using saved timestamps from authorities the auditor trusts. A receiver's saved export can show how it handled that notice. [Audit a saved revocation notice](ARCHIVE-AUDIT.md).
 
 ## Prepare an environment
 
@@ -310,13 +310,17 @@ not reopen the live database.
 ```
 
 ```sh
+"$sample_python" -E -s -B sample/test_archive_audit.py
+```
+
+```sh
 VATE_SAMPLE_ML_DSA_65=required "$sample_python" -E -s -B sample/test_status_migration.py
 ```
 
-These run 70 behavior tests of the original profile, 9 distribution/relocation
-tests, and 70 tests in the status-migration suite. They create only temporary
-synthetic stores and keys. The behavior tests exercise both SQLite `WAL` and
-`DELETE` journal modes; the demo uses `WAL`.
+The four suites cover original provider behavior, distribution and relocation,
+offline archive audits, and status-signature migration. They use temporary
+synthetic stores and keys. The provider tests exercise both SQLite `WAL` and
+`DELETE` journal modes. The demo uses `WAL`.
 
 `VATE_SAMPLE_ML_DSA_65=required` turns a missing ML-DSA-65 capability into an
 error. Without the variable, tests that need to issue or verify ML-DSA-65
@@ -332,8 +336,8 @@ asserts the opposite environment and fails if the capability is present.
 original demo admission. `fixtures/` contains saved public records: three exports
 of the original profile written by the sample at commit
 `ad54788260af6dfbad04b34b9022045dd6690b7a`, five exports of the status-migration
-profile with expected reader results, and the ML-DSA-65
-known-answer vector. The NIST ACVP verification case includes public inputs and
+profile with expected reader results, the warehouse archive-audit packet, and
+the ML-DSA-65 known-answer vector. The NIST ACVP verification case includes public inputs and
 its published expected result. All signing keys used to generate scenarios are disposable.
 `SOURCE-MANIFEST.json` records all paths and SHA-256 hashes. The manifest
 excludes itself. The code can run without the original repository checkout.
@@ -343,9 +347,10 @@ cryptographic checks cover the selected status-authority signatures (ES256 and,
 in the status-migration profile, ML-DSA-65), the registrar's ML-DSA-65
 signature, and the runtime's ES256 possession proof. The original admission and
 the runtime proof are unchanged by the status-migration profile.
-The sample does not implement general certificate revocation, remote
-cancellation, independent time proof, or recovery from a malicious provider's
-history deletion. It is a demonstration, not a production-ready verifier or a
-general compatibility result.
+The provider records its own local times. The optional archive reader checks
+separately selected timestamp evidence for the saved notice. General certificate
+revocation, remote cancellation and recovery of deleted provider history are
+outside this demonstration's scope. It is a demonstration, not a production-ready
+verifier or a general compatibility result.
 
 Licensed under [Apache-2.0](LICENSE).

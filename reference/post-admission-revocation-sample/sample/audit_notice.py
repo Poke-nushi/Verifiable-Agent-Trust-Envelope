@@ -16,6 +16,7 @@ from read_evidence import verify as read_original
 from read_migration_evidence import ReaderUnsupported, verify as read_migration
 
 ROLES = {"grant", "sign", "case", "custody"}
+P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
 FIELDS = ("profile", "id", "selection_sha256", "sequence", "from", "through", "authorities", "stamps",
           "issuer_history", "keys", "records", "native", "retention")
 
@@ -30,6 +31,25 @@ def label(value):
     need(isinstance(value, str) and 0 < len(value) <= 256, "invalid identifier")
     return value
 
+
+def role_signature(encoded):
+    """Read the two positive P-256 scalars in a canonical DER signature."""
+    der = unb64(encoded)
+    invalid = "invalid P-256 DER signature"
+    # Both integers and the sequence fit the single-byte DER length form.
+    need(8 <= len(der) <= 72 and der[0] == 0x30 and der[1] == len(der) - 2, invalid)
+    offset = 2
+    for _ in range(2):
+        need(offset + 2 <= len(der) and der[offset] == 0x02, invalid)
+        size = der[offset + 1]
+        offset += 2
+        need(1 <= size <= 33 and offset + size <= len(der), invalid)
+        value = der[offset:offset + size]
+        need(size == 1 or value[0] != 0 or value[1] >= 0x80, invalid)
+        need(0 < int.from_bytes(value, "big", signed=True) < P256_ORDER, invalid)
+        offset += size
+    need(offset == len(der), invalid)
+    return der
 
 
 class Packet:
@@ -74,13 +94,18 @@ class Audit:
         exact(record, ("body", "signature"))
         if role not in self.p["keys"]:
             raise Missing("role_key_unselected")
+        der = role_signature(record["signature"])
         pem = unb64(self.p["keys"][role])
         kid = spki(pem)
         public, signature, data = [self.work / name for name in ("public.pem", "signature", "statement")]
         public.write_bytes(pem)
-        signature.write_bytes(unb64(record["signature"]))
+        signature.write_bytes(der)
         data.write_bytes(encode(record["body"]))
-        openssl("dgst", "-sha256", "-verify", public, "-signature", signature, data)
+        result = openssl("dgst", "-sha256", "-verify", public, "-signature", signature, data, check=False)
+        if result.returncode == 1 and result.stdout.strip() == b"Verification failure":
+            raise ValueError("signature_invalid")
+        if result.returncode != 0 or result.stdout.strip() != b"Verified OK":
+            raise VerificationUnavailable("process_failed")
         return record["body"], kid
 
     def notice(self):
@@ -151,22 +176,25 @@ class Audit:
         for event in events:
             body, kind = event["body"], event["kind"]
             if (kind == "status" and body["source"] == "notification" and body["raw_sha256"] == self.digest):
-                need(unb64(body["raw"]) == self.raw and body["checked_at"] <= info["export"]["known_at"],
-                     "notification original or clock outside the selected export")
+                need(unb64(body["raw"]) == self.raw, "notification original mismatch")
                 notifications.append({"event_id": event["id"], "receiver_local_time": body["checked_at"],
                                       "use": "authenticated_notification" if legacy else "adopted"})
             if kind not in ("decision", "verification_unavailable") or body["pull_sha256"] != self.digest:
                 continue
-            need(unb64(body["pull"]) == self.raw and body["checked_at"] <= info["export"]["known_at"],
-                 "decision original or clock outside the selected export")
+            need(unb64(body["pull"]) == self.raw, "decision original mismatch")
             if legacy:
                 action = "authenticated_pull" if body["attempt_id"] in pulls else "no_authenticated_pull"
             else:
                 action = "adopted" if body["status_use"]["adopted"] else "held"
             matches.append({"event_id": event["id"], "attempt_id": body["attempt_id"], "use": action,
                             "reason": body.get("reason", kind), "receiver_local_time": body["checked_at"]})
+        received_by = info["export"]["known_at"]
+        for entry in notifications + matches:
+            if entry["receiver_local_time"] > received_by:
+                entry["clock_note"] = "provider_time_after_export_known_at"
         return {"status": "matched" if matches or notifications else "no_matching_decisions", "export_sha256": sha(raw),
-                "custody_sha256": self.p["records"]["custody"]["sha256"], "attempts": matches,
+                "export_known_at": received_by, "custody_sha256": self.p["records"]["custody"]["sha256"], "attempts": matches,
+                "match_basis": "exact_signed_notice", "time_source": "provider_local_clock",
                 "notifications": notifications}
 
     def retention(self, linked):

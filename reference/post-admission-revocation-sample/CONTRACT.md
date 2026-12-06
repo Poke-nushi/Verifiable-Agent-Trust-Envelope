@@ -118,11 +118,13 @@ rejection does not mean there were zero handler calls.
 
 ## Limits of the result
 
-Clock readings, fetch/tool availability, and file observations are local provider
-assertions. This sample does not establish independent timestamps, completeness
-of a malicious provider's history, or protection against OS compromise and
-database rollback. It does not guarantee immediate stopping before a remote
-revocation has reached this store, cancellation after acceptance, or exactly one
+Clock readings, fetch/tool availability, and file observations in the provider
+export are local assertions. The [optional archive reader](ARCHIVE-AUDIT.md)
+can date the exact notice using separately retained timestamp evidence.
+The export cannot establish the completeness of a malicious provider's history
+or protect against OS compromise and database rollback. It does not guarantee
+immediate stopping before a remote revocation has reached this store,
+cancellation after acceptance, or exactly one
 successful completion.
 
 The demonstrated path ends at the provider database and evidence export. A

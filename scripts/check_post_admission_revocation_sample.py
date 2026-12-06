@@ -163,7 +163,7 @@ def check(source, ml_dsa_65="not-assessed", legacy_archive=None):
         test_counts = {}
         for name, path, minimum in (("behavior_tests", "sample/test_revocation.py", 70),
                                     ("distribution_tests", "test_environment.py", 9),
-                                    ("archive_audit_tests", "sample/test_archive_audit.py", 20)):
+                                    ("archive_audit_tests", "sample/test_archive_audit.py", 36)):
             ran, skipped = unittest_counts(call(prefix + [str(copied / path)]).stderr, path)
             require(ran >= minimum and skipped == 0, f"test inventory fell below {minimum}: {path}")
             test_counts[name] = ran
