@@ -1,5 +1,41 @@
 # Validation of the post-admission sample
 
+## Receiver policy identification and migration test modes on 2026-12-08
+
+All four combinations of original and migration archive settings and receiver exports reproduced the recorded receiver decision. The original-profile audit of the saved `cutover-held-then-revoked` export reported the held attempt and the SHA-256 of its `status-policy.json`, `1d3781c25221ad0cef2d420944f4b2976257a2b567d315c7f69a8193fd0ae764`. Both audit profiles reported the same policy digest for that export.
+
+On macOS arm64 with CPython 3.11.14, one test from each migration suite ran in `required` mode on OpenSSL 3.6.2 and in `absent` mode on LibreSSL 3.3.6. Both suites rejected the opposite mode on each tool and stopped when the executable was missing. The full status-migration suite on LibreSSL 3.3.6 failed when reading newly generated P-256 public keys. The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `3552f6a15ac44235985e15a001d06e46515e2222ca04a10a80dcab3d1b802980`.
+
+## Comparing witness times with evidence of the original on 2026-12-08
+
+The [cutover archive](ARCHIVE-AUDIT.md#audit-a-notice-after-the-signature-cutover) was read with three separately signed synthetic witness records for the same notice. The RFC 3161 upper bound was 09:45:14 UTC. The archive's receipt bound for a verified receiver export containing the notice was 09:45:11 UTC.
+
+| Witnessed signing time (UTC) | Earlier evidence reported by the reader | Signing authority |
+| --- | --- | --- |
+| 09:45:11 | None | Witnessed within the grant |
+| 09:45:14 | Export receipt | Unproven |
+| 09:45:15 | Export receipt and RFC 3161 timestamp | Unproven |
+
+All three reports established existence by 09:45:14 and reproduced the same held and adopted attempts. Moving only the export receipt bound to 09:45:16 isolated the timestamp comparison. The witness at 09:45:14 then passed, and the witness at 09:45:15 still conflicted. Omitting the registrar's approval left the selected signature matched and signing authority unproven.
+
+The 39 archive tests and 15 migration archive tests passed on macOS arm64 with CPython 3.11 and OpenSSL 3.6. The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `901b9e0f29f63fd766db59e1c45cda3e5e80375b011535a9f1b2ba339f3ebc92`.
+
+## Archived receiver clocks on 2026-12-08
+
+In a synthetic audit on macOS arm64 with CPython 3.11.14 and OpenSSL 3.6.2, the archive had the receiver export and custody statement by 00:00:34 UTC. The dual-signed notice claimed generation at 00:00:38. Audits at 00:00:37 and 00:00:38 returned the same held attempt, adopted notification and adopted attempt, with clock notes. At the earlier instant the direct notice finding and signing authority were unproven. A later retry reported `status_key_grant_not_current` for the notice hold and `revoked` for the operation refusal.
+
+The standalone distribution passed 199 tests with no skips on macOS arm64 under CPython 3.11.14 / OpenSSL 3.6.2 and CPython 3.14.8 / OpenSSL 4.0.3. Each run exchanged eight scenarios with the earlier distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `0f123f4e2991266972fc982e197803f866c75c1c19e84e4ff17d198a2f2b3058`.
+
+## Archived successor signatures on 2026-12-07
+
+The [cutover archive](ARCHIVE-AUDIT.md#audit-a-notice-after-the-signature-cutover) was read from a fresh copy of the distribution on macOS arm64 with CPython 3.11.14 / OpenSSL 3.6.2 and CPython 3.14.8 / OpenSSL 4.0.3. Each run passed 198 tests, including all 12 migrated archive tests, and exchanged eight scenarios with the earlier distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`.
+
+The synthetic timestamp established the ML-DSA-65 notice's existence by 09:45:14 UTC. Direct OpenSSL checks verified the notice, the registrar's approval, the RFC 3161 token and four signed administrative records. The receiver held the exact notice once, then adopted it. Re-signing the same payload produced a different original with no matching witness, timestamp or receiver decision in the packet. The original ES256 warehouse report matched the report from `433d7cd65aa079a5907f016d00d62c76c8517522` byte for byte on the same CLI.
+
+With LibreSSL 3.3.6, the successor signature was unproven and the timestamp verifier reported missing historical-time options. The signed case link still matched. A separate test disabled only ML-DSA-65 verification and retained the timestamp bound.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `30ce94d60406e080a8cea95f3fa03e8bf2c87275c458059b58671d58c40f6c19`.
+
 ## Issuer history and receiver decisions on 2026-12-07
 
 All 37 archive tests passed offline on macOS arm64 with CPython 3.11.14 and

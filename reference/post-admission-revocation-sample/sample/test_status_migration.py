@@ -24,7 +24,7 @@ import migration_provider
 from contract import (PROFILE, STATUS_TYP, VerificationUnavailable, b64, decode, encode, safe_read, sha, unb64,
                       unurl64, url64)
 from fixture import BASE, Case, Keys
-from migration_fixture import IssuanceUnavailable, MigrationCase, PqKeys, general
+from migration_fixture import IssuanceUnavailable, MigrationCase, PqKeys, general, ml_dsa_test_capability
 from migration_provider import ContinuationUnsupported, MigrationProvider, initialize, open_provider
 from profiles import MIGRATION_PROFILE, ProfileMismatch
 from provider import EvidenceCapacity, Provider
@@ -38,23 +38,7 @@ SAMPLE = Path(__file__).resolve().parent
 ROOT = SAMPLE.parent
 FIXTURES = ROOT / "fixtures"
 BOTH = (ES, PQ)
-EXPECTATION = os.environ.get("VATE_SAMPLE_ML_DSA_65", "")
-
-
-def capability():
-    try:
-        return sm.pq_capability()
-    except VerificationUnavailable as exc:
-        return "unavailable: " + exc.code
-
-
-CAPABILITY = capability()
-if EXPECTATION not in ("", "required", "absent"):
-    raise SystemExit("VATE_SAMPLE_ML_DSA_65 must be 'required' or 'absent' when set")
-if EXPECTATION == "required" and CAPABILITY != "supported":
-    raise SystemExit("ML-DSA-65 is required for this run; the selected OpenSSL reports: " + CAPABILITY)
-if EXPECTATION == "absent" and CAPABILITY != "unsupported":
-    raise SystemExit("this run asserts an OpenSSL without ML-DSA-65; the selected OpenSSL reports: " + CAPABILITY)
+CAPABILITY = ml_dsa_test_capability()
 needs_pq = unittest.skipUnless(CAPABILITY == "supported", "the selected OpenSSL does not provide ML-DSA-65")
 
 

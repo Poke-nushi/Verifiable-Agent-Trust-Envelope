@@ -6,6 +6,7 @@ ML-DSA-65 keys; nothing here is used by the receiver's own checks.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import contract
@@ -15,9 +16,25 @@ from migration_provider import OFFERED_KEY_FILE, MigrationProvider, initialize
 from profiles import MIGRATION_PROFILE
 from provider import EvidenceCapacity
 from status_migration import (ES, KEY_FORMAT, PQ, REGISTRATION_OBJECT, REGISTRATION_PURPOSE, REGISTRATION_TYP,
-                              STATUS_PURPOSE, key_label, public_key)
+                              STATUS_PURPOSE, key_label, pq_capability, public_key)
 
 OVERLAP_FROM, PQ_REQUIRED_FROM = BASE + 10, BASE + 20
+
+
+def ml_dsa_test_capability() -> str:
+    """Check the selected OpenSSL against the mode requested for a migration test suite."""
+    mode = os.environ.get("VATE_SAMPLE_ML_DSA_65", "")
+    if mode not in ("", "required", "absent"):
+        raise SystemExit("VATE_SAMPLE_ML_DSA_65 must be 'required' or 'absent' when set")
+    try:
+        actual = pq_capability()
+    except contract.VerificationUnavailable as exc:
+        raise SystemExit("Cannot determine ML-DSA-65 capability: " + exc.code) from exc
+    if mode == "required" and actual != "supported":
+        raise SystemExit("ML-DSA-65 is required for this run. The selected OpenSSL reports " + actual)
+    if mode == "absent" and actual != "unsupported":
+        raise SystemExit("This run requires an OpenSSL without ML-DSA-65. The selected OpenSSL reports " + actual)
+    return actual
 
 
 class IssuanceUnavailable(RuntimeError):
