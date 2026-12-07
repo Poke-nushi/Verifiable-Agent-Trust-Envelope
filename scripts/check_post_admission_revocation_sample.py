@@ -33,7 +33,7 @@ import tempfile
 SAMPLE = Path(__file__).resolve().parents[1] / "reference/post-admission-revocation-sample"
 LEGACY = "local-runtime-revocation-demo-v1"
 MIGRATION = "local-runtime-status-migration-demo-v1"
-FILE_COUNT, SOURCE_COUNT = 64, 17
+FILE_COUNT, SOURCE_COUNT = 72, 20
 EXPECTED = {
     "active": ("effect_observed", True, 2),
     "revoked-before": ("not_accepted", False, 0),
@@ -162,7 +162,8 @@ def check(source, ml_dsa_65="not-assessed", legacy_archive=None):
 
         test_counts = {}
         for name, path, minimum in (("behavior_tests", "sample/test_revocation.py", 70),
-                                    ("distribution_tests", "test_environment.py", 9)):
+                                    ("distribution_tests", "test_environment.py", 9),
+                                    ("archive_audit_tests", "sample/test_archive_audit.py", 37)):
             ran, skipped = unittest_counts(call(prefix + [str(copied / path)]).stderr, path)
             require(ran >= minimum and skipped == 0, f"test inventory fell below {minimum}: {path}")
             test_counts[name] = ran

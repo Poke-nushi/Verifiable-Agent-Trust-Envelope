@@ -1,5 +1,43 @@
 # Validation of the post-admission sample
 
+## Issuer history and receiver decisions on 2026-12-07
+
+All 37 archive tests passed offline on macOS arm64 with CPython 3.11.14 and
+OpenSSL 3.6.2, and with CPython 3.14.8 and OpenSSL 4.0.3. The warehouse
+audit reported each issuer-key disclosure from its recorded second, including
+when the signing witness was missing. A migration receiver recorded three
+attempts with the same ES256 revocation. The receiver could not decide whether
+to adopt the notice while its notice verifier was unavailable. Two proof-verifier
+outages preserved the receiver's adoption before the signature cutover and its
+hold at the cutover.
+
+The SHA-256 of the distribution's compact, key-sorted JSON `files` map,
+excluding `VALIDATION.md` and with no trailing newline, is
+`e795d1f87e66b05a1f434ac704ce79b72099762e83ee8b15663f59ba366ee6f3`.
+
+## Offline archive audit on 2026-12-07
+
+All 36 archive tests passed on macOS arm64 with CPython 3.11.14 and
+OpenSSL 3.6.2, and with CPython 3.14.8 and OpenSSL 4.0.3. Both runs used
+the local warehouse files with network access disabled. Clock-selection tests
+used synthetic time intervals on assumed authenticated links. They covered
+overlapping intervals, two disputed control domains, and a checkpoint from
+an independent control. Tests using the signed warehouse records covered
+certificate expiry, the same TSA key under two names with different validation
+inputs, and a role signature supplied in raw JOSE form. The native export
+tests also checked that a difference between the receiver and archive clocks
+leaves the recorded decisions readable.
+
+Both OpenSSL versions established the warehouse notice's existence by
+14:01:15 UTC on 2026-12-06. With the same files, LibreSSL 3.3.6 reported
+missing timestamp verification options and left the deadline unproven.
+All three reads recovered the witnessed signing interval within the grant.
+
+The tested inputs have SHA-256
+`1fbba90581ce42c72a064ebcf1241426c91b98b6f1bd3c295bd7cedb8493db74`.
+To reproduce it, omit `VALIDATION.md` from the distribution manifest's
+`files` map and hash its key-sorted, compact UTF-8 JSON with no trailing newline.
+
 ## 2026-12-05: rereading a status-verification outage
 
 On macOS arm64 the standalone distribution check passed with CPython 3.11.14
