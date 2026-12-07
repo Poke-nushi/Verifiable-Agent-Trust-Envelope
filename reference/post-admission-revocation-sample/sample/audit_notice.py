@@ -4,16 +4,19 @@ from __future__ import annotations
 import argparse
 import calendar
 from datetime import date, datetime, timezone
+from functools import cached_property
 from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
 
-from archive_time import Missing, existence, history, second
+from archive_migration import MigrationIssuer
+from archive_time import US, Missing, existence, history, second
 from contract import (Selection, VerificationUnavailable, decode, encode, exact, integer, need, openssl,
-                      safe_read, sha, spki, unb64)
+                      safe_read, sha, spki, time_microseconds, unb64)
 from read_evidence import verify as read_original
 from read_migration_evidence import ReaderUnsupported, verify as read_migration
+from status_migration import StatusPolicy, key_label, parse_notice
 
 ROLES = {"grant", "sign", "case", "custody"}
 P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
@@ -30,6 +33,17 @@ def instant(value):
 def label(value):
     need(isinstance(value, str) and 0 < len(value) <= 256, "invalid identifier")
     return value
+
+
+def earlier_notice_evidence(earliest, timestamps, receiver):
+    """Bounds on these exact bytes that fall strictly before the witness interval."""
+    earlier = {}
+    upper = timestamps["earliest_supported_upper"]
+    if upper is not None and time_microseconds(upper) < earliest * US:
+        earlier["rfc3161_upper"] = upper
+    if receiver["status"] == "matched" and receiver["export_known_at"] < earliest:
+        earlier["export_known_at"] = receiver["export_known_at"]
+    return earlier
 
 
 def role_signature(encoded):
@@ -73,13 +87,33 @@ class Audit:
     def __init__(self, raw, selection, trust, packet, case, as_of, work):
         self.raw, self.digest, self.selected_raw = raw, sha(raw), selection
         self.p, self.packet, self.case, self.as_of, self.work = trust, packet, label(case), as_of, work
-        exact(trust, FIELDS)
+        migrating = "migration" in trust
+        exact(trust, (*FIELDS, "migration") if migrating else FIELDS)
         need(trust["profile"] == "vate-archive-trust-v1" and label(trust["id"]) and
              sha(selection) == trust["selection_sha256"] and integer(trust["sequence"]) >= 1 and
              second(trust["from"]) <= as_of <= second(trust["through"]), "trust selection or audit coverage mismatch")
         for name in ("keys", "records"):
             need(isinstance(trust[name], dict) and set(trust[name]) <= ROLES, "unknown record role")
-        self.issuer_history = history(trust["issuer_history"], as_of)
+        self.migration = MigrationIssuer(trust["migration"]) if migrating else None
+        scope = decode(selection)
+        self.notice_keys = {scope["authority_spki_sha256"], scope["runtime_spki_sha256"]}
+        entries = trust["issuer_history"]
+        self.issuer_spki = scope["authority_spki_sha256"]
+        if self.migration is not None:
+            issuer_label = key_label(self.migration.key)
+            exact(entries, (issuer_label,))
+            entries = entries[issuer_label]
+            self.issuer_spki = self.migration.spki
+            self.notice_keys.add(self.issuer_spki)
+        self.issuer_history = history(entries, as_of)
+
+    @cached_property
+    def selection(self):
+        return Selection(self.selected_raw)
+
+    @cached_property
+    def status_policy(self):
+        return StatusPolicy(self.reference(self.migration.policy_ref), self.selection)
 
     def reference(self, ref):
         if ref is None:
@@ -108,39 +142,68 @@ class Audit:
             raise VerificationUnavailable("process_failed")
         return record["body"], kid
 
-    def notice(self):
-        selected = Selection(self.selected_raw)
-        status = selected.status(self.raw, self.as_of).payload
+    def revocation(self, signed):
+        # At the claimed generation time, status_at checks scope and internal
+        # time order without making the archive's clock the receiver's clock.
+        status = self.selection.status_at(signed, signed.payload["generated_at"]).payload
         need(status["state"] == "revoked" and status["sequence"] == self.p["sequence"],
              "not the selected revocation sequence")
-        return selected, {"status": "matched", "issuer": status["issuer"], "runtime": status["runtime"],
-                          "runtime_spki_sha256": status["runtime_spki_sha256"], "sequence": status["sequence"],
-                          "issuer_claimed_change_at": status["last_changed_at"]}
+        return status
 
-    def signing(self, selected):
-        if selected is None:
+    def authenticate_notice(self):
+        details = {}
+        if self.migration is None:
+            signed = self.selection.authenticate_status(self.raw)
+        else:
+            signed, details = self.migration.authenticate(self.raw, self.status_policy, self.reference)
+        return {"status": "matched", "claims": self.revocation(signed), "signature": details}
+
+    def notice_at_audit_time(self, authenticated):
+        if authenticated["status"] != "matched":
+            return authenticated
+        status = authenticated["claims"]
+        if status["generated_at"] > self.as_of:
+            return {"status": "unproven", "basis": "issuer_generation_after_as_of"}
+        details = dict(authenticated["signature"])
+        if self.migration is not None:
+            details["issuer_claimed_generated_at"] = status["generated_at"]
+        return {"status": "matched", "issuer": status["issuer"], "runtime": status["runtime"],
+                "runtime_spki_sha256": status["runtime_spki_sha256"], "sequence": status["sequence"],
+                "issuer_claimed_change_at": status["last_changed_at"], **details}
+
+    def signing(self, original, timestamps, receiver):
+        if original["status"] != "matched":
             raise Missing("selected_notice_unverified")
-        grant, registrar = self.signed("grant", self.p["records"].get("grant"))
         witness, observer = self.signed("sign", self.p["records"].get("sign"))
-        scope = {k: selected.data[k] for k in ("authority", "authority_spki_sha256", "epoch",
-                                                "runtime", "runtime_spki_sha256")}
-        exact(grant, ("kind", "purpose", "scope", "from", "until"))
         exact(witness, ("kind", "notice", "key", "earliest", "latest"))
         if witness["kind"] == "seen":
             raise Missing("file_observation_only")
-        need(grant["kind"] == "grant" and grant["purpose"] == "runtime-status" and grant["scope"] == scope and
-             witness["kind"] == "sign" and witness["notice"] == self.digest and
-             witness["key"] == scope["authority_spki_sha256"] and
-             len({registrar, observer, witness["key"]}) == 3, "signing evidence or independent roles mismatch")
+        excluded_keys = self.notice_keys if self.migration is not None else {self.issuer_spki}
+        need(witness["kind"] == "sign" and witness["notice"] == self.digest and
+             witness["key"] == self.issuer_spki and observer not in excluded_keys, "signing witness mismatch")
         lo, hi = second(witness["earliest"]), second(witness["latest"])
-        need(second(grant["from"]) <= lo <= hi < second(grant["until"]) and
-             hi <= self.p["records"]["sign"]["known_at"], "signing interval outside grant or observation")
+        need(lo <= hi <= self.p["records"]["sign"]["known_at"], "signing interval outside observation")
+        details = {"interval": [lo, hi], "witness_sha256": self.p["records"]["sign"]["sha256"]}
+        earlier = earlier_notice_evidence(lo, timestamps, receiver)
+        if earlier:
+            return {"status": "unproven", "basis": "conflicting_signing_time_evidence",
+                    "exclusive_key_attribution": "unproven", "earlier_evidence": earlier, **details}
+
+        grant, registrar = self.signed("grant", self.p["records"].get("grant"))
+        scope = {k: self.selection.data[k] for k in ("authority", "epoch", "runtime", "runtime_spki_sha256")}
+        scope["authority_spki_sha256"] = self.issuer_spki
+        exact(grant, ("kind", "purpose", "scope", "from", "until"))
+        need(grant["kind"] == "grant" and grant["purpose"] == "runtime-status" and grant["scope"] == scope and
+             registrar not in excluded_keys and registrar != observer, "signing grant or independent roles mismatch")
+        need(second(grant["from"]) <= lo and hi < second(grant["until"]), "signing interval outside grant")
+        if self.migration is not None:
+            details["issuer_grant"] = self.migration.signing_authority(
+                self.status_policy, self.reference, lo, hi, original["issuer_claimed_generated_at"])
         exclusive = all(e["effective_at"] is not None and hi < e["effective_at"] for e in self.issuer_history)
-        return {"status": "witnessed_within_grant", "interval": [lo, hi],
+        return {"status": "witnessed_within_grant",
                 "exclusive_key_attribution": "supported" if exclusive else "unproven",
                 "issuer_key_history": self.issuer_history,
-                "grant_sha256": self.p["records"]["grant"]["sha256"],
-                "witness_sha256": self.p["records"]["sign"]["sha256"]}
+                "grant_sha256": self.p["records"]["grant"]["sha256"], **details}
 
     def case_link(self):
         record, _ = self.signed("case", self.p["records"].get("case"))
@@ -148,8 +211,14 @@ class Audit:
         need(record["kind"] == "case" and record["notice"] == self.digest, "case notice mismatch")
         return {"status": "matched" if label(record["case_id"]) == self.case else "other_case"}
 
-    def decisions(self, selected):
-        if selected is None:
+    def decisions(self, authenticated):
+        if authenticated["status"] == "matched":
+            claims = authenticated["claims"]
+        elif self.migration is not None:
+            # A verified export can show how the receiver handled these bytes
+            # even when the archive's selected signer cannot authenticate them.
+            claims = self.revocation(parse_notice(self.raw))
+        else:
             raise Missing("selected_notice_unverified")
         info = self.p["native"]
         if info is None:
@@ -159,8 +228,9 @@ class Audit:
         custody, _ = self.signed("custody", self.p["records"].get("custody"))
         exact(custody, ("kind", "export", "receiver", "provider", "store_id"))
         anchor = unb64(info["anchor"])
-        need(custody == {"kind": "export", "export": sha(raw), "store_id": decode(anchor)["store_id"],
-                         "receiver": selected.data["receiver"], "provider": selected.data["provider"]},
+        receiver_anchor = decode(anchor)
+        need(custody == {"kind": "export", "export": sha(raw), "store_id": receiver_anchor["store_id"],
+                         "receiver": self.selection.data["receiver"], "provider": self.selection.data["provider"]},
              "export custody mismatch")
         legacy = info["policy"] is None
         if legacy:
@@ -191,6 +261,8 @@ class Audit:
                 action = "adopted" if body["status_use"]["adopted"] else "held"
             attempt = {"event_id": event["id"], "attempt_id": body["attempt_id"], "use": action,
                        "reason": body.get("reason", kind), "receiver_local_time": body["checked_at"]}
+            if action == "held":
+                attempt["hold_reason"] = body["status_assessment"]["hold_reason"]
             if unavailable:
                 attempt["unavailable_checks"] = unavailable
             matches.append(attempt)
@@ -198,10 +270,16 @@ class Audit:
         for entry in notifications + matches:
             if entry["receiver_local_time"] > received_by:
                 entry["clock_note"] = "provider_time_after_export_known_at"
+        details = {}
+        if (matches or notifications) and claims["generated_at"] > received_by:
+            details["notice_claimed_generated_at"] = claims["generated_at"]
+            details["clock_note"] = "notice_generation_after_export_known_at"
+        if not legacy or self.migration is not None:
+            details["receiver_status_policy_sha256"] = receiver_anchor.get("status_policy_sha256")
         return {"status": "matched" if matches or notifications else "no_matching_decisions", "export_sha256": sha(raw),
                 "export_known_at": received_by, "custody_sha256": self.p["records"]["custody"]["sha256"], "attempts": matches,
                 "match_basis": "exact_signed_notice", "time_source": "provider_local_clock",
-                "notifications": notifications}
+                "notifications": notifications, **details}
 
     def retention(self, linked):
         if linked["status"] != "matched":
@@ -258,18 +336,20 @@ def audit(raw, selection, packet_raw, trust_raw, case, deadline, as_of):
     trust, packet = decode(trust_raw), Packet(packet_raw)
     with TemporaryDirectory(prefix="vate-notice-audit-") as tmp:
         a = Audit(raw, selection, trust, packet, case, at, Path(tmp))
-        notice = partial(a.notice)
-        selected, original = notice if isinstance(notice, tuple) else (None, notice)
+        authenticated = partial(a.authenticate_notice)
+        original = a.notice_at_audit_time(authenticated)
         linked = partial(a.case_link)
-        scope = decode(selection)
-        notice_keys = {scope[k] for k in ("authority_spki_sha256", "runtime_spki_sha256")}
+        timestamps = existence(raw, trust, packet.get, by, at, a.work, a.notice_keys)
+        receiver = partial(a.decisions, authenticated)
+        issuer = {"spki_sha256": a.issuer_spki, "history": a.issuer_history}
+        if a.migration is not None:
+            issuer["alg"] = a.migration.key["alg"]
         return {"profile": "vate-archive-audit-v1", "case": case, "as_of": as_of, "deadline": deadline,
                 "trust_id": trust["id"], "trust_sha256": sha(trust_raw), "selection_sha256": sha(selection),
-                "selected_issuer_key": {"spki_sha256": scope["authority_spki_sha256"], "history": a.issuer_history},
+                "selected_issuer_key": issuer,
                 "notice_sha256": sha(raw), "packet_sha256": sha(packet_raw), "selected_notice": original,
-                "existence": existence(raw, trust, packet.get, by, at, Path(tmp), notice_keys),
-                "signing": partial(a.signing, selected), "case_link": linked,
-                "receiver_decisions": partial(a.decisions, selected), "retention": partial(a.retention, linked),
+                "existence": timestamps, "signing": partial(a.signing, original, timestamps, receiver),
+                "case_link": linked, "receiver_decisions": receiver, "retention": partial(a.retention, linked),
                 "operation_stopped": "not_assessed"}
 
 

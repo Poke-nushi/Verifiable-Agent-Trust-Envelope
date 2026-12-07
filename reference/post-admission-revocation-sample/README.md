@@ -17,7 +17,7 @@ both over one payload, and a successor key the receiver either pinned in advance
 or accepts later from a registrar it selected. See
 [Run the status-signature migration scenarios](#run-the-status-signature-migration-scenarios).
 
-An offline auditor can check whether an exact ES256 revocation notice existed by a deadline using saved timestamps from authorities the auditor trusts. A receiver's saved export can show how it handled that notice. [Audit a saved revocation notice](ARCHIVE-AUDIT.md).
+An offline auditor can check when a signed revocation notice existed, whether its signer held authority at signing, and how the receiver handled those exact bytes. The [archive audit](ARCHIVE-AUDIT.md) includes a receiver that held an ML-DSA-65 notice and later adopted it after registering the successor key.
 
 ## Prepare an environment
 
@@ -314,19 +314,22 @@ not reopen the live database.
 ```
 
 ```sh
+VATE_SAMPLE_ML_DSA_65=required "$sample_python" -E -s -B sample/test_archive_migration.py
 VATE_SAMPLE_ML_DSA_65=required "$sample_python" -E -s -B sample/test_status_migration.py
 ```
 
-The four suites cover original provider behavior, distribution and relocation,
+The test suites cover original provider behavior, distribution and relocation,
 offline archive audits, and status-signature migration. They use temporary
 synthetic stores and keys. The provider tests exercise both SQLite `WAL` and
 `DELETE` journal modes. The demo uses `WAL`.
 
-`VATE_SAMPLE_ML_DSA_65=required` turns a missing ML-DSA-65 capability into an
-error. Without the variable, tests that need to issue or verify ML-DSA-65
-are skipped on such a tool and the summary line reports the skips; that run is
-not a result for the status-migration profile. `VATE_SAMPLE_ML_DSA_65=absent`
-asserts the opposite environment and fails if the capability is present.
+Both migration suites check the selected OpenSSL with a known signature.
+`VATE_SAMPLE_ML_DSA_65=required` requires ML-DSA-65 support.
+`VATE_SAMPLE_ML_DSA_65=absent` requires a tool that reports the algorithm as
+unsupported. With the variable unset, tests that need ML-DSA-65 report a skip
+when it is absent. An inconclusive capability check stops either suite in all
+three modes. Both suites also use ES256. The archive tests need the
+[historical timestamp verification options](ARCHIVE-AUDIT.md) as well.
 
 ## Included sources and scope
 

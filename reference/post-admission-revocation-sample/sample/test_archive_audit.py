@@ -27,6 +27,22 @@ def utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def set_witness_interval(trust, packet, earliest, latest, known_at):
+    """Issue a fresh test witness statement for the same signed notice and issuer key."""
+    from fixture import test_crypto
+    previous = trust["records"]["sign"]["sha256"]
+    body = decode(unb64(packet["objects"][previous]))["body"]
+    body.update(earliest=earliest, latest=latest)
+    with TemporaryDirectory() as directory:
+        key = test_crypto.generate_keypair(Path(directory), "witness")
+        trust["keys"]["sign"] = b64(key["public_key"].read_bytes())
+        signature = test_crypto.sign_bytes(encode(body), key["private_key"])
+    record = encode({"body": body, "signature": b64(signature)})
+    digest = sha(record)
+    packet["objects"][digest] = b64(record)
+    trust["records"]["sign"] = {"sha256": digest, "known_at": known_at}
+
+
 class ClockSelection(unittest.TestCase):
     """Evaluate clock intervals on already authenticated links, without signing any test tokens."""
 
@@ -40,6 +56,14 @@ class ClockSelection(unittest.TestCase):
 
     def select(self, *stamps):
         return archive_time.select_clocks({stamp.id: stamp for stamp in stamps}, 90)
+
+    def test_witness_comparison_preserves_fractional_timestamp_accuracy(self):
+        receiver = {"status": "no_matching_decisions", "export_known_at": 0}
+        for upper, earlier in (("1970-01-01T00:00:09.999999Z", True), ("1970-01-01T00:00:10Z", False),
+                               ("1970-01-01T00:00:10.000001Z", False)):
+            with self.subTest(upper=upper):
+                result = audit_notice.earlier_notice_evidence(10, {"earliest_supported_upper": upper}, receiver)
+                self.assertEqual(result, {"rfc3161_upper": upper} if earlier else {})
 
     def test_overlapping_and_touching_intervals_preserve_the_original(self):
         first = self.stamp("first", 10, 14, cutoff=20)
@@ -173,6 +197,24 @@ class Warehouse(unittest.TestCase):
             with self.subTest(by=by):
                 r = self.read(by=by)["existence"]
                 self.assertEqual((r["by_deadline"], r["earliest_supported_upper"]), (expected, utc(OLD)))
+
+    def test_witness_start_against_timestamp_upper_even_after_requested_deadline(self):
+        for start in (OLD - 1, OLD, OLD + 1):
+            with self.subTest(start=start):
+                set_witness_interval(self.trust, self.packet, start, OLD + 2, AS_OF)
+                r = self.read(by=OLD - 1)
+                self.assertEqual(r["existence"]["by_deadline"], "unproven")
+                self.assertEqual(r["existence"]["earliest_supported_upper"], utc(OLD))
+                self.assertEqual(r["selected_notice"]["status"], "matched")
+                signing = r["signing"]
+                self.assertEqual(signing["interval"], [start, OLD + 2])
+                if start <= OLD:
+                    self.assertEqual(signing["status"], "witnessed_within_grant")
+                    self.assertNotIn("earlier_evidence", signing)
+                else:
+                    self.assertEqual((signing["status"], signing["basis"], signing["exclusive_key_attribution"]),
+                                     ("unproven", "conflicting_signing_time_evidence", "unproven"))
+                    self.assertEqual(signing["earlier_evidence"], {"rfc3161_upper": utc(OLD)})
 
     def test_early_compromise_changes_answer_at_disclosure_only(self):
         self.incident(OLD - 4)
@@ -436,7 +478,9 @@ class Warehouse(unittest.TestCase):
 
         self.trust["native"] = {"export": store(native), "anchor": b64(anchor),
                                 "policy": b64(policy) if policy is not None else None}
-        self.assertEqual(self.read()["receiver_decisions"]["status"], "unproven")
+        before_custody = self.read()["receiver_decisions"]
+        self.assertEqual(before_custody["status"], "unproven")
+        self.assertNotIn("receiver_status_policy_sha256", before_custody)
         with TemporaryDirectory() as tmp:
             key, message = Path(tmp) / "key", Path(tmp) / "message"
             openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", key)
@@ -454,13 +498,15 @@ class Warehouse(unittest.TestCase):
         self.selection = (fixture / "selection.json").read_bytes()
         first = next(e for e in decode(native)["events"] if e["kind"] == "decision")
         self.raw = unb64(first["body"]["pull"])
-        self.native_export(native, (fixture / "anchor.json").read_bytes(), (fixture / "status-policy.json").read_bytes())
+        policy = (fixture / "status-policy.json").read_bytes()
+        self.native_export(native, (fixture / "anchor.json").read_bytes(), policy)
         r = self.read()["receiver_decisions"]
         from status_migration import pq_capability
         if pq_capability() == "unsupported":
             self.assertEqual(r, {"status": "unproven", "basis": "verifier_unavailable"})
         else:
             self.assertEqual(r["status"], "matched")
+            self.assertEqual(r["receiver_status_policy_sha256"], sha(policy))
             self.assertEqual([(v["use"], v["reason"]) for v in r["attempts"]], [("held", "status_signature_missing")])
             local_time = first["body"]["checked_at"]
             self.trust["native"]["export"]["known_at"] = local_time - 1
@@ -468,6 +514,10 @@ class Warehouse(unittest.TestCase):
             self.assertEqual(skew["status"], "matched")
             self.assertEqual(skew["export_known_at"], local_time - 1)
             self.assertEqual(skew["attempts"], [{**r["attempts"][0], "clock_note": "provider_time_after_export_known_at"}])
+            self.trust["native"]["policy"] = b64(policy + b"\n")
+            unverified = self.read()["receiver_decisions"]
+            self.assertEqual(unverified["status"], "unproven")
+            self.assertNotIn("receiver_status_policy_sha256", unverified)
 
     def test_migration_notice_use_during_verifier_outages(self):
         from fixture import Keys
@@ -496,6 +546,9 @@ class Warehouse(unittest.TestCase):
         attempts = decisions["attempts"]
         self.assertEqual([a["use"] for a in attempts], ["verification_unavailable", "adopted", "held"])
         self.assertEqual([a["reason"] for a in attempts], ["verification_unavailable"] * 3)
+        self.assertNotIn("hold_reason", attempts[0])
+        self.assertNotIn("hold_reason", attempts[1])
+        self.assertEqual(attempts[2]["hold_reason"], "status_signature_missing")
         self.assertEqual([a["unavailable_checks"] for a in attempts],
                          [{"status": "timeout"}, {"proof": "timeout"}, {"proof": "timeout"}])
 
@@ -517,6 +570,7 @@ class Warehouse(unittest.TestCase):
         r = self.read()["receiver_decisions"]
         self.assertEqual(r["status"], "matched")
         self.assertEqual((r["match_basis"], r["time_source"]), ("exact_signed_notice", "provider_local_clock"))
+        self.assertNotIn("receiver_status_policy_sha256", r)
         self.assertEqual([n["use"] for n in r["notifications"]], ["authenticated_notification"])
         self.assertEqual([a["use"] for a in r["attempts"]], ["authenticated_pull", "no_authenticated_pull"])
         self.assertNotIn("unavailable_checks", r["attempts"][0])
@@ -537,6 +591,17 @@ class Warehouse(unittest.TestCase):
             ref["known_at"] = AS_OF + 1
             self.assertEqual(self.read()["receiver_decisions"], {"status": "unproven", "basis": "not_yet_available"})
             ref["known_at"] = previous
+        # A legacy export also reports verified custody on the archivist's clock.
+        received_by = notified - 2
+        self.trust["from"] = received_by
+        self.trust["native"]["export"]["known_at"] = received_by
+        self.trust["records"]["custody"]["known_at"] = received_by
+        earlier = self.read(by=received_by, at=notified - 1)
+        later = self.read(by=received_by, at=notified)
+        self.assertEqual(earlier["selected_notice"]["basis"], "issuer_generation_after_as_of")
+        self.assertEqual(later["selected_notice"]["status"], "matched")
+        self.assertEqual(earlier["receiver_decisions"], later["receiver_decisions"])
+        self.assertEqual(earlier["receiver_decisions"]["clock_note"], "notice_generation_after_export_known_at")
 
     def test_signer_algorithm_is_checked_separately_from_imprint(self):
         rsa = b"1.2.840.113549.1.1.1"
