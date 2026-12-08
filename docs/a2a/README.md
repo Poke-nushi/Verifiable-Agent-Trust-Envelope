@@ -48,6 +48,8 @@ objects.
 - [A2A evidence-review reproduction](evidence-reproduction.md): a fixed package
   that exchanges three historical disclosures over loopback `SendMessage` and
   `GetTask`, evaluates 131 fetched files and checks the saved review Tasks.
+- [Check the purchase receipt cited by a completed Task](../../reference/a2a-task-evidence-purchase/README.md)
+  against the receiver's approved amount, including when the receipt arrives later.
 
 Use these records to assess which artifact references an A2A receiver needs
 and what it can conclude from them. The A2A reproduction separates completion

@@ -773,10 +773,46 @@ jobs:
             fi
           done
 
+  a2a-purchase:
+    name: A2A purchase receipt replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CAPSULE_EVIDENCE_SOURCE: ${{ github.workspace }}/capsule-evidence
+    steps:
+      - name: Check out VATE
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: vate
+          persist-credentials: false
+
+      - name: Check out the task-evidence reference implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: action-state-group/capsule-evidence
+          ref: bea7adcf5db7c051e209cbebf4e323395d841bc3
+          path: capsule-evidence
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.13.4'
+
+      - name: Install the purchase example's pinned wheels
+        working-directory: vate
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip sync --python .venv/bin/python --require-hashes --only-binary :all: \
+            reference/a2a-task-evidence-purchase/requirements.lock
+
+      - name: Test purchase capture and receipt replay
+        working-directory: vate
+        run: .venv/bin/python -IB reference/a2a-task-evidence-purchase/test_purchase.py
+
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack]
+    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -792,6 +828,7 @@ jobs:
           STATUS_UNSUPPORTED_RESULT: ${{ needs.post-admission-status-migration-unsupported.result }}
           HANDOFF_RESULT: ${{ needs.runtime-handoff.result }}
           ADC_RESULT: ${{ needs.adc-fixed-pack.result }}
+          A2A_PURCHASE_RESULT: ${{ needs.a2a-purchase.result }}
         run: |
           test "$MIGRATION_RESULT" = success
           test "$CHECKOUT_RESULT" = success
@@ -803,3 +840,4 @@ jobs:
           test "$STATUS_UNSUPPORTED_RESULT" = success
           test "$HANDOFF_RESULT" = success
           test "$ADC_RESULT" = success
+          test "$A2A_PURCHASE_RESULT" = success
