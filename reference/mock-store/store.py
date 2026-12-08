@@ -8,6 +8,13 @@ from authority import NOW, POLICY, PRINCIPAL, FixtureAuthority, b, purchase, req
 EXPIRES = "2026-11-27T09:01:01Z"
 
 
+def admission_link(admission, source_uri):
+    """Locate the stored original and bind the complete receipt on the v0.3 object basis."""
+    return {"receipt_id": admission["receipt_id"], "uri": source_uri,
+            "digest": {"alg": "sha-256", "value": b.core.digest_value(admission)},
+            "decision": admission["decision"]["outcome"]}
+
+
 class Store:
     purchase_policy = POLICY
 
@@ -219,22 +226,35 @@ class Store:
         with self.db() as db:
             return [row[0] for row in db.execute("SELECT id FROM orders ORDER BY id")]
 
-    def post_receipt(self, cart):
-        """Read back the committed merchant row and its dispatch checkpoint."""
+    def _execution_record(self, cart):
         with self.db() as db:
             row = db.execute("SELECT record,checkpoint FROM orders WHERE id=?", (cart,)).fetchone()
         if row is None:
             return None
         order, check = b.decode(row["record"]), b.decode(row["checkpoint"])
+        times = {"started_at": check["checked_at"], "finished_at": order["recorded_at"]}
+        return {"order": order, "execution": times}, check
+
+    def observed_execution(self, cart):
+        """The read-only view exposes the order and the two store-recorded times."""
+        record = self._execution_record(cart)
+        return record[0] if record is not None else None
+
+    def post_receipt(self, cart):
+        """Read back the committed merchant row and its dispatch checkpoint."""
+        record = self._execution_record(cart)
+        if record is None:
+            return None
+        view, check = record
+        order = view["order"]
         admission = b.decode(self.approval(cart)["receipt"])
         return {"version": b.core.VERSION, "profile": b.core.PROFILE, "receipt_type": "post_execution",
                 "receipt_id": "result-" + cart, "issued_at": order["recorded_at"],
                 "issuer": {"id": "did:web:shop.example", "role": "verifier"},
-                "admission": {"receipt_id": admission["receipt_id"], "uri": check["receipt_ref"]["uri"],
-                              "digest": check["receipt_ref"]["digest"], "decision": admission["decision"]["outcome"]},
-                "execution": {"transaction_id": order["operation_id"], "started_at": check["checked_at"],
-                              "finished_at": order["recorded_at"], "runtime": check["caller_authorization"]["runtime"],
-                              "effective_request_hash": "sha-256:" + check["effective_ref"]["digest"]["value"]},
+                "admission": admission_link(admission, check["receipt_ref"]["uri"]),
+                "execution": {**view["execution"], "transaction_id": order["operation_id"],
+                              "runtime": check["caller_authorization"]["runtime"],
+                              "effective_request_hash": "sha-256:" + admission["request"]["action_binding"]["digest"]["value"]},
                 "result": {"outcome": "success", "output_hash": b.object_hash(order), "policy_violations": [],
                            "side_effects": [{"type": b.ACTION, "tool": order["tool"], "amount": order["amount"]}]},
                 "proof": {"format": "none"}}

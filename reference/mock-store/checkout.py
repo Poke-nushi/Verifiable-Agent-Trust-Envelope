@@ -107,17 +107,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(401)
             return self.send(200, page(self.server.store, active.csrf, principal=active.principal, read_only=active.read_only),
                              "text/html; charset=utf-8", cookie=None if session else active)
-        if not self.path.startswith("/api/orders/"):
+        if self.path.startswith("/api/orders/"):
+            cart = self.path.removeprefix("/api/orders/")
+            execution_view = False
+        elif self.path.startswith("/api/order-executions/"):
+            cart = self.path.removeprefix("/api/order-executions/")
+            execution_view = True
+        else:
             return self.send_error(404)
         if session is None:
             return self.send_error(401)
-        cart = self.path.removeprefix("/api/orders/")
         if self.server.store.cart_owner(cart) != session.principal:
             return self.send(404, b.encode({"status": "unavailable"}))
-        order = self.server.store.order(cart)
-        if order is None:
+        if execution_view:
+            view = self.server.store.observed_execution(cart)
+        else:
+            order = self.server.store.order(cart)
+            view = {"order": order} if order is not None else None
+        if view is None:
             return self.send(202, b.encode({"status": "no_record_at_read"}))
-        self.send(200, b.encode({"status": "recorded", "order": order}))
+        self.send(200, b.encode({"status": "recorded", **view}))
 
     def do_POST(self):
         if not self.valid_host() or self.path not in ("/checkout", "/api/checkout"):

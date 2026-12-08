@@ -58,7 +58,7 @@ def reader_sources():
     return {str(p.resolve().relative_to(ROOT)): digest for p, digest in paths.items()}
 
 
-def selected_purchase(choice, selected, original, *, policy=authority.POLICY):
+def selected_purchase(choice, selected, original, *, policy=authority.POLICY, selected_at=None):
     """Derive the expected purchase terms from the receiver's retained offer."""
     request = b.decode(selected)
     required = {'order_id', 'operation_id', 'principal', 'request_ref', 'source', 'reason',
@@ -73,6 +73,11 @@ def selected_purchase(choice, selected, original, *, policy=authority.POLICY):
     need(choice['record_contract'] == ORDER_VIEW, 'UNSUPPORTED_SELECTED_CONTRACT')
     offer, approval = choice['offer'], choice['approval']
     need(isinstance(offer, dict) and isinstance(approval, dict), 'SELECTION_TERMS_SHAPE')
+    if 'approved_at' in approval:
+        selected_at = choice.get('selected_at', selected_at)
+        need(type(approval['approved_at']) is int and isinstance(selected_at, str)
+             and approval['approved_at'] <= timegm(b.core.parse_time(selected_at).utctimetuple()),
+             'SELECTION_BEFORE_APPROVAL')
     need(request['request_id'] == request_id(offer, approval), 'SELECTION_TERMS_COMMITMENT')
     need(b.reference(selected) == choice['request_ref'] and request['principal'] == choice['principal']
          and request['transaction_id'] == choice['operation_id'], 'SELECTION_REQUEST_IDENTITY')
@@ -87,6 +92,8 @@ def selected_purchase(choice, selected, original, *, policy=authority.POLICY):
 def check_admission_inputs(admission, choice, selected, original, effective):
     """Bind the bytes consumed in each role, even when an allow receipt reuses one digest."""
     receipt = b.decode(admission)
+    need(isinstance(receipt, dict) and isinstance(receipt.get('request_binding'), dict)
+         and isinstance(receipt.get('decision', {}), dict), 'ADMISSION_INPUT_FIELDS')
     refs = receipt['request_binding']
     inputs = {'admission_request_ref': selected, 'original_ref': original}
     if receipt.get('decision', {}).get('outcome') != 'deny':
@@ -104,6 +111,20 @@ def check_admission_inputs(admission, choice, selected, original, effective):
 
 
 def order_checks(raw, post, operation, offer, *, received_at, max_store_clock_lead_seconds):
+    statement = None
+    if post is not None:
+        try:
+            parsed = b.decode(post)
+            # Reserve None for a report that was never delivered.
+            statement = parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            statement = {}
+    return compare_order(raw, statement, operation, offer, received_at=received_at,
+                         max_store_clock_lead_seconds=max_store_clock_lead_seconds)
+
+
+def compare_order(raw, statement, operation, offer, *, received_at, max_store_clock_lead_seconds):
+    """Compare the buyer's recorded row with the selected terms and the report's claims."""
     names = ('order_id', 'operation_id', 'tool', 'amount', 'sku', 'revision')
     terms = dict.fromkeys(names, 'not_assessed')
     report = dict.fromkeys(('outcome', 'output_hash', 'side_effects', 'policy_violations'), 'not_assessed')
@@ -148,9 +169,9 @@ def order_checks(raw, post, operation, offer, *, received_at, max_store_clock_le
         lead_us = lead // timedelta(microseconds=1)
         timing['status'] = ('conflict' if lead_us > max_store_clock_lead_seconds * 1_000_000
                             else 'no_conflict')
-    if post is not None:
+    if statement is not None:
         try:
-            claims = b.decode(post)['result']
+            claims = statement['result']
             checks = {'outcome': claims['outcome'] == 'success', 'output_hash': claims['output_hash'] == b.object_hash(order),
                       'side_effects': claims['side_effects'] == [{'type': b.ACTION, 'tool': order['tool'], 'amount': order['amount']}],
                       'policy_violations': claims['policy_violations'] == []}
@@ -175,11 +196,7 @@ def project(report, get, selected_raw):
         need(ref == raw_ref(data), 'SELECTED_INPUT_DIGEST')
     selected, original = inputs[0], inputs[-1]
     effective = inputs[1] if len(inputs) == 3 else None
-    expected_purchase, offer = selected_purchase(choice, selected, original)
-    if 'approved_at' in choice['approval']:
-        approved_at = choice['approval']['approved_at']
-        need(type(approved_at) is int and approved_at <= timegm(b.core.parse_time(selected_at).utctimetuple()),
-             'SELECTION_BEFORE_APPROVAL')
+    expected_purchase, offer = selected_purchase(choice, selected, original, selected_at=selected_at)
     snapshot = b.decode(get(selection['submission_snapshot_ref']))
     collection = b.decode(get(snapshot['collection_basis_ref']))
     need(collection['reader_sources'] == reader_sources(), 'SELECTED_READER_CHANGED')

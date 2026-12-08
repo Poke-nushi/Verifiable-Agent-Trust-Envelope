@@ -111,6 +111,14 @@ or failed signature cannot supply authority. Removing or rotating a local grant
 does not invalidate the cryptographic signature; it changes the policy result.
 This adapter does not retrieve keys, certificates, revocations or a trusted clock.
 
+## Application grants for post-execution reports
+
+[`assess_post_grant`](post_report_grant.py) returns the native receipt and signature assessment alongside a separate application grant result. The caller supplies a receiver-selected action binding and the grants for the claim it is evaluating. Each grant names the issuer, role, registered key, transaction, runtime, post-execution receipt kind and complete action binding. Validity runs from `valid_from` inclusive to `valid_until` exclusive. Issuance and evaluation use UTC `Z` timestamps, with issuance at or before evaluation.
+
+The helper validates the grant definitions even when the proof is missing. A `granted` result requires a verified signature over a supported v0.3 post-execution receipt, the receiver's exact binding, its matching effective-request hash and a grant covering both times. The [mock order buyer](../mock-store/README.md#who-reported-the-order) uses this result for purchase reports. It checks issuer enrollment, receipt linkage and the observed order separately.
+
+The native S3 `issuer_authority` field reports whether the grants in the [receiver's S3 policy](../recipient-signature-authority/CONTRACT.md) authorize the issuer to sign an S3 receipt. In the mock order example, the purchase binding is outside that S3 context, so the native result is `not_assessed`. The buyer's application grant can still return `granted` for the merchant's acceptance report or the observer's readback report.
+
 ## Results and execution boundary
 
 The adapter accepts optional `bytes` for admission, post-execution and their

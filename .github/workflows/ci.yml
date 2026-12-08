@@ -203,6 +203,30 @@ jobs:
           python -IB reference/mock-store/run_example.py --output "$RUNNER_TEMP/mock-store"
           python -B -m unittest discover -s reference/mock-store -p 'test_*.py'
 
+      - name: Replay signed order reports from relocated buyer and delivery files
+        if: (matrix.os == 'ubuntu-latest' && matrix.python == '3.12') || matrix.os == 'macos-15'
+        run: |
+          cli="$PWD/reference/mock-store/run_issuer_trial.py"
+          work="$(mktemp -d)"
+          if [ "$RUNNER_OS" = macOS ]; then
+            export VATE_TRIAL_OPENSSL=/usr/bin/openssl
+            VATE_TRIAL_OPENSSL_SHA256="$(shasum -a 256 "$VATE_TRIAL_OPENSSL" | awk '{print $1}')"
+            export VATE_TRIAL_OPENSSL_SHA256
+          fi
+          python -IB "$cli" capture "$work/capture" > "$work/expected.json"
+          mkdir "$work/recipient" "$work/transport"
+          mv "$work/capture/buyer" "$work/recipient/saved"
+          mv "$work/capture/delivery" "$work/transport/reports"
+          rmdir "$work/capture"
+          cd "$work"
+          python -IB "$cli" replay recipient/saved transport/reports > replay.json
+          cmp expected.json replay.json
+          jq -e 'map_values(.conclusion) == {
+            merchant: "merchant_reported_acceptance",
+            observer: "observer_reported_readback",
+            merchant_without_grant: "withheld"
+          }' replay.json
+
       - name: Run the mock checkout from unpacked source
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: |

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from authority import ACTOR, CHECKOUT_AT, PRINCIPAL, SELECTED_AT, TRUST_CONTEXT, b
 from checkout import Handler, Session, approved_statement, listeners
 from run_trial import require, save
-from store import Store
+from store import Store, admission_link
 
 
 class FaultTrialStore(Store):
@@ -59,20 +59,35 @@ def exchange(url, session, method, path, body=None):
         connection.close()
 
 
-def agent_report(admission_raw, order, *, submitted_at):
-    """Fixture agent's statement from its granted admission and returned checkout JSON."""
+def order_report(admission_raw, order, *, issuer, receipt_id, issued_at, started_at, finished_at):
+    """Describe the reported order and its execution interval under this admission."""
     admission = b.decode(admission_raw)
-    timestamp = b.core.iso(submitted_at)
     return {"version": admission["version"], "profile": admission["profile"], "receipt_type": "post_execution",
-            "receipt_id": "agent-result-" + order["order_id"], "issued_at": timestamp,
-            "issuer": {"id": ACTOR, "role": "agent"}, "proof": {"format": "none"},
-            "admission": {**b.reference(admission_raw), "receipt_id": admission["receipt_id"],
-                          "decision": admission["decision"]["outcome"]},
+            "receipt_id": receipt_id, "issued_at": issued_at, "issuer": issuer, "proof": {"format": "none"},
+            "admission": {**admission_link(admission, b.reference(admission_raw)["uri"]), "media_type": "application/json"},
             "execution": {"transaction_id": order["operation_id"], "runtime": admission["subject"]["runtime"],
-                          "started_at": timestamp, "finished_at": timestamp,
-                          "effective_request_hash": "sha-256:" + admission["request_binding"]["effective_ref"]["digest"]["value"]},
+                          "started_at": started_at, "finished_at": finished_at,
+                          "effective_request_hash": "sha-256:" + admission["request"]["action_binding"]["digest"]["value"]},
             "result": {"outcome": "success", "output_hash": b.object_hash(order), "policy_violations": [],
                        "side_effects": [{"type": b.ACTION, "tool": order["tool"], "amount": order["amount"]}]}}
+
+
+def agent_report(admission_raw, order, *, submitted_at):
+    """Fixture agent's statement from its granted admission and returned checkout JSON."""
+    timestamp = b.core.iso(submitted_at)
+    return order_report(admission_raw, order, issuer={"id": ACTOR, "role": "agent"},
+                        receipt_id="agent-result-" + order["order_id"], issued_at=timestamp,
+                        started_at=timestamp, finished_at=timestamp)
+
+
+def buyer_selection(store, cart, principal):
+    saved = store.approval(cart)
+    return {"order_id": cart, "principal": principal, "source": "mock-store/order-read",
+            "selected_at": b.core.iso(SELECTED_AT), "operation_id": store.offer(cart)["operation_id"],
+            "request_ref": b.reference(saved["selected_request"]),
+            "reason": f"Buyer selected its approved purchase {cart} before checkout.",
+            "offer": b.decode(saved["offer"]), "approval": b.decode(saved["approval"]),
+            "record_contract": "mock-store-order-readback-v1", "max_store_clock_lead_seconds": 0}
 
 
 def trial(store, selection_path=None):
@@ -97,14 +112,7 @@ def trial(store, selection_path=None):
                 return
             super().send(status, raw, kind, **options)
 
-    selection = {"order_id": "A", "principal": buyer_a.principal, "source": "mock-store/order-read",
-                 "selected_at": b.core.iso(SELECTED_AT),
-                 "operation_id": store.offer("A")["operation_id"], "request_ref": b.reference(store.approval("A")["selected_request"]),
-                 "reason": "Buyer selected its approved purchase A before checkout.",
-                 "offer": b.decode(store.approval("A")["offer"]),
-                 "approval": b.decode(store.approval("A")["approval"]),
-                 "record_contract": "mock-store-order-readback-v1",
-                 "max_store_clock_lead_seconds": 0}
+    selection = buyer_selection(store, "A", buyer_a.principal)
     if selection_path is None:  # Standalone runs using the original output layout.
         selection_path = store.directory / "selection.json"
     selection_path.parent.mkdir(parents=True, exist_ok=True)
