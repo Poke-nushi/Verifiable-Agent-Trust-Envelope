@@ -180,11 +180,17 @@ class OrderReviewTests(unittest.TestCase):
                 self.assertEqual(row['admission_sha256'], r.sha(denied.receipt))
             self.assertEqual([row['post_sha256'] for row in rows], [None, r.sha(r.b.encode(post)), r.sha(r.b.encode(post))])
 
-    def test_invalid_report_has_separate_diagnostics(self):
+    def test_missing_malformed_and_matching_reports_on_the_same_order(self):
         raw = r.b.encode({'status': 'recorded', 'order': self.order})
-        got = self.check_view(raw, b'{}')
-        self.assertEqual(set(got['selected_terms'].values()), {'matched'})
-        self.assertEqual(set(got['report_readback'].values()), {'malformed'})
+        fields = ('outcome', 'output_hash', 'side_effects', 'policy_violations')
+        for post, expected in ((None, 'not_assessed'), (b'null', 'malformed'), (b'[]', 'malformed'),
+                               (b'{}', 'malformed'), (b'{', 'malformed'), (self.post(self.order), 'matched')):
+            with self.subTest(post=post):
+                got = r.order_checks(raw, post, self.operation, self.offer,
+                                     received_at=r.T3, max_store_clock_lead_seconds=0)
+                self.assertEqual(got['readback_status'], 'recorded')
+                self.assertEqual(set(got['selected_terms'].values()), {'matched'})
+                self.assertEqual(got['report_readback'], dict.fromkeys(fields, expected))
 
 
 if __name__ == '__main__':

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import jcs_recipient_trial as trial
 from jcs_trial_fixtures import Fixtures
+from post_report_grant import assess_post_grant
 
 
 class JcsTrialTests(unittest.TestCase):
@@ -59,6 +60,23 @@ class JcsTrialTests(unittest.TestCase):
         self.assertNotIn("overall", result)
         self.assertEqual(result["verifier"]["authority_source"][trial.LEGACY_PATH], trial.LEGACY_SHA)
         self.assertEqual(result["inputs"]["post"]["raw_sha256"], trial.sha(self.fixtures.post))
+
+    def test_application_post_grant_is_separate_from_native_issuer_authority(self):
+        inputs = self.fixtures.arguments()
+        policy = json.loads(inputs["receiver_policy"])
+        grant = next(g for g in policy["grants"] if g["receipt_kind"] == "post_execution")
+        key_policy = trial.encoded({**policy, "grants": []})
+        for grants, expected in (([grant], "granted"), ([], "no_matching_grant")):
+            native, result = assess_post_grant(self.assessor, inputs["admission"], inputs["post"], inputs["post_proof"],
+                key_policy=key_policy, grants=grants, expected_binding=grant["action_binding"])
+            self.assertEqual(result, expected)
+            self.assertEqual(native["signatures"]["post_execution"]["status"], "verified")
+            self.assertEqual(native["issuer_authority"]["post_execution"]["status"], "denied")
+        for invalid in ({**grant, "key_sha256": "0" * 64}, {**grant, "valid_until": grant["valid_from"]},
+                        {**grant, "transaction_id": "other", "action_binding": {}}):
+            with self.subTest(grant=invalid), self.assertRaisesRegex(ValueError, "grants"):
+                assess_post_grant(self.assessor, None, None, None, key_policy=key_policy, grants=[grant, invalid],
+                                  expected_binding=grant["action_binding"])
 
     def test_reformatting_verifies_and_retains_original_identity(self):
         post = json.dumps(json.loads(self.fixtures.post), indent=2).encode() + b"\n"

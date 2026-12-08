@@ -146,18 +146,27 @@ class JcsRecipientTrial:
                         and all(item[k] is not None for k in fields[4:]), "INVALID_VERIFIER_RESPONSE", "incomplete verified result")
         return result
 
+    def authority_record(self, kind, raw):
+        """Decode the receipt envelope shared by the local JCS authority checks."""
+        record = self.legacy.strict_json(raw)
+        if (kind not in KINDS or record.get("receipt_type") != kind or record.get("version") != "vate-0.3"
+                or record.get("profile") != "VATE-AL2-Verifier-Admission-v0.3" or record.get("proof") != {"format": "none"}):
+            raise ValueError("outside the trial receipt shape")
+        pending = [record]
+        while pending:
+            item = pending.pop()
+            if type(item) is int and abs(item) > 2**53 - 1:
+                raise ValueError("JCS receipt authority requires safe integer JSON numbers")
+            if type(item) is dict:
+                pending.extend(item.values())
+            elif type(item) is list:
+                pending.extend(item)
+        return record
+
     def _authority(self, kind, raw, signature, policy, evaluation_time):
         if signature["status"] == "verified":
             try:
-                pending = [self.legacy.strict_json(raw)]
-                while pending:
-                    item = pending.pop()
-                    if type(item) is int and abs(item) > 2**53 - 1:
-                        raise ValueError("JCS receipt authority requires safe integer JSON numbers")
-                    if type(item) is dict:
-                        pending.extend(item.values())
-                    elif type(item) is list:
-                        pending.extend(item)
+                self.authority_record(kind, raw)
             except (self.legacy.TrialError, ValueError) as exc:
                 return {"status": "not_assessed", "reason": "UNSUPPORTED_RECEIPT_CONTEXT", "detail": str(exc)}
         return self.legacy.assess_authority(kind, raw, signature, policy, evaluation_time)

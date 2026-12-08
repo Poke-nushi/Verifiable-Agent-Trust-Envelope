@@ -72,6 +72,35 @@ cp -R "$work/run/receiver/other-hash-and-record/export" "$work/saved-export"
 
 Open `$work/replay/decisions.json`. Replay reads the saved evidence and compares it with the separately supplied selection. The merchant server and its database can be offline. The manifest detects changes to the exported files under the saved manifest. The receiver must establish the source of its selection and the authority of merchant observations in its own deployment.
 
+## Who reported the order?
+
+The merchant signs a post-execution receipt after it commits an order. An observer reads the order row and the store's dispatch and commit times through a read-only session. The delivered admission supplies the observer's admission reference, runtime and purchase binding. The observer signs the row hash and execution times in its own receipt, with the lookup time as its issue time. Both signers use the [local ES256 contract](../recipient-jcs-signature-authority/CONTRACT.md#signed-content) with named-curve P-256 keys.
+
+Before checkout, the buyer saves the approved purchase, the two public keys and the claims each issuer may make about that purchase. For this repeatable trial, the buyer also fixes the later evaluation time in that file. After checkout it reads the order back from the store to assess both reports.
+
+Use the Python environment above and Node.js 22 or later. Capture uses the absolute path in `VATE_TRIAL_OPENSSL` when set, or the `openssl` on PATH. It accepts `VATE_TRIAL_OPENSSL_SHA256` to check the selected executable. The macOS system LibreSSL can generate and sign these order reports. From the repository root, build the TypeScript signature verifier and run the trial in a fresh directory.
+
+```sh
+npm ci --ignore-scripts
+npm run ts:check
+work=$(mktemp -d)
+.venv/bin/python -IB reference/mock-store/run_issuer_trial.py capture "$work/order" > "$work/result.json"
+.venv/bin/python -IB reference/mock-store/run_issuer_trial.py replay "$work/order/buyer" "$work/order/delivery" > "$work/replay.json"
+cmp "$work/result.json" "$work/replay.json"
+```
+
+In `result.json`, the buyer concludes `merchant_reported_acceptance` from the merchant's report and `observer_reported_readback` from the observer's report. The `merchant_without_grant` case reuses the merchant's signed bytes. The verified key still matches the buyer's registration for the merchant (`issuer_key: matched`). With the reporting grant omitted, the receipts still link, while the buyer's conclusion is `withheld`.
+
+The buyer can accept a later observation of an order committed during the original execution window. The [reporting grant](../recipient-jcs-signature-authority/CONTRACT.md#application-grants-for-post-execution-reports) must cover issuance and the saved `receiver_evaluation_time`. Choosing a new evaluation time changes the policy and its `receiver_policy_sha256`. `order_commit_window` compares the ledger commit time with the admission's validity window. `readback_sha256` identifies the exact bytes of the buyer's saved `readback.json`.
+
+`selected_admission` checks the exact admission file the buyer chose. The receipts link by the v0.3 digest of the admission's content, which survives changes in JSON whitespace.
+
+The buyer compares purchase and readback times as instants, including timestamps with a numeric UTC offset. Readback must fall between selection and evaluation, inclusive. The store clock allowance compares only the store's commit time with the buyer's readback time. The report must separately place dispatch, finish and issuance in that order between selection and evaluation. An observer whose clock places issuance before the reported finish gets `report_timing: mismatch`, even within the store allowance. Omitting the allowance leaves otherwise consistent timing `not_assessed`. The buyer withholds its conclusion in both cases.
+
+For offline replay, keep buyer files and delivered reports in separate, non-nested directories of regular files. Capture and replay require paths without `..` or symlinks, including parent directories. On macOS the standard `/tmp` and `/var` system aliases are accepted. A missing delivered file or buyer readback appears in `missing_evidence`. The buyer withholds its conclusion and still reports the checks it could perform. A missing or invalid buyer selection is an input error.
+
+A silent `cmp` with exit status 0 means the saved results are byte-identical. The `verifier` entry includes the Node executable hash and the listed reader and signature-verification source hashes. For another machine, select the trusted checkout and runtime there before comparing the results. One local operator runs the signers and the store. The recorded effect is an entry in the mock order ledger.
+
 ## What the fixture trusts
 
 Both listeners bind to loopback. The route-switch trial sends the same buyer session to each listener. A checkout submission carries the session cookie, a CSRF token and a cart ID. The store checks cart ownership and supplies the agent proof it retained for that cart to the verifier at dispatch. The HTTP client presents no agent proof of its own.

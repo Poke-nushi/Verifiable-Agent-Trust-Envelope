@@ -283,6 +283,9 @@ Two paths address additional recipient requirements:
   receiver policy. Its TypeScript helper also verifies signatures over generic
   JSON payloads; issuer-authority assessment is limited to the supported VATE
   receipt context.
+  The [mock order buyer](reference/mock-store/README.md#who-reported-the-order)
+  applies a separate reporting grant to a signed purchase receipt and checks
+  the reported effect against the order it read from the store.
   Next, exercise independently selected issuer/key/scope mappings with another
   receiver. The public test-key controls do not establish real issuer identity
   or authority at the original operation.
