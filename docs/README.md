@@ -163,6 +163,9 @@ after `v0.7.0`; they are not in that archive.
   A separate profile follows the status authority's transition from ES256 to
   ML-DSA-65 with a successor key the receiver preselects or registers through
   its chosen registrar.
+- [Recover an agent with a replacement execution key](../reference/runtime-key-recovery/README.md)
+  shows how to authorize one new key for the same agent and verify its earlier
+  receipts while the old key remains revoked.
 - [Runtime Handoff and Receipt Sample](../reference/runtime-handoff-sample/README.md):
   six local file-creation histories that keep an unknown result unknown when
   execution moves to another runtime.

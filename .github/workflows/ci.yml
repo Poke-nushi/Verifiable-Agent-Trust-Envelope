@@ -443,6 +443,17 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
 
+      - name: Check runtime key recovery and offline read-back
+        run: python -E -s -B -m unittest discover -s reference/runtime-key-recovery -p 'test_*.py' -v
+
+      - name: Check recovery fixture bytes with Git line-ending conversion
+        run: |
+          fixture=reference/runtime-key-recovery/fixtures/journal-v1
+          checkout_dir="$(mktemp -d)"
+          trap 'rm -rf "$checkout_dir"' EXIT
+          git -c core.autocrlf=true checkout-index --prefix="$checkout_dir/" -- "$fixture"/*
+          diff -r "$fixture" "$checkout_dir/$fixture"
+
       - name: Check the standalone sample from a source archive
         env:
           # The sample as published before the status-migration profile was added.
