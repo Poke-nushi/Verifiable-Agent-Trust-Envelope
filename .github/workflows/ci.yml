@@ -9,6 +9,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -57,7 +61,7 @@ jobs:
         run: python -B -m unittest discover -s reference/planned-migration -p 'test_*.py' -v
 
   execution-evidence:
-    name: Execution evidence (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: Receipts and purchase evidence (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -97,12 +101,6 @@ jobs:
           npm ci --ignore-scripts
           npm run ts:check
 
-      - name: Run execution evidence tests
-        run: python -B -m unittest discover -s reference/execution-evidence-demo -p 'test_*.py' -v
-
-      - name: Check request binding, source identity, and durable dispatch
-        run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
-
       - name: Check the shared-budget reference examples
         run: python -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
 
@@ -124,12 +122,6 @@ jobs:
           .venv/bin/python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.txt
           .venv/bin/python -IB probe.py > "$RUNNER_TEMP/dps-refund-results.json"
           cmp RESULTS.json "$RUNNER_TEMP/dps-refund-results.json"
-
-      - name: Check signed runtime evidence through admission and dispatch
-        run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v
-
-      - name: Check signed caller authority and durable dispatch
-        run: python -B -m unittest discover -s reference/caller-authority -p 'test_*.py' -v
 
       - name: Run receipt linkage tests
         run: python -B -m unittest discover -s reference/receipt-linkage-example -p 'test_*.py' -v
@@ -159,15 +151,6 @@ jobs:
           echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
           trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
           echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
-
-      - name: Check authenticated authority intake and ordered updates
-        run: python -B -m unittest discover -s reference/authority-updates -p 'test_*.py' -v
-
-      - name: Check selected authority issuance and source failures
-        run: python -B -m unittest discover -s reference/authority-issuer -p 'test_*.py' -v
-
-      - name: Check persistent authority signing and publisher restarts
-        run: python -B -m unittest discover -s reference/authority-keychain -p 'test_*.py' -v
 
       - name: Check detached signatures and receiver-selected issuer authority
         run: |
@@ -244,7 +227,7 @@ jobs:
           python -B -m unittest discover -s reference/nenrin-s3-crosswalk-example/tests -p 'test_*.py' -v
 
   execution-evidence-archive:
-    name: Execution evidence archive (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: Authority, execution and source archives (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -286,6 +269,32 @@ jobs:
           echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
           trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
           echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
+
+      - name: Set up Node.js for signed authority fixtures
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Run execution evidence tests
+        run: python -B -m unittest discover -s reference/execution-evidence-demo -p 'test_*.py' -v
+
+      - name: Check request binding, source identity, and durable dispatch
+        run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
+
+      - name: Check signed runtime evidence through admission and dispatch
+        run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v
+
+      - name: Check signed caller authority and durable dispatch
+        run: python -B -m unittest discover -s reference/caller-authority -p 'test_*.py' -v
+
+      - name: Check authenticated authority intake and ordered updates
+        run: python -B -m unittest discover -s reference/authority-updates -p 'test_*.py' -v
+
+      - name: Check selected authority issuance and source failures
+        run: python -B -m unittest discover -s reference/authority-issuer -p 'test_*.py' -v
+
+      - name: Check persistent authority signing and publisher restarts
+        run: python -B -m unittest discover -s reference/authority-keychain -p 'test_*.py' -v
 
       - name: Run execution evidence CLI from a source archive
         run: |
@@ -820,10 +829,13 @@ jobs:
         working-directory: vate
         run: .venv/bin/python -IB reference/a2a-task-evidence-purchase/test_purchase.py
 
+  receiving-examples:
+    uses: ./.github/workflows/receiving-examples.yml
+
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase]
+    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, receiving-examples]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -839,6 +851,7 @@ jobs:
           STATUS_UNSUPPORTED_RESULT: ${{ needs.post-admission-status-migration-unsupported.result }}
           HANDOFF_RESULT: ${{ needs.runtime-handoff.result }}
           ADC_RESULT: ${{ needs.adc-fixed-pack.result }}
+          RECEIVING_RESULT: ${{ needs.receiving-examples.result }}
           A2A_PURCHASE_RESULT: ${{ needs.a2a-purchase.result }}
         run: |
           test "$MIGRATION_RESULT" = success
@@ -851,4 +864,5 @@ jobs:
           test "$STATUS_UNSUPPORTED_RESULT" = success
           test "$HANDOFF_RESULT" = success
           test "$ADC_RESULT" = success
+          test "$RECEIVING_RESULT" = success
           test "$A2A_PURCHASE_RESULT" = success

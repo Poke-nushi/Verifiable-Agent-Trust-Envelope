@@ -1,0 +1,160 @@
+name: Receiving examples
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  # CI calls this workflow for main pushes and pull requests targeting main.
+  pull_request:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  acs-log-reader:
+    name: ACS log reader (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Test copied standalone folder without site packages
+        run: |
+          isolated_dir=$(mktemp -d "$RUNNER_TEMP/acs-reader.XXXXXX")
+          cp -R reference/acs-log-reader "$isolated_dir/reader"
+          python -S -B -m unittest discover -s "$isolated_dir/reader" -p 'test_*.py' -v
+      - name: Install existing VATE validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+      - name: Preserve originals and both readings in Recipient Inbox
+        run: |
+          output_parent=$(mktemp -d "$RUNNER_TEMP/acs-inbox.XXXXXX")
+          python -B reference/acs-log-reader/run_example.py --out "$output_parent/run"
+
+  portable-readers:
+    name: Portable readers (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Replay AuthZEN originals and exercise capture from a source archive
+        run: |
+          archive_root=$(mktemp -d)
+          trap 'rm -rf "$archive_root"' EXIT
+          git archive HEAD reference/authzen-receipt-vectors reference/historical-runtime/f1286390 | tar -x -C "$archive_root"
+          cd "$archive_root"
+          python -E -s -S -B reference/authzen-receipt-vectors/verify.py
+          python -E -s -S -B -m unittest discover -s reference/authzen-receipt-vectors -p 'test_*.py' -v
+
+      - name: Run copied UIBC reader without site packages
+        run: |
+          isolated_dir=$(mktemp -d "$RUNNER_TEMP/uibc-reader.XXXXXX")
+          cp -R reference/uibc-receiving-example "$isolated_dir/reader"
+          python -S -B -m unittest discover -s "$isolated_dir/reader" -p 'test_*.py' -v
+          python -S -B "$isolated_dir/reader/run_examples.py"
+
+      - name: Test native UIBC Ed25519 verification in the copied package
+        run: |
+          isolated_dir=$(mktemp -d "$RUNNER_TEMP/uibc-v03.XXXXXX")
+          cp -R reference/uibc-v03-receiving-example "$isolated_dir/package"
+          cd "$isolated_dir/package"
+          python -B verify_package.py
+          python -I -S -B test_native_signatures.py -v
+          printf 'UIBC_RUN_DIR=%s\n' "$isolated_dir" >> "$GITHUB_ENV"
+      - name: Replay the copied v0.3 package with pinned wheels
+        run: |
+          isolated_dir="$UIBC_RUN_DIR"
+          cd "$isolated_dir/package"
+          python -m venv "$isolated_dir/runtime"
+          py="$isolated_dir/runtime/bin/python"
+          "$py" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r requirements.lock
+          "$py" -B -m unittest discover -s reader -p 'test_*.py' -v
+          "$py" -O -B -m unittest discover -s reader -p 'test_*.py' -v
+          "$py" -B compare_fixed.py --engine native --output "$isolated_dir/native.json"
+          "$py" -B compare_fixed.py --engine vate --output "$isolated_dir/receiver.json"
+          "$py" -B generate_native.py --output "$isolated_dir/generated"
+          "$py" - "$isolated_dir" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+
+          run = Path(sys.argv[1])
+          saved = json.loads(Path("validation/native.json").read_bytes())
+          fresh = json.loads((run / "generated/validation/native.json").read_bytes())
+          replay = json.loads((run / "native.json").read_bytes())
+          assert fresh["cases"] == saved["cases"] and fresh["inputs"] == saved["inputs"]
+          assert replay["baseline_source_commit"] == saved["source_commit"]
+          source = fresh["native_source"]
+          assert source == replay["native_source"]
+          assert source["base_commit"] == saved["source_commit"]
+          manifest = Path("SOURCE.json").read_bytes()
+          assert source["manifest_sha256"] == hashlib.sha256(manifest).hexdigest()
+          module = "uibc_core/ed25519.py"
+          row = next(r for r in json.loads(manifest)["files"] if r["path"] == module)
+          assert source["file_commits"][module] == row["commit"] != source["base_commit"]
+          PY
+          "$py" -B verify_package.py
+
+      - name: Test copied restoration reader without site packages
+        run: |
+          isolated_dir=$(mktemp -d "$RUNNER_TEMP/rb-reader.XXXXXX")
+          cp -R reference/restoration-rb-receiving "$isolated_dir/reader"
+          python -E -s -S -B "$isolated_dir/reader/test_rb_receiving.py"
+          python -E -s -S -B -O "$isolated_dir/reader/test_rb_receiving.py"
+          python -E -s -S -B "$isolated_dir/reader/run_examples.py" --out "$isolated_dir/examples"
+
+      - name: Test copied x402 reader without site packages
+        run: |
+          isolated_dir=$(mktemp -d "$RUNNER_TEMP/x402-reader.XXXXXX")
+          cp -R reference/x402-mcp-receiving "$isolated_dir/reader"
+          python -S -B -m unittest discover -s "$isolated_dir/reader" -p test_receive.py -v
+          python -S -B "$isolated_dir/reader/run_examples.py" --out "$isolated_dir/synthetic"
+
+      - name: Install existing VATE validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Test restoration capture and Inbox from a source archive
+        run: |
+          archive_dir=$(mktemp -d "$RUNNER_TEMP/rb-source.XXXXXX")
+          output_dir=$(mktemp -d "$RUNNER_TEMP/rb-output.XXXXXX")
+          git archive HEAD | tar -x -C "$archive_dir"
+          python -E -s -S -B "$archive_dir/reference/restoration-rb-receiving/test_capture.py"
+          python -E -s -S -B -O "$archive_dir/reference/restoration-rb-receiving/test_capture.py"
+          python -E -s -S -B "$archive_dir/reference/restoration-rb-receiving/run_capture.py" --out "$output_dir/capture"
+          python -E -s -B "$archive_dir/reference/restoration-rb-receiving/run_examples.py" --with-inbox --out "$output_dir/inbox"
+
+      - name: Test x402 reader and Inbox connection
+        run: |
+          python -B -m unittest discover -s reference/x402-mcp-receiving -p 'test_*.py' -v
+          python -B reference/x402-mcp-receiving/run_examples.py --inbox-source-root . --out "$RUNNER_TEMP/x402-synthetic-inbox"
+
+      - name: Replay saved SDK results and retain another attempt
+        run: |
+          python -B reference/x402-mcp-receiving/run_sdk_examples.py \
+            --capture reference/x402-mcp-receiving/captures/first \
+            --inbox-source-root . --out "$RUNNER_TEMP/x402-intake-first"
+          python -B reference/x402-mcp-receiving/check_second_attempt.py \
+            --first-intake "$RUNNER_TEMP/x402-intake-first" \
+            --capture reference/x402-mcp-receiving/captures/second \
+            --inbox-source-root . --out "$RUNNER_TEMP/x402-intake-second"
+
+      - name: Check the pinned restoration records with the second reader
+        run: |
+          python -m venv "$RUNNER_TEMP/rb-recorded"
+          py="$RUNNER_TEMP/rb-recorded/bin/python"
+          "$py" -m pip install --disable-pip-version-check -r reference/restoration-rb-receiving/requirements-recorded.txt
+          "$py" -E -B reference/restoration-rb-receiving/test_check_recorded_set.py
+          "$py" -E -B -O reference/restoration-rb-receiving/test_check_recorded_set.py
+          "$py" -E -B reference/restoration-rb-receiving/check_recorded_set.py
