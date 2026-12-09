@@ -52,7 +52,7 @@ integrity passed 54 checks. These are separate repository checks, not additional
 AuthZEN implementation results.
 
 Use the commands in [README.md](README.md) to repeat the package checks.
-The [GitHub workflow](../../.github/workflows/authzen-receipt-vectors.yml)
+The [GitHub workflow](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/blob/bd4a473972c7eb82d5f66b6554b43e19ba2ed1fd/.github/workflows/authzen-receipt-vectors.yml)
 passed fixed-input replay and all 22 tests on Ubuntu with CPython 3.11.18 and
 3.14.10 in [run 42225782073](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/42225782073),
 using commit

@@ -192,8 +192,10 @@ python3 -E -s -B reference/restoration-rb-receiving/test_capture.py
 python3 -E -s -B -O reference/restoration-rb-receiving/test_capture.py
 ```
 
-The `Restoration RB receiving` workflow runs these tests on Python 3.11 and
-3.14. It also runs the reader and synthetic examples from a copied folder,
+The `Portable readers` job in the
+[Receiving examples](../../.github/workflows/receiving-examples.yml) workflow
+runs these tests on Python 3.11 and 3.14.
+It also runs the reader and synthetic examples from a copied folder,
 capture and Inbox examples from a Git source archive, and the comparison tests
 and the recorded-set check with the pinned packages installed.
 
