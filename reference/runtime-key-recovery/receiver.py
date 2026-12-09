@@ -1,0 +1,227 @@
+"""A single local receiver with a durable journal and an at-most-once file effect."""
+from __future__ import annotations
+
+from contextlib import closing, contextmanager
+import fcntl
+import hashlib
+import os
+import sqlite3
+import stat
+import time
+import uuid
+
+from recovery import (JOURNAL_FORMAT, MAX_EVENT, History, authenticate, b64, check_json_depth,
+                      check_request_input, checkpoint, decode, encode, exact, key_hash, need, replay_event)
+from contract import VerificationUnavailable, exclusive_write, safe_read
+from demo_contract import validate_operation
+
+SCHEMA = """
+CREATE TABLE identity (store_id TEXT PRIMARY KEY, selection_sha256 TEXT NOT NULL);
+CREATE TABLE journal (id INTEGER PRIMARY KEY, original BLOB NOT NULL,
+                      recovery_slot INTEGER UNIQUE CHECK(recovery_slot = 1),
+                      accepted_operation TEXT UNIQUE);
+"""
+
+
+class Receiver:
+    """The application supplies its own selection and retained store anchor on reopen."""
+    @classmethod
+    def create(cls, root, trust, *, clock=None):
+        root = root.absolute()
+        root.mkdir(mode=0o700, exist_ok=False)
+        (root / "sandbox").mkdir(mode=0o700)
+        (root / "status").mkdir(mode=0o700)
+        db = root / "receiver.sqlite3"
+        store = str(uuid.uuid4())
+        with closing(sqlite3.connect(db)) as c:
+            c.executescript(SCHEMA)
+            c.execute("INSERT INTO identity VALUES (?,?)", (store, trust.digest))
+            c.commit()
+        meta = db.stat()
+        anchor = {"store_id": store, "selection_sha256": trust.digest, "device": meta.st_dev, "inode": meta.st_ino}
+        return cls(root, trust, anchor, clock=clock)
+
+    def __init__(self, root, trust, anchor, *, clock=None):
+        self.root, self.trust, self.anchor = root.absolute(), trust, anchor
+        exact(anchor, {"store_id", "selection_sha256", "device", "inode"})
+        need(anchor["selection_sha256"] == trust.digest, "wrong receiver selection")
+        self.clock = clock or (lambda: int(time.time()))
+        self.boot = str(uuid.uuid4())
+        self._history = None
+        self._verified_count = 0
+        self._verified_digest = hashlib.sha256().digest()
+        self._record("open", {"boot": self.boot, "context": self.trust.digest, "store_id": anchor["store_id"],
+                              "journal_format": JOURNAL_FORMAT})
+
+    @contextmanager
+    def locked(self):
+        # Fence the interval from acceptance commit through local file read-back.
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    @contextmanager
+    def connection(self, *, readonly=False):
+        db = self.root / "receiver.sqlite3"
+        meta = db.lstat()
+        need(stat.S_ISREG(meta.st_mode) and meta.st_nlink == 1 and
+             (meta.st_dev, meta.st_ino) == (self.anchor["device"], self.anchor["inode"]),
+             "receiver store replaced")
+        mode = "ro" if readonly else "rw"
+        with closing(sqlite3.connect(db.as_uri() + "?mode=" + mode, uri=True, isolation_level=None)) as c:
+            ident = c.execute("SELECT store_id,selection_sha256 FROM identity").fetchall()
+            need(ident == [(self.anchor["store_id"], self.trust.digest)], "different receiver store")
+            if not readonly:
+                c.execute("PRAGMA synchronous=FULL")
+            yield c
+
+    def _committed_history(self, c, *, output=None):
+        # Reuse decisions only for the byte-identical prefix this instance verified.
+        # Detach the mutable state so a failed replay or append cannot leave
+        # partially applied decisions in the cache.
+        state, self._history = self._history, None
+        reuse = self._verified_count if state is not None else 0
+        if state is None:
+            state = History(self.trust)
+        digest, count = hashlib.sha256(), 0
+        for count, (index, original) in enumerate(c.execute("SELECT id,original FROM journal ORDER BY id"), 1):
+            need(index == count, "journal gap")
+            line = original + b"\n"
+            digest.update(line)
+            if index == self._verified_count:
+                need(digest.digest() == self._verified_digest, "verified journal prefix changed")
+            if index > reuse:
+                replay_event(state, original, index)
+            if output is not None:
+                output.write(line)
+        need(count >= self._verified_count, "verified journal prefix truncated")
+        return state, count, digest
+
+    def _remember_verified(self, state, count, digest):
+        self._history, self._verified_count, self._verified_digest = state, count, digest.digest()
+
+    def _append(self, kind, data):
+        # Called under the directory lock. Validate the presented originals, then decide
+        # from the committed history under the same write transaction as the new event.
+        raw = encode(data)
+        need(len(raw) <= MAX_EVENT // 2, "input exceeds sample size limit")
+        data = decode(raw)
+        checked = authenticate(self.trust, kind, data, JOURNAL_FORMAT)
+        with self.connection() as c:
+            c.execute("BEGIN IMMEDIATE")
+            state, count, digest = self._committed_history(c)
+            need(kind == "open" or state.boot == self.boot, "receiver instance superseded")
+            now = self.clock()
+            result = state.apply(kind, data, checked, now, count + 1)
+            event = encode({"index": count + 1, "kind": kind, "at": now, "input": data, "result": result})
+            need(len(event) <= MAX_EVENT, "event exceeds sample size limit")
+            recorded = decode(event)  # The complete record must fit the offline reader's JSON domain.
+            outcome = result.get("outcome")
+            op = data["operation"]["operation_key"] if outcome == "accepted" else None
+            c.execute("INSERT INTO journal VALUES (?,?,?,?)",
+                      (count + 1, event, 1 if outcome == "replacement_registered" else None, op))
+            c.commit()
+            digest.update(event + b"\n")
+            self._remember_verified(state, count + 1, digest)
+            return recorded["result"]  # Caller-owned copy, including any issued challenge.
+
+    def _record(self, kind, data):
+        with self.locked():
+            return self._append(kind, data)
+
+    def challenge(self, purpose):
+        return self._record("challenge", {"boot": self.boot, "purpose": purpose, "nonce": str(uuid.uuid4())})
+
+    def notify(self, signed_status):
+        need(signed_status is None or (isinstance(signed_status, str) and signed_status.isascii()),
+             "signed status must be ASCII")
+        return self._record("status", {"status": signed_status})
+
+    def recover(self, nonce, grant, public_key, proof):
+        with self.locked():
+            return self._request("recover", {"nonce": nonce, "grant": grant, "public_key": public_key, "proof": proof})
+
+    def pull_status(self, public_key):
+        try:
+            fingerprint = key_hash(public_key)
+            directory = self.root / "status"
+            need(stat.S_ISDIR(directory.lstat().st_mode), "unsafe status source")
+            return safe_read(directory / (fingerprint + ".jws"), 65536).decode("ascii")
+        except (OSError, ValueError):
+            return None
+
+    def _request(self, kind, data):
+        # The caller holds the directory lock across both commits. A verified
+        # status survives an unusable ticket, an unrelated verifier outage or a
+        # later request transaction that rolls back.
+        data["status_event"] = None
+        check_request_input(kind, data, JOURNAL_FORMAT)
+        authorization = "grant" if kind == "recover" else "permit"
+        need(all(data[field].isascii() for field in ("public_key", "proof", authorization)),
+             "public key and compact signatures must be ASCII")
+        try:
+            key = key_hash(data["public_key"])
+        except ValueError:
+            key = None
+        if key is not None:
+            observation = self._append("source_status", {"key": key, "status": self.pull_status(data["public_key"])})
+            data["status_event"] = observation["event"]
+        return self._append(kind, data)
+
+    def submit(self, nonce, operation, permit, public_key, proof):
+        # Use the same owned operation bytes for admission and for the later file effect.
+        operation = decode(encode(operation))
+        check_json_depth(operation)
+        with self.locked():
+            data = {"nonce": nonce, "operation": operation, "permit": permit, "public_key": public_key,
+                    "proof": proof}
+            result = self._request("submit", data)
+            if result["outcome"] != "accepted":
+                return result
+            # Acceptance is already durable. No recovery, retry or export repeats these writes.
+            receipt_sha256 = result["receipt_sha256"]
+            try:
+                files = self._write_files(operation)
+                effect = self._append("effect", {"operation_key": operation["operation_key"], "nonce": nonce,
+                                                 "receipt_sha256": receipt_sha256, "file_bytes": files})
+            except (OSError, ValueError, sqlite3.Error, VerificationUnavailable):
+                effect = {"outcome": "accepted_effect_unknown"}
+            return {**effect, "receipt_sha256": receipt_sha256}
+
+    def _write_files(self, operation):
+        validate_operation(operation, self.trust.data["resource"])
+        sandbox = self.root / "sandbox"
+        need(stat.S_ISDIR(sandbox.lstat().st_mode), "unsafe sandbox")
+        target = sandbox / operation["operation_key"]
+        target.mkdir(mode=0o700, exist_ok=False)
+        for item in operation["target"]["files"]:
+            exclusive_write(target / item["name"], item["text"].encode("utf-8"))
+        for directory in (target, sandbox):
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        return {path.name: b64(safe_read(path, 4096)) for path in sorted(target.iterdir())}
+
+    def export(self, destination):
+        """Publish a verified snapshot and return its checkpoint for independent retention."""
+        temp = destination.with_name("." + destination.name + "." + str(uuid.uuid4()))
+        # An export may verify a suffix written by another instance. Serialize
+        # access to the remembered prefix just as for an append.
+        with self.locked(), self.connection(readonly=True) as c:
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                with os.fdopen(fd, "wb") as output:
+                    c.execute("BEGIN")
+                    state, count, digest = self._committed_history(c, output=output)
+                    self._remember_verified(state, count, digest)
+                    output.flush()
+                    os.fsync(output.fileno())
+                os.link(temp, destination)
+                return checkpoint(self.trust, count, digest.hexdigest())
+            finally:
+                temp.unlink(missing_ok=True)

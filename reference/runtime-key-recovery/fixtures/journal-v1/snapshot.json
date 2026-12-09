@@ -1,0 +1,74 @@
+{
+  "checkpoints": {
+    "before": {
+      "events": 5,
+      "journal_sha256": "f94619c208a7dff6d89872fcf99eb6dbeeb80180d7c3f712d395af2be06fb59f",
+      "profile": "local-runtime-key-recovery-v1",
+      "selection_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28"
+    },
+    "registered": {
+      "events": 16,
+      "journal_sha256": "e6468f0d9cc859c40b636fce291776289c180de25108974e91646d0836d44439",
+      "profile": "local-runtime-key-recovery-v1",
+      "selection_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28"
+    },
+    "complete": {
+      "events": 31,
+      "journal_sha256": "0b78afadcd9152396a0da58d373f53cd9d3d4a651d28ffced7320f967eca2ddd",
+      "profile": "local-runtime-key-recovery-v1",
+      "selection_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28"
+    }
+  },
+  "sqlite": {
+    "schema": "CREATE TABLE identity (store_id TEXT PRIMARY KEY, selection_sha256 TEXT NOT NULL);\nCREATE TABLE journal (id INTEGER PRIMARY KEY, original BLOB NOT NULL,\n                      recovery_slot INTEGER UNIQUE CHECK(recovery_slot = 1),\n                      accepted_operation TEXT UNIQUE);",
+    "identity": [
+      "630e1409-2ca9-47df-bf7e-294e89d9f336",
+      "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28"
+    ],
+    "indexed_rows": [
+      {
+        "index": 3,
+        "recovery_slot": null,
+        "accepted_operation": "historical-work"
+      },
+      {
+        "index": 16,
+        "recovery_slot": 1,
+        "accepted_operation": null
+      },
+      {
+        "index": 25,
+        "recovery_slot": null,
+        "accepted_operation": "resumed-work"
+      }
+    ]
+  },
+  "replay": {
+    "events": 31,
+    "generations": [
+      {
+        "generation": 0,
+        "revocation_sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678",
+        "runtime_key": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      },
+      {
+        "generation": 1,
+        "revocation_sha256": null,
+        "runtime_key": "7f0afe74b606a966babab59515b1a785b83e7ecfa5932f5f2347cc65c036b61c"
+      }
+    ],
+    "operations": {
+      "historical-work": {
+        "generation": 0,
+        "outcome": "effect_observed",
+        "receipt_sha256": "ea8807a682e89567bbf9a3e3e6ab714d62f4898254c398f8d2c52c2bd37abb21"
+      },
+      "resumed-work": {
+        "generation": 1,
+        "outcome": "effect_observed",
+        "receipt_sha256": "7d46034eaf576cf02fde773bfe5874168a0430bf623112998e047c578d6f0b82"
+      }
+    },
+    "verified": true
+  }
+}
