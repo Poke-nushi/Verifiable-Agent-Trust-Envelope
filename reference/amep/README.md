@@ -38,3 +38,7 @@ executed stayed within delegated authority, given the evidence, so `preserved` d
 A retry under a new approval can carry the same identifier as the original attempt.
 AMEP's author [offered to contribute the case 4 comparison](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/pull/142)
 using the verifier at [AMEP commit `7ba1899`](https://github.com/stafordtituss/amep/commit/7ba189940d9bc1a72f16829d00505af4fbe30d3b).
+
+For a separate VATE example using AMEP's verifier with synthetic evidence,
+see [Did an earlier request also write the files?](../runtime-handoff-delayed-ticket/attempt-coverage/README.md).
+It compares a new approval with a late outcome for the earlier attempt.

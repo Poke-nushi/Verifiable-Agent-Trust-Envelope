@@ -11,6 +11,10 @@ the provider stops A's second request **before B even has a ticket**.
 In runs where B completes the work, the files alone cannot tell you which
 request arrived first. The records show why the provider refused A.
 
+If you are investigating a possible duplicate after the job finishes,
+[check each issued ticket against the submission decisions and reported writes](attempt-coverage/README.md).
+Even when the handoff cites every ticket, one request can still be in transit.
+
 ## Deliver the old ticket before the new one
 
 The provider issues A two tickets, A1 and A2, under one admission. Each
