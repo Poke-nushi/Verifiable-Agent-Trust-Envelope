@@ -759,9 +759,11 @@ jobs:
           path: adc-week
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.4'
+          download-from-astral-mirror: false
+          prune-cache: true
 
       - name: Prepare VATE and ADC environments
         run: |
@@ -814,9 +816,11 @@ jobs:
           path: capsule-evidence
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.4'
+          download-from-astral-mirror: false
+          prune-cache: true
 
       - name: Install the purchase example's pinned wheels
         working-directory: vate
