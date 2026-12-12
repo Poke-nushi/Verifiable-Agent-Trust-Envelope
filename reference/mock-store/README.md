@@ -101,11 +101,13 @@ For offline replay, keep buyer files and delivered reports in separate, non-nest
 
 A silent `cmp` with exit status 0 means the saved results are byte-identical. The `verifier` entry includes the Node executable hash and the listed reader and signature-verification source hashes. For another machine, select the trusted checkout and runtime there before comparing the results. One local operator runs the signers and the store. The recorded effect is an entry in the mock order ledger.
 
+Once the store has accepted an order, which payment belongs to it? [Reconcile a JPY 3,000 partial capture against a JPY 5,000 order](partial-capture/README.md). The merchant’s journal links the buyer’s order to the authorisation reference in the processor’s notice.
+
 ## What the fixture trusts
 
 Both listeners bind to loopback. The route-switch trial sends the same buyer session to each listener. A checkout submission carries the session cookie, a CSRF token and a cart ID. The store checks cart ownership and supplies the agent proof it retained for that cart to the verifier at dispatch. The HTTP client presents no agent proof of its own.
 
-One local fixture provisions the buyer's delegation to the agent, signs the caller and runtime evidence, and configures the verifier's trust. In the automated trial, the fixture supplies an approval statement labeled `agent`. In the manual trial, entering `yes` records a statement labeled `mock-store-operator` and provisions a grant for that buyer, agent and order. The [caller](../caller-authority/README.md) and [runtime](../runtime-jwt/README.md) adapters verify those synthetic proofs. The checkout response and the separate readback both originate at the same merchant. The readback describes the order recorded in its ledger. Payments, fulfillment and obtaining evidence from an independently operated issuer are outside the example.
+One local fixture provisions the buyer's delegation to the agent, signs the caller and runtime evidence, and configures the verifier's trust. In the automated trial, the fixture supplies an approval statement labeled `agent`. In the manual trial, entering `yes` records a statement labeled `mock-store-operator` and provisions a grant for that buyer, agent and order. The [caller](../caller-authority/README.md) and [runtime](../runtime-jwt/README.md) adapters verify those synthetic proofs. The checkout response and the separate readback both originate at the same merchant. The readback describes the order recorded in its ledger. Live payments, fulfillment and obtaining evidence from an independently operated issuer are outside the example.
 
 The [purchase profile](../request-binding/CONTRACT.md) binds the purchase amount and order ID. This store additionally commits to its full offer and approval statement through a store-defined request identifier. A recipient checking the SKU and revision needs those originals and the same store rule.
 
