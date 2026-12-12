@@ -169,6 +169,9 @@ after `v0.7.0`; they are not in that archive.
 - [Runtime Handoff and Receipt Sample](../reference/runtime-handoff-sample/README.md):
   six local file-creation histories that keep an unknown result unknown when
   execution moves to another runtime.
+- [What stops a delayed request after a handoff?](../reference/runtime-handoff-delayed-ticket/README.md)
+  Compare the same delivery order with and without a handoff. Check whether
+  the old request stops before the next runtime even gets a ticket.
 - [Authority updates](../reference/authority-updates/README.md),
   [Hydra/OpenFGA authority issuer](../reference/authority-issuer/README.md) and
   [macOS Keychain signer](../reference/authority-keychain/README.md): optional

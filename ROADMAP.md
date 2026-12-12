@@ -320,6 +320,20 @@ question is how another provider and recipient establish operation identity,
 exclude the old worker, and select trusted evidence under their own controls.
 The local sample does not establish those guarantees across a network.
 
+The [delayed ticket example](reference/runtime-handoff-delayed-ticket/README.md)
+shows an old request refused after handoff, before the next runtime even
+gets a ticket. Without handoff the delayed request succeeds. When the
+operation returns to the original runtime, its old ticket is refused and
+its new ticket succeeds under the same admission. Reusing that admission
+and resubmitting a refused ticket are controls in this sample. They
+establish no general VATE retry policy.
+
+A next test for a queue-backed provider is to hold the request for the same
+interval with and without handoff. Distinguish the queue taking a message
+from the provider accepting the work. Does the old request stop as soon as
+the handoff commits, only when the successor gets a ticket, or only after
+the successor's request is accepted? Which record lets a recipient tell?
+
 The NENRIN S3 example supplies one fixed cross-format comparison with preserved
 native results. Reuse its inputs, checks and documented mapping when evaluating
 another recipient or a source update; distinguish an actual integration from

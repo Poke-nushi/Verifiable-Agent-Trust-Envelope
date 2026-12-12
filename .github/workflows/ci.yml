@@ -618,6 +618,16 @@ jobs:
           git archive HEAD:reference/runtime-handoff-sample | tar -x -C "$archive_dir"
           python -E -s -B scripts/check_runtime_handoff_sample.py --sample-root "$archive_dir"
 
+      - name: Compare delayed tickets and resubmissions across runtime handoffs
+        run: |
+          python -IB - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("reference/runtime-handoff-delayed-ticket")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or result.testsRun < 28:
+              raise SystemExit("Expected at least 28 passing delayed ticket tests without skips")
+          PY
+
   validate:
     name: Repository checks
     runs-on: ubuntu-latest
