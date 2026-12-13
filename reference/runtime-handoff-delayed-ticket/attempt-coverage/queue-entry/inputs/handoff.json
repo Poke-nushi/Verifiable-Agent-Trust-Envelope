@@ -1,0 +1,13 @@
+{
+  "kind": "x-vate-queue-head",
+  "queue": "handoff-queue",
+  "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134",
+  "count": 2,
+  "head": "2d6d7b20ac97966af7ffb372d3092ac455b7960ecc35a2b770f29ca3a481c511",
+  "proof": {
+    "kid": "queue-log",
+    "alg": "Ed25519",
+    "v": 2,
+    "sig": "7ca3b0dc7e5c2cd68fb1f24bcf5d890d9f1500b6e8ea70828bd3d1e1e367dcc754a86796dd62fd2e073ad01ba518ceb60f18d5fb1af8c013ab959a567f840c0b"
+  }
+}
