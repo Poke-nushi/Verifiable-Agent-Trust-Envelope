@@ -1,0 +1,42 @@
+{
+  "accepted-unknown": {
+    "algorithm": "ML-DSA-65",
+    "error": "algorithm_unsupported",
+    "exit": 2,
+    "verified": false
+  },
+  "cutover": {
+    "algorithm": "ML-DSA-65",
+    "error": "algorithm_unsupported",
+    "exit": 2,
+    "verified": false
+  },
+  "inner-authority": {
+    "algorithm": "ML-DSA-65",
+    "error": "reader_algorithm_unsupported",
+    "exit": 2,
+    "verified": false
+  },
+  "inner-runtime": {
+    "algorithm": "ML-DSA-65",
+    "error": "reader_algorithm_unsupported",
+    "exit": 2,
+    "verified": false
+  },
+  "refused": {
+    "algorithm": "ML-DSA-65",
+    "error": "algorithm_unsupported",
+    "exit": 2,
+    "verified": false
+  },
+  "wrong-checkpoint": {
+    "error": "invalid_input_or_history",
+    "exit": 1,
+    "verified": false
+  },
+  "wrong-migration-export": {
+    "error": "invalid_input_or_history",
+    "exit": 1,
+    "verified": false
+  }
+}

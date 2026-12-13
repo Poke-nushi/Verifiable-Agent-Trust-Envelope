@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager, redirect_stdout
 import copy
+import errno
+import io
 import json
 import os
 from pathlib import Path
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -15,12 +18,32 @@ import unittest
 from unittest.mock import patch
 
 import contract
+import read_evidence
 
 from contract import (PROFILE, PROOF_TYP, STATUS_TYP, b64, decode, encode, safe_read, sha,
                       unb64, unurl64, url64, verify_jws)
 from fixture import BASE, Case, Clock, Keys
 from provider import Provider
 from read_evidence import verify
+
+
+@contextmanager
+def check_named_curve_generation(test, expected=1):
+    """Check the real EC key requests even when the tool defaults to named parameters."""
+    with patch.object(subprocess, "run", wraps=subprocess.run) as tool:
+        yield
+    encodings = []
+    for call in tool.call_args_list:
+        argv = call.args[0] if call.args else call.kwargs["args"]
+        if len(argv) < 2 or argv[1] != "genpkey":
+            continue
+        options = list(zip(argv, argv[1:]))
+        if ("-algorithm", "EC") in options:
+            encodings.append([value for flag, value in options
+                              if flag == "-pkeyopt" and value.startswith("ec_param_enc:")])
+    test.assertEqual(len(encodings), expected, "unexpected number of EC key generation calls")
+    for values in encodings:
+        test.assertEqual(values, ["ec_param_enc:named_curve"], "select named parameters at EC key generation")
 
 
 class IntegratedChecks(unittest.TestCase):
@@ -56,6 +79,36 @@ class IntegratedChecks(unittest.TestCase):
         c.provider.export(destination)
         raw = safe_read(destination)
         return raw, verify(raw, c.selection_raw, c.provider.anchor_raw)
+
+    def test_reader_distinguishes_missing_evidence_from_interrupted_input(self):
+        self.c.submit()
+        root = self.c.path
+        selection, anchor = root / "selection.json", root / "anchor.json"
+        self.exported()
+        args = ["read_evidence.py", root / "evidence.json", "--selection", selection, "--anchor", anchor]
+
+        def read():
+            out = io.StringIO()
+            with patch.object(sys, "argv", list(map(str, args))), redirect_stdout(out):
+                return_code = read_evidence.main()
+            return return_code, json.loads(out.getvalue())
+
+        baseline = read()
+        self.assertEqual(baseline[0], 0)
+        for code in (errno.EIO, errno.ECONNRESET, errno.ENOBUFS, None):
+            with self.subTest(code=code), patch.object(read_evidence, "safe_read",
+                                                       side_effect=OSError(code, "read failed")):
+                self.assertEqual(read(), (2, {"verified": False, "error": "reader_verification_unavailable",
+                                              "unavailable": "io_failed"}))
+        self.assertEqual(read(), baseline)
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory, socket.socket(socket.AF_UNIX) as endpoint:
+            args[-1] = Path(directory) / "anchor"
+            endpoint.bind(str(args[-1]))
+            code, result = read()
+            self.assertEqual((code, result["error"]), (1, "invalid_evidence_or_input"))
+        args[-1] = root / "absent.json"
+        code, result = read()
+        self.assertEqual((code, result["error"]), (1, "invalid_evidence_or_input"))
 
     def test_nominal_real_signatures_effects_query_and_reader(self):
         original = unb64(self.c.selection["authorization"]["receipt"])
@@ -230,6 +283,31 @@ class IntegratedChecks(unittest.TestCase):
             with self.subTest(bad_length=len(bad)):
                 self.assertEqual(self.c.provider.notify(bad)["status"], "not_stored")
         self.assertEqual(self.c.submit()["status"], "effect_observed")
+
+    def test_repeated_status_signature_accounts_for_claims_at_each_pull(self):
+        for future in (True, False):
+            with self.subTest(future=future):
+                c = self.case()
+                notice = c.set_status(generated_at=BASE + int(future))
+                if future:
+                    self.assertEqual(c.submit()["reason"], "status_unavailable")
+                else:
+                    with patch.object(c.provider, "authenticate_status", side_effect=ValueError("signature_invalid")):
+                        self.assertEqual(c.submit()["reason"], "status_unavailable")
+                c.clock.value = BASE + 1
+                c.provider.notify(notice)
+                dest = c.path / "check.json"
+                c.provider.export(dest)
+                args = dest.read_bytes(), c.selection_raw, c.provider.anchor_raw
+                if future:
+                    # Rejection at the first clock reading says nothing about the signature.
+                    self.assertTrue(verify(*args)["verified"])
+                    with patch("contract.OPENSSL", None), self.assertRaises(contract.VerificationUnavailable):
+                        verify(*args)
+                else:
+                    with patch("contract.OPENSSL", None), \
+                            self.assertRaisesRegex(ValueError, "inconsistent status signature"):
+                        verify(*args)
 
     def test_signature_only_tamper_cannot_be_used(self):
         raw = self.c.signed_status()
@@ -796,6 +874,8 @@ class IntegratedChecks(unittest.TestCase):
                 stage = "proof" if header["typ"] == PROOF_TYP else "status"
                 if target in (stage, "both"):
                     hits.append(stage)
+                    if fault == "empty":
+                        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
                     if fault == "timeout":
                         raise subprocess.TimeoutExpired("synthetic-openssl", 10)
                     if fault == "launch":
@@ -807,7 +887,7 @@ class IntegratedChecks(unittest.TestCase):
 
     def test_verifier_outage_preserves_history_and_consumes_attempt(self):
         for stage in ("status", "proof", "both"):
-            for fault in ("timeout", "launch", "signal", "error_exit"):
+            for fault in ("timeout", "launch", "signal", "error_exit", "empty"):
                 with self.subTest(stage=stage, fault=fault):
                     c = self.case(); attempt, proof = c.challenge_and_proof(); hits = []
                     with self.verifier_fault(stage, fault, hits):

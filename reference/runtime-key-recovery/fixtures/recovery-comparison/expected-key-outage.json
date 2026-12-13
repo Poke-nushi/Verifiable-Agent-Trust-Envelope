@@ -1,0 +1,56 @@
+{
+  "accepted-unknown": {
+    "acceptance_count": 1,
+    "effect_records": 0,
+    "exit": 0,
+    "first_receipt_sha256": "f5757c000c920c42318dd7a5835fc526f2fad9c39ce611df05de868643e5aa07",
+    "old_key_algorithm": "ML-DSA-65",
+    "old_revocation_sha256": "2df8604287d8d98ad9bf93718068f7defbdf95ae95fc39d085010cadd2dc1187",
+    "operation_generation": 0,
+    "operation_outcome": "accepted_effect_unknown",
+    "registration_status_evidence": "verified_active",
+    "replacement_algorithm": "ML-DSA-65",
+    "verified": true
+  },
+  "cutover": {
+    "error": "verification_unavailable",
+    "exit": 2,
+    "reason": "process_failed",
+    "verified": false
+  },
+  "inner-authority": {
+    "error": "reader_verification_unavailable",
+    "exit": 2,
+    "reason": "process_failed",
+    "verified": false
+  },
+  "inner-runtime": {
+    "error": "reader_verification_unavailable",
+    "exit": 2,
+    "reason": "process_failed",
+    "verified": false
+  },
+  "refused": {
+    "acceptance_count": 1,
+    "effect_records": 1,
+    "exit": 0,
+    "first_receipt_sha256": "de93c7e7d35b483221f1d5e0c23524241671d3d2db8e54b4f446accae95cb458",
+    "old_key_algorithm": "ML-DSA-65",
+    "old_revocation_sha256": "ad2b2d551429990fd1f9d8d9955c40f9d79d7d75a29dc6a0fe6b87dfc7ecbef6",
+    "operation_generation": 1,
+    "operation_outcome": "effect_observed",
+    "registration_status_evidence": "verified_active",
+    "replacement_algorithm": "ML-DSA-65",
+    "verified": true
+  },
+  "wrong-checkpoint": {
+    "error": "invalid_input_or_history",
+    "exit": 1,
+    "verified": false
+  },
+  "wrong-migration-export": {
+    "error": "invalid_input_or_history",
+    "exit": 1,
+    "verified": false
+  }
+}

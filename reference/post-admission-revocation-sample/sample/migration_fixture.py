@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import tempfile
 
 import contract
 from contract import STATUS_TYP, b64, encode, sha, url64
@@ -15,8 +16,8 @@ from fixture import BASE, Case
 from migration_provider import OFFERED_KEY_FILE, MigrationProvider, initialize
 from profiles import MIGRATION_PROFILE
 from provider import EvidenceCapacity
-from status_migration import (ES, KEY_FORMAT, PQ, REGISTRATION_OBJECT, REGISTRATION_PURPOSE, REGISTRATION_TYP,
-                              STATUS_PURPOSE, key_label, pq_capability, public_key)
+from status_migration import (ES, KEY_FORMAT, PQ, PQ_SIGNATURE_BYTES, REGISTRATION_OBJECT, REGISTRATION_PURPOSE,
+                              REGISTRATION_TYP, STATUS_PURPOSE, key_label, pq_capability, public_key)
 
 OVERLAP_FROM, PQ_REQUIRED_FROM = BASE + 10, BASE + 20
 
@@ -38,7 +39,7 @@ def ml_dsa_test_capability() -> str:
 
 
 class IssuanceUnavailable(RuntimeError):
-    """The local OpenSSL cannot create ML-DSA-65 test keys or signatures."""
+    """The local OpenSSL cannot create test keys or signatures."""
 
 
 class PqKeys:
@@ -51,18 +52,22 @@ class PqKeys:
                 private.chmod(0o600)
                 pem = contract.openssl("pkey", "-in", private, "-pubout").stdout
                 self.items[role] = {"private_key": private, "public_pem": pem, "key": public_key(pem, PQ)}
-        except (ValueError, contract.VerificationUnavailable) as exc:
+        except (OSError, ValueError, contract.VerificationUnavailable) as exc:
             raise IssuanceUnavailable("ML-DSA-65 key generation is unavailable") from exc
 
     def sign(self, signing_input: bytes, role: str) -> bytes:
         """Pure ML-DSA-65 over the given bytes, empty context string (the OpenSSL default)."""
-        target = self.directory / ("to-sign-" + sha(signing_input))
-        target.write_bytes(signing_input)
         try:
-            return contract.openssl("pkeyutl", "-sign", "-rawin", "-inkey", self.items[role]["private_key"],
-                                    "-in", target).stdout
-        finally:
-            target.unlink(missing_ok=True)
+            with tempfile.TemporaryDirectory(prefix="to-sign-", dir=self.directory) as directory:
+                target = Path(directory) / "input"
+                target.write_bytes(signing_input)
+                result = contract.openssl("pkeyutl", "-sign", "-rawin", "-inkey", self.items[role]["private_key"],
+                                          "-in", target, check=False)
+        except (OSError, contract.VerificationUnavailable) as exc:
+            raise IssuanceUnavailable("ML-DSA-65 signing is unavailable") from exc
+        if result.returncode != 0 or len(result.stdout) != PQ_SIGNATURE_BYTES:
+            raise IssuanceUnavailable("ML-DSA-65 signing is unavailable")
+        return result.stdout
 
     def jws(self, payload_raw: bytes, role: str, typ: str, *, kid=None) -> bytes:
         header = {"alg": PQ, "typ": typ, "kid": kid or key_label(self.items[role]["key"])}

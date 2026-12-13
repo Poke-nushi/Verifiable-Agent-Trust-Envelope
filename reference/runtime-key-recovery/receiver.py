@@ -2,18 +2,24 @@
 from __future__ import annotations
 
 from contextlib import closing, contextmanager
+import ctypes
+import errno
 import fcntl
 import hashlib
 import os
+from pathlib import Path
 import sqlite3
 import stat
+import sys
+import tempfile
 import time
 import uuid
 
-from recovery import (JOURNAL_FORMAT, MAX_EVENT, History, authenticate, b64, check_json_depth,
-                      check_request_input, checkpoint, decode, encode, exact, key_hash, need, replay_event)
+from recovery import (JOURNAL_FORMAT, MAX_EVENT, History, authenticate, b64,
+                      check_request_input, checkpoint, decode, encode, exact, need, replay_event)
 from contract import VerificationUnavailable, exclusive_write, safe_read
 from demo_contract import validate_operation
+from read_migration_evidence import ReaderUnsupported
 
 SCHEMA = """
 CREATE TABLE identity (store_id TEXT PRIMARY KEY, selection_sha256 TEXT NOT NULL);
@@ -23,25 +29,73 @@ CREATE TABLE journal (id INTEGER PRIMARY KEY, original BLOB NOT NULL,
 """
 
 
+@contextmanager
+def directory_lock(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def try_rename_exclusive(staged, root):
+    """Return False when the platform or filesystem lacks exclusive directory rename."""
+    # renameat2(RENAME_NOREPLACE) and renameatx_np(RENAME_EXCL) need only
+    # write and search permission on the parent. AT_FDCWD differs by platform.
+    native = {"linux": ("renameat2", -100, 1), "darwin": ("renameatx_np", -2, 4)}
+    if sys.platform not in native:
+        return False
+    name, cwd_fd, flag = native[sys.platform]
+    rename = getattr(ctypes.CDLL(None, use_errno=True), name, None)
+    if rename is None:
+        return False
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(cwd_fd, os.fsencode(staged), cwd_fd, os.fsencode(root), flag) == 0:
+        return True
+    error = ctypes.get_errno()
+    if error in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
+        return False
+    if error in (errno.EEXIST, errno.ENOTEMPTY):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), root)
+    raise OSError(error, os.strerror(error), root)
+
+
 class Receiver:
     """The application supplies its own selection and retained store anchor on reopen."""
     @classmethod
-    def create(cls, root, trust, *, clock=None):
+    def create(cls, root, trust, *, clock=None, predecessor=None):
+        need(trust.has_predecessor == (predecessor is not None), "predecessor required by selection or unexpected")
         root = root.absolute()
-        root.mkdir(mode=0o700, exist_ok=False)
-        (root / "sandbox").mkdir(mode=0o700)
-        (root / "status").mkdir(mode=0o700)
-        db = root / "receiver.sqlite3"
-        store = str(uuid.uuid4())
-        with closing(sqlite3.connect(db)) as c:
-            c.executescript(SCHEMA)
-            c.execute("INSERT INTO identity VALUES (?,?)", (store, trust.digest))
-            c.commit()
-        meta = db.stat()
-        anchor = {"store_id": store, "selection_sha256": trust.digest, "device": meta.st_dev, "inode": meta.st_ino}
-        return cls(root, trust, anchor, clock=clock)
+        parent = root.parent.resolve(strict=True)
+        if os.path.lexists(root):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), root)
+        # A failure before publication leaves the requested name available for retry.
+        with tempfile.TemporaryDirectory(dir=parent, prefix=".vate-init-") as temp:
+            staged = Path(temp) / "receiver"
+            staged.mkdir(mode=0o700)
+            (staged / "sandbox").mkdir(mode=0o700)
+            (staged / "status").mkdir(mode=0o700)
+            db = staged / "receiver.sqlite3"
+            store = str(uuid.uuid4())
+            with closing(sqlite3.connect(db)) as c:
+                c.executescript(SCHEMA)
+                c.execute("INSERT INTO identity VALUES (?,?)", (store, trust.digest))
+                c.commit()
+            meta = db.stat()
+            anchor = {"store_id": store, "selection_sha256": trust.digest, "device": meta.st_dev, "inode": meta.st_ino}
+            receiver = cls(staged, trust, anchor, clock=clock, predecessor=predecessor)
+            if not try_rename_exclusive(staged, root):
+                # Serialize cooperating creators on filesystems without exclusive rename.
+                with directory_lock(parent):
+                    if os.path.lexists(root):
+                        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), root)
+                    staged.rename(root)
+            receiver.root = root
+            return receiver
 
-    def __init__(self, root, trust, anchor, *, clock=None):
+    def __init__(self, root, trust, anchor, *, clock=None, predecessor=None):
         self.root, self.trust, self.anchor = root.absolute(), trust, anchor
         exact(anchor, {"store_id", "selection_sha256", "device", "inode"})
         need(anchor["selection_sha256"] == trust.digest, "wrong receiver selection")
@@ -50,18 +104,15 @@ class Receiver:
         self._history = None
         self._verified_count = 0
         self._verified_digest = hashlib.sha256().digest()
-        self._record("open", {"boot": self.boot, "context": self.trust.digest, "store_id": anchor["store_id"],
-                              "journal_format": JOURNAL_FORMAT})
+        opening = {"boot": self.boot, "context": self.trust.digest, "store_id": anchor["store_id"],
+                   "journal_format": JOURNAL_FORMAT}
+        if predecessor is not None:
+            opening["predecessor"] = predecessor
+        self._record("open", opening)
 
-    @contextmanager
     def locked(self):
         # Fence the interval from acceptance commit through local file read-back.
-        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            yield
-        finally:
-            os.close(fd)
+        return directory_lock(self.root)
 
     @contextmanager
     def connection(self, *, readonly=False):
@@ -126,6 +177,10 @@ class Receiver:
             c.commit()
             digest.update(event + b"\n")
             self._remember_verified(state, count + 1, digest)
+            if outcome == "operation_already_accepted":
+                # The live response can point to the first acceptance without changing journal bytes.
+                first = state.accepted[data["operation"]["operation_key"]]
+                return {**recorded["result"], "first_receipt_sha256": first["receipt_sha256"]}
             return recorded["result"]  # Caller-owned copy, including any issued challenge.
 
     def _record(self, kind, data):
@@ -146,7 +201,7 @@ class Receiver:
 
     def pull_status(self, public_key):
         try:
-            fingerprint = key_hash(public_key)
+            fingerprint = self.trust.runtime_key(public_key)
             directory = self.root / "status"
             need(stat.S_ISDIR(directory.lstat().st_mode), "unsafe status source")
             return safe_read(directory / (fingerprint + ".jws"), 65536).decode("ascii")
@@ -159,11 +214,8 @@ class Receiver:
         # later request transaction that rolls back.
         data["status_event"] = None
         check_request_input(kind, data, JOURNAL_FORMAT)
-        authorization = "grant" if kind == "recover" else "permit"
-        need(all(data[field].isascii() for field in ("public_key", "proof", authorization)),
-             "public key and compact signatures must be ASCII")
         try:
-            key = key_hash(data["public_key"])
+            key = self.trust.runtime_key(data["public_key"])
         except ValueError:
             key = None
         if key is not None:
@@ -174,7 +226,6 @@ class Receiver:
     def submit(self, nonce, operation, permit, public_key, proof):
         # Use the same owned operation bytes for admission and for the later file effect.
         operation = decode(encode(operation))
-        check_json_depth(operation)
         with self.locked():
             data = {"nonce": nonce, "operation": operation, "permit": permit, "public_key": public_key,
                     "proof": proof}
@@ -187,7 +238,7 @@ class Receiver:
                 files = self._write_files(operation)
                 effect = self._append("effect", {"operation_key": operation["operation_key"], "nonce": nonce,
                                                  "receipt_sha256": receipt_sha256, "file_bytes": files})
-            except (OSError, ValueError, sqlite3.Error, VerificationUnavailable):
+            except (OSError, ValueError, sqlite3.Error, VerificationUnavailable, ReaderUnsupported):
                 effect = {"outcome": "accepted_effect_unknown"}
             return {**effect, "receipt_sha256": receipt_sha256}
 

@@ -36,7 +36,7 @@ REQUIRED = {
     "sample/run_demo.py", "sample/test_revocation.py", "check_environment.py", "test_environment.py",
     "sample/profiles.py", "sample/status_migration.py", "sample/migration_provider.py",
     "sample/read_migration_evidence.py", "sample/migration_fixture.py", "sample/migration_demo.py",
-    "sample/test_status_migration.py", "sample/audit_notice.py", "sample/archive_time.py",
+    "sample/legacy_selection.py", "sample/test_status_migration.py", "sample/audit_notice.py", "sample/archive_time.py",
     "sample/test_archive_audit.py", "sample/archive_migration.py", "sample/test_archive_migration.py", "ARCHIVE-AUDIT.md",
     "fixtures/archive-audit/warehouse/notice.jws", "fixtures/archive-audit/warehouse/selection.json",
     "fixtures/archive-audit/warehouse/packet.json", "fixtures/archive-audit/warehouse/trust.json",
@@ -131,8 +131,10 @@ def check(require_ml_dsa_65=False):
     if not executable:
         raise ValueError("OpenSSL executable missing from PATH")
     result = subprocess.run([executable, "version"], capture_output=True, text=True, timeout=10)
-    if result.returncode or not result.stdout.startswith("OpenSSL "):
+    if result.returncode:
         raise ValueError("OpenSSL version check failed")
+    if not result.stdout.startswith("OpenSSL "):
+        raise ValueError("The sample requires OpenSSL. Put its executable first on PATH and check 'openssl version'.")
     capability = ml_dsa_65(executable)
     if require_ml_dsa_65 and capability == "unsupported":
         raise ValueError("this OpenSSL does not provide ML-DSA-65: " + result.stdout.strip())

@@ -16,7 +16,7 @@ Follow [Prepare an environment](README.md#prepare-an-environment), then run this
 
 The deadline and the audit time are inclusive UTC instants specified to the second. Choose a deadline at or before the audit time. The warehouse uses an ES256 notice. For ML-DSA-65 and dual-signed notices, use the [cutover example](#audit-a-notice-after-the-signature-cutover).
 
-Use an OpenSSL CLI with RFC 3161, CMS and certificate verification at a selected historical time. The `existence.verifier` field records the CLI version and whether its commands offer the required options. If it reports `required_options_missing`, rerun the same files with a capable CLI. A stamp marked `verifier_unavailable` received no verification verdict. The other audit findings can still be read.
+Use an OpenSSL CLI with RFC 3161, CMS and certificate verification at a selected historical time. Check `existence.verifier` for the version and supported options. For `required_options_missing`, rerun the same files with a capable CLI. Even with `available`, individual checks can fail. See [When a finding is unproven](#when-a-finding-is-unproven) if a stamp lacks a result.
 
 ## Audit a notice after the signature cutover
 
@@ -52,7 +52,14 @@ Change only `--as-of` to read the case's administrative history. At 14:04:26 the
 
 ## Read the audit findings
 
-The command writes a JSON report to standard output. An exit code of 0 means the reader produced that report. `existence` reports whether the exact input bytes existed by the deadline. A `matched` result in `selected_notice` means the chosen key verifies the signature and the signed revocation matches the selected issuer, target, epoch and sequence. Its claimed generation time must also fall at or before the audit time. The `issuer` field gives the name from the signed payload. Read `signing` for evidence of the key's authority when those bytes were signed.
+Exit code 0 means `audit_notice.py` produced a JSON report. Individual findings may still be unproven. For exit 2, check `status` and `detail`.
+
+- `invalid_audit_input` indicates a problem with a supplied path, access to an input, the file contents or the audit arguments. Check that the deadline is at or before the audit time.
+- `audit_io_failed` indicates an interrupted read or an audit workspace failure. Check storage access and temporary space before retrying with the same inputs.
+
+Command-line usage errors also return 2 and print usage to standard error.
+
+`existence` reports whether the exact input bytes existed by the deadline. A `matched` result in `selected_notice` means the chosen key verifies the signature and the signed revocation matches the selected issuer, target, epoch and sequence. Its claimed generation time must also fall at or before the audit time. The `issuer` field gives the name from the signed payload. Read `signing` for evidence of the key's authority when those bytes were signed.
 
 `selected_issuer_key` gives the key fingerprint from the auditor's selection. Its `history` lists the retirements and compromises disclosed by the audit time, even when the notice or its signing witness cannot be verified. An empty list means the selected snapshot has no disclosures visible at that time. `signing` joins a witnessed signing operation to a grant. Its exclusive-key attribution also requires the full signing interval to precede each known retirement or possible compromise.
 
@@ -61,9 +68,46 @@ If the exact signed file already existed before the earliest witnessed signing t
 - `rfc3161_upper` is the earliest supported timestamp upper bound, including clock accuracy. The audit compares that bound with the witness even if the requested deadline was earlier.
 - `export_known_at` is the auditor's receipt bound for a custodian-authenticated receiver export containing those exact bytes.
 
-Each source appears only when its bound is strictly earlier than the witness interval. A bound equal to the interval start is consistent. The `existence` and `receiver_decisions` fields report their own findings.
+A bound equal to the interval start is consistent. Either verified source can establish a conflict on its own. An unfinished check supplies no bound.
 
 `receiver_decisions` verifies the custodian's statement, replays the export, and selects notifications and attempts that match the exact signed notice. For a verified migration-profile export, `receiver_decisions.receiver_status_policy_sha256` identifies the exact policy bytes used for replay, including in an original-profile audit. An original-profile export has no separate status policy. After verifying that export, a migration audit reports `null` for this field and an original-profile audit omits it.
+
+### When a finding is unproven
+
+A verified bound before the witness interval establishes a conflict. If the available evidence still leaves an earlier bound possible, both `signing.status` and `signing.exclusive_key_attribution` stay `unproven`. Check `signing.basis` before deciding which evidence to examine.
+
+- `earlier_export_unverified` means the archive selected an export received before the witness interval. The export contains the exact notice or the reader could not rule out a match. Check `receiver_decisions` and restore the selected export or its signed custody record. An intact export that covers only other originals leaves the witness finding unchanged.
+- `earlier_timestamp_unverified` means a selected response could indicate an earlier time. Read `existence.verifier`, `existence.stamps` and any `unidentified_authorities`. Check the [target and request](#timestamp-evidence), including when the reader lacks support for a stamp or rejects the certificate material.
+
+A stamp received after the witness interval may still establish an earlier bound. For a direct timestamp, the selected authority's validity period must start strictly before the witness interval for that to be possible. A later renewal can also restore an earlier bound by authenticating an independent checkpoint for an older token. Stamps received after `--as-of` and stamps outside the selected authorities cannot by themselves put the signing finding on hold.
+
+The notice signature binds the target runtime by its selected fingerprint. An outage decoding the runtime key alone can leave `selected_notice` matched and the signing grant verifiable. Replaying `receiver_decisions` requires both legacy keys, the runtime key and the original status authority key. A proven fingerprint mismatch contradicts the selection in either check.
+
+Read each finding's `status` and `basis`. For `unproven`, these fields distinguish the next steps.
+
+| Finding | Reported fields | Next action |
+| --- | --- | --- |
+| `selected_notice` | `basis` is `signature_algorithm_unsupported` | Use a verifier that supports the selected issuer's signature algorithm. |
+| `receiver_decisions` | `basis` is `verifier_unavailable`, `reason` is `algorithm_unsupported` | Check `algorithm` and replay with a verifier that supports it. |
+| A signature or key check | `basis` is `verifier_unavailable` with a tool or decoder `reason` | Follow the [reader's recovery steps](README.md#resolve-an-incomplete-read). For `legacy_key_encoding_unresolved`, retain the original key bytes and fingerprint and use a decoder that understands that representation. |
+
+Check the `basis` of each entry in `existence.stamps` even if another stamp established the deadline.
+
+| Basis | What to check |
+| --- | --- |
+| `authority_or_parent_unavailable` | Look up the authority in the selected snapshot. For a renewal, check whether its parent verified. |
+| `invalid_authority` | Check the authority settings and the exact PEM bytes. Each certificate or revocation list must contain one signed object. Preserve the original if a decoder ignores trailing bytes. |
+| `authority_key_not_distinct` | Check whether another timestamp authority or a notice key uses the same public key. |
+| `authority_key_uniqueness_unestablished` | Check the entries in `unidentified_authorities`. A key the reader cannot identify could be another selection of the same key. |
+| `object_missing` | Look up the selected request and response by their digests in the packet. |
+| `timestamp_material_unverified` | Match the request and response to each other, the selected policy and the exact [timestamp target](#timestamp-evidence). |
+| `timestamp_nonce_required`, `timestamp_precision_unsupported` or `timestamp_signer_count_unsupported` | This reader requires a nonce, at most six fractional digits in the timestamp and one CMS signer. Retain the originals and check which validator and policy apply to them. |
+| `timestamp_imprint_unsupported` or `timestamp_signature_unsupported` | Check the imprint algorithm and the CMS signer's digest and signature against the [supported algorithms](#timestamp-evidence). |
+| `verifier_unavailable` | A required check lacks a conclusive result. Inspect the verifier and the files it needs. |
+
+OpenSSL can report `Verification: FAILED` both for invalid evidence and when it cannot open a file. The `verifier_unavailable` result alone cannot tell you whether a retry will help. After restoring access, retry with the same evidence and trust snapshot. If the failure persists, confirm the original pairings and examine the tool diagnostics or use an independent validator. For ES256 checks, a warning on standard error alongside `Verified OK` also leaves [verification incomplete](README.md#resolve-an-incomplete-read).
+
+### Read the receiver's attempts
 
 An original-profile export records authenticated pulls. In a migration attempt, `use` reports how the receiver handled the notice. A held notice has a `hold_reason`. The attempt's `reason` describes the operation. For example, after a key grant expires the receiver can hold a newly presented notice for `status_key_grant_not_current` while refusing the operation as `revoked` on a previously adopted notice.
 
@@ -81,13 +125,28 @@ The warehouse packet has no receiver export, so its `receiver_decisions` reports
 
 OpenSSL checks each saved RFC 3161 request, its nonce, the imprint of the selected bytes, the CMS signature, the pinned signer and its certificate path at authentication level 2. The reader allows SHA-256, SHA-384 or SHA-512 for the imprint and the CMS signer digest, with ECDSA or RSA PKCS#1 v1.5 signatures. The warehouse fixture exercises ECDSA P-256 with a SHA-256 signer digest and SHA-256 and SHA-512 imprints. Full RFC 4998 EvidenceRecord containers, hash-tree renewals and arbitrary PKI paths require their corresponding archival validator. [RFC 3161 §§2.4.2 and 4](https://www.rfc-editor.org/rfc/rfc3161.html#section-2.4.2) · [RFC 4998 §5](https://www.rfc-editor.org/rfc/rfc4998.html#section-5)
 
-A renewal covers the exact DER CMS token extracted from its parent response. That link establishes which token came first, even when the clocks' accuracy intervals overlap or touch. The audit uses the upper end of each supported interval. The report's `path` lists token links and `relied_on_clocks` names the clocks that support the reported bound.
+Supply one DER object per request and one per response. The reader checks the outer sequence length against the entire file and rejects concatenated records.
+
+A direct timestamp covers the exact signed notice. A renewal covers the exact DER CMS token extracted from its parent response. The reader checks the digest in each decoded request and response against that target.
+
+- A response that identifies different bytes or a different timestamp policy cannot date this target or call its signing witness into question.
+- A missing or mismatched request rules out the pair. For example, two different nonces show that the response does not answer the selected request. The response may still cover the notice. If its timing could contradict the witness, signing authority remains unproven.
+- If a selected response is missing or fails its digest check, restore the original and repeat the audit. Until then, an earlier time may remain possible. The incomplete pair supplies no bound and cannot displace a verified clock.
+- Under the same authority, the same authenticated response for the same target carries one signed time. Two parent IDs can identify the same verified token bytes. Each renewal still needs its own matching request and authenticated parent to supply a bound.
+- The reader skips requests over 8,192 bytes and responses over 262,144 bytes. An oversized record can still leave the signing time in doubt.
+- A missing or unreadable certificate or CRL field leaves the authority's clock unverified. The reader uses the selected period, disclosures and linked checkpoints to check whether an earlier time remains possible. Use `crl: null` to specify no CRL. When `require_crl` is true, that choice excludes the clock.
+
+If the digest display is unfamiliar, the reader relies on OpenSSL's binding checks. A matching digest alone proves no time. The request, target, signature and authority checks must succeed before a stamp can supply a bound.
+
+A verified renewal link establishes which token came first, even when the clocks' accuracy intervals overlap or touch. The audit uses the upper end of each supported interval. The report's `path` lists token links and `relied_on_clocks` names the clocks that support the reported bound.
 
 If a renewal's entire interval precedes an ancestor's interval and both clocks would otherwise qualify, each stamp identifies the other in `conflicts_with` and reports `inconsistent_timestamp_order`. For this audit, the reader excludes both control domains as time sources, including for checkpoints. Any other stamp that loses its bound because it belongs to either domain reports `disputed_clock_control`. The `control` field identifies the domain. A stamp from an independent control can still date the bytes through a disputed token. If no eligible clock remains, the deadline is unproven.
 
+If verification stops or the reader cannot handle a timestamp format, it checks whether the selected periods, recorded receipt times and token links still allow a reversal. A clock that could lose support reports `timestamp_order_unverified`. This can affect other stamps under the same control and clocks that depend on them for a checkpoint. The report uses any remaining independent support. Follow the [steps for an unfinished check](#when-a-finding-is-unproven) to resolve the order and check whether an earlier bound holds.
+
 A clean retirement preserves an earlier time when the full issuance interval precedes retirement and the certificate checks pass. If the signer certificate has expired by the audit time (`--as-of`), the reader requires a checkpoint from an independent control domain while the certificate still validated. After a compromise disclosure, the independent checkpoint must cover the exact signed token strictly before the earliest unsafe instant. An unknown onset or a checkpoint at the cutoff leaves the old clock unsupported. A timestamp covering the notice itself can still establish its own bound.
 
-The auditor selects key-history entries and certificate validation inputs. The reader identifies a TSA key by the SHA-256 digest of its DER SubjectPublicKeyInfo. If two TSA names share that identity, the reader skips tokens from both names, even if one name's CRL is unreadable. An independent TSA's renewal that depends on a skipped parent also loses its path to the notice. Its direct timestamp on the notice remains eligible. If any selected TSA key cannot be identified, the reader lists the affected selections in `unidentified_authorities` and leaves the deadline unproven.
+The auditor selects key-history entries and certificate validation inputs. The reader identifies a TSA key by the SHA-256 digest of its DER SubjectPublicKeyInfo. If two TSA names share that identity, the reader skips tokens from both names, even if one name's CRL is unreadable. An independent TSA's renewal that depends on a skipped parent also loses its path to the notice. Its direct timestamp on the notice remains eligible. If any selected TSA key cannot be identified, the deadline remains unproven. When the timestamp verifier is available, `unidentified_authorities` lists the affected selections.
 
 A required CRL must cover certificate checks at the relevant times. Successive historical CRLs require a separate archival validator. A pin-only result does not establish separate CA revocation evidence. The sample assumes the selected digest and signature algorithms remain usable throughout the audit interval.
 

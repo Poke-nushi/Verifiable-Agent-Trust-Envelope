@@ -1,0 +1,109 @@
+{
+  "cases": [
+    {
+      "id": "cutover",
+      "inputs": {
+        "checkpoint": "cutover/receiver/journal.checkpoint.json",
+        "earlier": "cutover/receiver/before-recovery.checkpoint.json",
+        "journal": "cutover/provider/journal.jsonl",
+        "migration_export": "cutover/receiver/migration-export.json",
+        "selection": "cutover/receiver/selection.json"
+      },
+      "operation_key": "operation-fixed-1",
+      "reader": "journal"
+    },
+    {
+      "id": "refused",
+      "inputs": {
+        "checkpoint": "refused/receiver/journal.checkpoint.json",
+        "earlier": "refused/receiver/before-recovery.checkpoint.json",
+        "journal": "refused/provider/journal.jsonl",
+        "selection": "refused/receiver/selection.json"
+      },
+      "operation_key": "resumed-work",
+      "reader": "journal"
+    },
+    {
+      "id": "accepted-unknown",
+      "inputs": {
+        "checkpoint": "accepted-unknown/receiver/journal.checkpoint.json",
+        "earlier": "accepted-unknown/receiver/before-recovery.checkpoint.json",
+        "journal": "accepted-unknown/provider/journal.jsonl",
+        "selection": "accepted-unknown/receiver/selection.json"
+      },
+      "operation_key": "resumed-work",
+      "reader": "journal"
+    },
+    {
+      "id": "inner-runtime",
+      "inputs": {
+        "anchor": "inner-runtime/receiver/anchor.json",
+        "evidence": "inner-runtime/provider/evidence.json",
+        "policy": "inner-runtime/receiver/status-policy.json",
+        "selection": "inner-runtime/receiver/selection.json"
+      },
+      "reader": "migration"
+    },
+    {
+      "id": "inner-authority",
+      "inputs": {
+        "anchor": "inner-authority/receiver/anchor.json",
+        "evidence": "inner-authority/provider/evidence.json",
+        "policy": "inner-authority/receiver/status-policy.json",
+        "selection": "inner-authority/receiver/selection.json"
+      },
+      "reader": "migration"
+    },
+    {
+      "id": "wrong-checkpoint",
+      "inputs": {
+        "checkpoint": "accepted-unknown/receiver/journal.checkpoint.json",
+        "earlier": "refused/receiver/before-recovery.checkpoint.json",
+        "journal": "refused/provider/journal.jsonl",
+        "selection": "refused/receiver/selection.json"
+      },
+      "operation_key": "resumed-work",
+      "reader": "journal"
+    },
+    {
+      "id": "wrong-migration-export",
+      "inputs": {
+        "checkpoint": "cutover/receiver/journal.checkpoint.json",
+        "earlier": "cutover/receiver/before-recovery.checkpoint.json",
+        "journal": "cutover/provider/journal.jsonl",
+        "migration_export": "inner-runtime/provider/evidence.json",
+        "selection": "cutover/receiver/selection.json"
+      },
+      "operation_key": "operation-fixed-1",
+      "reader": "journal"
+    }
+  ],
+  "files": {
+    "accepted-unknown/operator-observations.json": "fac4204ebeacec32d0969105ad8b928d9eb688ea39621bf4f7f94efb1838f5b1",
+    "accepted-unknown/provider/journal.jsonl": "62a1a94fc4428a5290846d2eb6c45fe958f121227829dc380060ee931b6941aa",
+    "accepted-unknown/receiver/before-recovery.checkpoint.json": "ed4c0f735daac83bf96f6e94ffb60794f40a13da8ba2944571ed7a8e50e187f9",
+    "accepted-unknown/receiver/journal.checkpoint.json": "4ccfd53bb9e7a677986f075ed8b7c712b52cba06316c318acc973242e256c255",
+    "accepted-unknown/receiver/selection.json": "a7bcf0fb554d545ed1754063b8044987f23f7c52eaf29dba8e52c8761002199e",
+    "cutover/provider/journal.jsonl": "a18db52bdc481ef28a9f638a5d0e84c0dfb4ccda5d9851ec835f7445002d3ded",
+    "cutover/receiver/before-recovery.checkpoint.json": "d26d86d660c1228e2729a6cfe0e8878becd593e1218b39d8922ba68ffcc6b1d1",
+    "cutover/receiver/journal.checkpoint.json": "e0e7e5ada27423afb1e7dcd733f94d493bc3e43cd7304601d5d0688803037156",
+    "cutover/receiver/migration-export.json": "08512980553213ebda5cad83242a6475060f21f7b1be8be872950b5ba9fd2c7d",
+    "cutover/receiver/selection.json": "bb49eabcebee77b6ef66590cd2f0496b9cb0fef33f043c1092ba7045564c47c3",
+    "inner-authority/provider/evidence.json": "9bf36f93591d6da686687745fc5aa95b0bd262a4e903ec8867969b07de15e31d",
+    "inner-authority/receiver/anchor.json": "0f2e3e893080d36452ce8aabb1fcfa50514d12b48b6e5cd65e092faa50a34464",
+    "inner-authority/receiver/selection.json": "bc6ab0f7b14a153a324887922b9922866473ce68901fc55ffe8b341b4568f28c",
+    "inner-authority/receiver/status-policy.json": "9e803b60653b924daaaf22c07ee4b4ec63fe73c3e1d9c87962fd08a9def08f44",
+    "inner-runtime/provider/evidence.json": "2f51f6719a2fd9516b4a75508c24997b796eb185717a14ec58535bfd5a6105c7",
+    "inner-runtime/receiver/anchor.json": "dc02d32365eb5d423ecf0fae04faf9b83698a610b5bb8e1c70d40327a706548b",
+    "inner-runtime/receiver/selection.json": "52ecb2e4ab44815dd8ef01b42dcc841ea0a94558e084e4a20250cffd8c015903",
+    "inner-runtime/receiver/status-policy.json": "9a8bcf9904ff0b58d2794134f7d6818b577a7dfbf764641c488f004caf354772",
+    "mapping.json": "511ab678d8c422493b0f93d8014dc37be8cb10f0151476b34f7213a77b67420e",
+    "refused/operator-observations.json": "bc7062748699082f28cb16f3dab2b3ba68f0b4e22bfcaf6043241acc6e5d7366",
+    "refused/provider/journal.jsonl": "45fd0e3a10bd3566f14426a60fb246ceb221a7d45a4759778306a68d84c80541",
+    "refused/receiver/before-recovery.checkpoint.json": "7f013f1134998fad0bdbf158a347d7b4b14eaf1af1124224fd16fa8a4dab06fc",
+    "refused/receiver/journal.checkpoint.json": "42830526e404d4a47eb079a9a768e081232ea44d86ed7352ce4c3816b455d4a7",
+    "refused/receiver/selection.json": "6d1f3cb1c0c42da952dbf8d4a50588e75accdf1fc8c9787e4c2ecf290b415fee"
+  },
+  "format": "vate-recovery-comparison-1",
+  "scope": "Synthetic local originals. Receiver inputs must be selected independently of provider evidence."
+}

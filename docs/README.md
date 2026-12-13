@@ -165,7 +165,9 @@ after `v0.7.0`; they are not in that archive.
   its chosen registrar.
 - [Recover an agent with a replacement execution key](../reference/runtime-key-recovery/README.md)
   shows how to authorize one new key for the same agent and verify its earlier
-  receipts while the old key remains revoked.
+  receipts while the old key remains revoked. One run carries two refusals of
+  the same file operation across the ES256 cutover. A second run replaces an
+  ML-DSA-65 execution key after cutover.
 - [Runtime Handoff and Receipt Sample](../reference/runtime-handoff-sample/README.md):
   six local file-creation histories that keep an unknown result unknown when
   execution moves to another runtime.

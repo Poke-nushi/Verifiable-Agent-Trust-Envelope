@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import importlib.util
 from pathlib import Path
 
-from contract import AUTH_FIELDS, PROFILE, ROOT, STATUS_TYP, PROOF_TYP, b64, encode, url64
+from contract import AUTH_FIELDS, PROFILE, ROOT, STATUS_TYP, PROOF_TYP, b64, encode, openssl, url64
 from admission import evaluate, make_permit, make_policy
 from demo_contract import ACTION, CONTRACT, RUNTIME
 from provider import Provider, initialize
@@ -24,12 +24,27 @@ class Clock:
         return self.value
 
 
+def generate_es256_keypair(directory: Path, name: str):
+    """Choose named P-256 parameters at issuance, before any SPKI fingerprint is recorded."""
+    private = directory / (name + "-private.pem")
+    public = directory / (name + "-public.pem")
+    openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
+            "-pkeyopt", "ec_param_enc:named_curve", "-out", private)
+    private.chmod(0o600)
+    openssl("pkey", "-in", private, "-pubout", "-out", public)
+    return {"private_key": private, "public_key": public}
+
+
 class Keys:
     def __init__(self, temporary_dir: Path):
-        self.items = {role: test_crypto.generate_keypair(temporary_dir, "test-" + role)
-                      for role in ("runtime", "authority", "untrusted")}
-        for value in self.items.values():
-            value["private_key"].chmod(0o600)
+        directory = temporary_dir / "keys"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.items = {}
+        for role in ("runtime", "authority", "untrusted"):
+            name = "test-" + role
+            key = generate_es256_keypair(directory, name)
+            self.items[role] = {**key, "kid": name + "-key-1", "alg": "ES256",
+                                "spki_sha256": test_crypto.spki_sha256(key["public_key"])}
 
     def sign(self, payload, role, typ, *, header=None, payload_raw=None):
         h = header or {"alg": "ES256", "typ": typ, "kid": "test-key-label"}
