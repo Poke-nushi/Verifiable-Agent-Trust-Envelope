@@ -172,6 +172,9 @@ after `v0.7.0`; they are not in that archive.
 - [What stops a delayed request after a handoff?](../reference/runtime-handoff-delayed-ticket/README.md)
   Compare the same delivery order with and without a handoff. Check whether
   the old request stops before the next runtime even gets a ticket.
+- [Did an earlier request also write the files?](../reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md)
+  Account for every issued ticket. See how a late outcome and a new
+  approval affect how the AMEP JavaScript verifier assesses a local write.
 - [Authority updates](../reference/authority-updates/README.md),
   [Hydra/OpenFGA authority issuer](../reference/authority-issuer/README.md) and
   [macOS Keychain signer](../reference/authority-keychain/README.md): optional

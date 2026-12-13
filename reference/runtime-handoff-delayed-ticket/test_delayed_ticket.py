@@ -44,6 +44,35 @@ def replace_event(bundle, event):
     return encode(bundle)
 
 
+class AttemptCoverageTests(unittest.TestCase):
+    def test_saved_provider_history_accounts_for_the_uncited_ticket(self):
+        records = HERE / "attempt-coverage" / "records"
+        context = (records / "context.json").read_bytes()
+        operation = (records / "operation.json").read_bytes()
+        final = (records / "final.json").read_bytes()
+        try:
+            result = assess(context, operation, final)
+        except ValueError as error:
+            if str(error) == "selected source version mismatch":
+                error.add_note("The saved capture needs its original reader. For an intentional source update, "
+                               "follow reference/runtime-handoff-delayed-ticket/attempt-coverage/REBUILD.md")
+            raise
+        invocations = json.loads((records / "amep.json").read_bytes())["packet"]["invocations"]
+        a1, a2, a3 = [inv["id"] for inv in invocations]
+        events = [decode(unb64(item["raw"])) for item in decode(final)["records"]]
+        changes = [e["body"] for e in events if e["kind"] == "handoff"]
+        self.assertEqual(len(changes), 2)
+        for change in changes:
+            self.assertEqual(decode(unb64(change["request_raw"]))["read_attempts"], [a1])
+            self.assertCountEqual(change["retained_attempts"], [a1, a2])
+        self.assertEqual([(e["body"]["attempt_id"], e["body"]["reason"]) for e in events
+                          if e["kind"] == "denied"], [(a1, "status_not_active"), (a2, "old_generation")])
+        self.assertEqual(result["effect_state"], "completed")
+        self.assertEqual(result["acceptance_count"], 1)
+        self.assertEqual(result["accepted"]["attempt_id"], a3)
+        self.assertFalse(result["is_execution_ticket"])
+
+
 class DelayedTicketTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -156,6 +185,22 @@ class DelayedTicketTests(unittest.TestCase):
                                              if record_unknown else "accepted")])
                 self.assertEqual((result["acceptance_count"], len(decode(raw)["inventory"])),
                                  (0, 0) if record_unknown else (1, 2))
+
+    def test_citing_every_ticket_does_not_supply_a_decision_for_each(self):
+        for name in ("handoff", "handoff-both"):
+            with self.subTest(name=name):
+                row = self.rows[name]
+                change, = row["handoffs"]
+                issued = set(change["retained"])
+                self.assertEqual(issued - set(change["cited"]), {"A2"} if name == "handoff" else set())
+                decided = {d["ticket"] for d in row["decisions"]
+                           if d["event_index"] < change["event_index"]}
+                self.assertEqual(issued - decided, {"A2"})
+                # The provider has excluded the old worker even though A2 has yet to arrive.
+                self.assertEqual(row["states"]["handoff"], "confirmed_unexecuted")
+                a2, = [d for d in row["decisions"] if d["ticket"] == "A2"]
+                self.assertGreater(a2["event_index"], change["event_index"])
+                self.assertEqual((a2["decision"], a2["reason"]), ("denied", "old_generation"))
 
     def test_citing_both_tickets_preserves_the_same_decisions(self):
         one, both = self.rows["handoff"], self.rows["handoff-both"]
