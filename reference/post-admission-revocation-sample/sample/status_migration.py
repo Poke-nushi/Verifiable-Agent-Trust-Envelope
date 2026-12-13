@@ -18,7 +18,7 @@ from pathlib import Path
 
 import contract
 from contract import (PROOF_TYP, ROOT, STATUS_TYP, Selection, VerificationUnavailable, decode, exact, integer, need,
-                      safe_read, sha, unb64, unurl64, verify_jws)
+                      raw_to_der, safe_read, sha, unb64, unurl64, Verified)
 from profiles import MIGRATION_PROFILE
 
 ES, PQ = "ES256", "ML-DSA-65"
@@ -35,6 +35,9 @@ KNOWN_ANSWER = "fixtures/ml-dsa-65/known-answer.json"
 # id-ml-dsa-65 with absent parameters. Other encodings are outside this profile.
 SPKI = {ES: (bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004"), 91),
         PQ: (bytes.fromhex("308207b2300b0609608648016503040312038207a100"), 1974)}
+P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+P256_FIELD = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+P256_B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
 REGISTRATION_FIELDS = {"profile", "object_type", "receiver", "provider", "issuer", "purpose", "runtime",
                        "runtime_spki_sha256", "epoch", "predecessor", "successor", "not_before", "expires_at"}
 CHECK_FIELDS = {"alg", "protected", "signing_input_sha256", "result", "key", "tried", "unavailable"}
@@ -60,6 +63,17 @@ class Declined(ValueError):
 
 # ---- Key identity -------------------------------------------------------------------------
 
+def spki_fingerprint(der: bytes, alg: str) -> str:
+    """Fingerprint a supported SPKI, checking the uncompressed point for P-256."""
+    prefix, size = SPKI[alg]
+    need(len(der) == size and der.startswith(prefix), "public key is not the selected SPKI type")
+    if alg == ES:
+        x, y = int.from_bytes(der[-64:-32], "big"), int.from_bytes(der[-32:], "big")
+        need(x < P256_FIELD and y < P256_FIELD and
+             (y * y - (x * x * x - 3 * x + P256_B)) % P256_FIELD == 0, "invalid P-256 point")
+    return sha(der)
+
+
 def public_key(pem: bytes, alg: str) -> dict:
     """Identify one public SPKI by its algorithm and the SHA-256 of its DER bytes.
 
@@ -73,9 +87,7 @@ def public_key(pem: bytes, alg: str) -> dict:
     body = lines[1:-2]
     need(all(len(line) == 64 for line in body[:-1]) and 0 < len(body[-1]) <= 64, "noncanonical PEM")
     der = unb64("".join(body))
-    prefix, size = SPKI[alg]
-    need(len(der) == size and der.startswith(prefix), "public key is not the selected SPKI type")
-    return {"alg": alg, "format": KEY_FORMAT, "value": sha(der)}
+    return {"alg": alg, "format": KEY_FORMAT, "value": spki_fingerprint(der, alg)}
 
 
 def key_id(value, alg=None) -> dict:
@@ -162,12 +174,51 @@ def parse_notice(raw: bytes) -> Signed:
     return parse_jws(raw, STATUS_TYP)
 
 
+def check_es256_scalars(signature):
+    need(len(signature) == 64 and
+         all(0 < int.from_bytes(part, "big") < P256_ORDER for part in (signature[:32], signature[32:])),
+         "invalid ES256 signature")
+
+
+def parse_es256(raw, typ):
+    """Read the frozen compact format up to, but not including, signature verification."""
+    message = parse_jws(raw, typ, general=False)
+    entry = message.entries[0]
+    need(entry.alg == ES and len(unurl64(entry.signature)) == 64, "expected an ES256 signature")
+    return message
+
+
+def require_es256_verdict(result):
+    """Only a matching exit status and explicit dgst verdict settle verification."""
+    if result.returncode == 1 and result.stdout.strip() == b"Verification failure":
+        raise ValueError("signature_invalid")
+    if result.returncode != 0 or result.stdout.strip() != b"Verified OK" or result.stderr:
+        raise VerificationUnavailable("process_failed")
+
+
+def verify_jws(raw, pem, typ):
+    """Keep the original compact signing input and require a positive verifier result."""
+    message = parse_es256(raw, typ)
+    entry = message.entries[0]
+    signing_input = message.signing_input(entry)
+    try:
+        with tempfile.TemporaryDirectory(prefix="vate-verify-") as tmp:
+            directory = Path(tmp)
+            key, signature, data = (directory / name for name in ("key.pem", "signature", "input"))
+            key.write_bytes(pem)
+            signature.write_bytes(raw_to_der(unurl64(entry.signature)))
+            data.write_bytes(signing_input)
+            result = contract.openssl("dgst", "-sha256", "-verify", key, "-signature", signature, data, check=False)
+    except OSError as exc:
+        raise VerificationUnavailable("io_failed") from exc
+    require_es256_verdict(result)
+    return Verified(message.payload, raw, signing_input)
+
+
 def check_proof_outage_input(raw: bytes) -> None:
     """A reported runtime-proof outage requires an input that could reach the ES256 verifier."""
     try:
-        proof = parse_jws(raw, PROOF_TYP, general=False)
-        entry = proof.entries[0]
-        need(entry.alg == ES and len(unurl64(entry.signature)) == 64, "expected an ES256 proof signature")
+        parse_es256(raw, PROOF_TYP)
     except ValueError as exc:
         raise ValueError("proof verifier outage inconsistent with original format") from exc
 
@@ -274,20 +325,16 @@ def _period(value):
     need(integer(value["not_before"]) < integer(value["expires_at"]), "empty key period")
 
 
-class StatusPolicy:
-    """Receiver-owned migration policy, bound to one receiver selection.
+class StatusPolicyInputs:
+    """Check policy inputs without granting authority to use a receiver selection."""
 
-    It names the keys that may issue runtime status, the period each may be used,
-    the dates that change which signatures are required, and either the successor
-    key itself or the registrar that may approve one successor later.
-    """
-    def __init__(self, raw: bytes, selection: Selection):
-        self.raw, self.sha256, self.selection = raw, sha(raw), selection
+    def __init__(self, raw: bytes, selection_raw: bytes, selection_data: dict):
+        self.raw, self.sha256 = raw, sha(raw)
         p = self.data = decode(raw)
         exact(p, {"profile", "selection_sha256", "purpose", "predecessor", "schedule", "successor"})
         need(p["profile"] == MIGRATION_PROFILE and p["purpose"] == STATUS_PURPOSE, "unsupported status policy")
-        need(p["selection_sha256"] == sha(selection.raw), "status policy selects another receiver selection")
-        c = selection.data
+        need(p["selection_sha256"] == sha(selection_raw), "status policy selects another receiver selection")
+        c = self._selection_data = selection_data
         runtime = {"alg": ES, "format": KEY_FORMAT, "value": c["runtime_spki_sha256"].removeprefix("sha256:")}
         exact(p["predecessor"], {"key", "not_before", "expires_at"})
         need(key_id(p["predecessor"]["key"], ES)["value"] ==
@@ -348,7 +395,7 @@ class StatusPolicy:
         return None
 
     def registration_scope(self) -> dict:
-        c = self.selection.data
+        c = self._selection_data
         return {"profile": MIGRATION_PROFILE, "object_type": REGISTRATION_OBJECT, "receiver": c["receiver"],
                 "provider": c["provider"], "issuer": c["authority"], "runtime": c["runtime"],
                 "runtime_spki_sha256": c["runtime_spki_sha256"], "epoch": c["epoch"],
@@ -371,6 +418,18 @@ class StatusPolicy:
         return found
 
 
+class StatusPolicy(StatusPolicyInputs):
+    """Receiver-owned migration policy, bound to one receiver selection.
+
+    It names the keys that may issue runtime status, the period each may be used,
+    the dates that change which signatures are required, and either the successor
+    key itself or the registrar that may approve one successor later.
+    """
+    def __init__(self, raw: bytes, selection: Selection):
+        super().__init__(raw, selection.raw, selection.data)
+        self.selection = selection
+
+
 # ---- Signature checks (outside the store's write lock) -----------------------------------------
 
 def ordered_candidates(entry, policy, pq_candidates):
@@ -388,33 +447,35 @@ def check_signatures(notice: Signed, policy: StatusPolicy, candidates) -> list:
     ``kid`` orders the candidates and nothing else. A check that could not run is
     recorded as ``unavailable``; it is never turned into ``invalid``.
     """
-    rows = []
-    for entry in notice.entries:
-        signing_input = notice.signing_input(entry)
-        row = {"alg": entry.alg, "protected": entry.protected, "signing_input_sha256": sha(signing_input),
-               "result": "algorithm_not_in_profile", "key": None, "tried": [], "unavailable": None}
-        try:
-            if entry.alg == ES:
-                row["tried"] = [key_label(policy.predecessor["key"])]
-                try:
-                    verify_jws(notice.compact(entry), policy.predecessor["pem"], STATUS_TYP)
-                    row["result"], row["key"] = "valid", policy.predecessor["key"]
-                except ValueError:
-                    row["result"] = "invalid"
-            elif entry.alg == PQ:
-                signature = unurl64(entry.signature)
-                row["result"] = "no_candidate_key"
-                for key, pem in ordered_candidates(entry, policy, candidates):
-                    row["tried"].append(key_label(key))
-                    row["result"] = pq_verify(signing_input, signature, pem)
-                    if row["result"] == "valid":
-                        row["key"] = key
-                    if row["result"] != "invalid":
-                        break
-        except VerificationUnavailable as exc:
-            row["result"], row["unavailable"] = "unavailable", exc.code
-        rows.append(row)
-    return rows
+    return [check_signature(notice, entry, policy, candidates) for entry in notice.entries]
+
+
+def check_signature(notice, entry, policy, candidates):
+    """Check one entry so other algorithms remain checkable during a key outage."""
+    signing_input = notice.signing_input(entry)
+    row = {"alg": entry.alg, "protected": entry.protected, "signing_input_sha256": sha(signing_input),
+           "result": "algorithm_not_in_profile", "key": None, "tried": [], "unavailable": None}
+    try:
+        if entry.alg == ES:
+            row["tried"] = [key_label(policy.predecessor["key"])]
+            try:
+                verify_jws(notice.compact(entry), policy.predecessor["pem"], STATUS_TYP)
+                row["result"], row["key"] = "valid", policy.predecessor["key"]
+            except ValueError:
+                row["result"] = "invalid"
+        elif entry.alg == PQ:
+            signature = unurl64(entry.signature)
+            row["result"] = "no_candidate_key"
+            for key, pem in ordered_candidates(entry, policy, candidates):
+                row["tried"].append(key_label(key))
+                row["result"] = pq_verify(signing_input, signature, pem)
+                if row["result"] == "valid":
+                    row["key"] = key
+                if row["result"] != "invalid":
+                    break
+    except VerificationUnavailable as exc:
+        row["result"], row["unavailable"] = "unavailable", exc.code
+    return row
 
 
 # ---- Adoption (inside the store's write lock, at the receiver's decision time) ------------------
@@ -494,7 +555,7 @@ def assess(selection: Selection, policy: StatusPolicy, notice: Signed, checks: l
 
 # ---- Successor-key registration ---------------------------------------------------------------
 
-def check_registration(policy: StatusPolicy, statement_raw: bytes, offered_pem: bytes) -> dict:
+def check_registration(policy: StatusPolicyInputs, statement_raw: bytes, offered_pem: bytes) -> dict:
     """Check the registrar's signature and what the statement approves.
 
     Returns the approved claims. Whether the period is current and whether another
@@ -515,6 +576,11 @@ def check_registration(policy: StatusPolicy, statement_raw: bytes, offered_pem: 
         raise Declined("registration_algorithm_unsupported")
     if result != "valid":
         raise Declined("registration_signature_invalid")
+    return registration_claims(policy, statement, offered)
+
+
+def registration_claims(policy, statement, offered):
+    """Apply the scope and key rules under the premise of a registrar signature."""
     claims = statement.payload
     try:
         exact(claims, REGISTRATION_FIELDS)
@@ -547,3 +613,40 @@ def registration_grant(claims: dict, statement_raw: bytes, offered_pem: bytes) -
     return {"key": claims["successor"], "pem": offered_pem, "not_before": claims["not_before"],
             "expires_at": claims["expires_at"], "claims": claims,
             "payload_sha256": sha(unurl64(statement_raw.decode("ascii").split(".")[1]))}
+
+
+def refusal_before_output(selection, attempt, now, *, accepted, clock_bad, proof_valid, state,
+                          status, missing_reason):
+    """First applicable refusal. Only a remaining candidate can inspect the output."""
+    if accepted:
+        return "already_accepted"
+    if clock_bad:
+        return "clock_uncertain"
+    if not proof_valid:
+        return "proof_invalid"
+    if not selection.admission_current(now):
+        return "admission_expired"
+    if not attempt["created"] <= now < attempt["created"] + 60:
+        return "attempt_expired"
+    if state["conflict"]:
+        return "authority_conflict"
+    if state["revoked"]:
+        return "revoked"
+    if status is None:
+        need(missing_reason is not None, "missing status refusal")
+        return missing_reason
+    if status["sequence"] != state["sequence"]:
+        return "status_rollback"
+    if not selection.fresh(status, now):
+        return "status_stale"
+    if status["state"] != "active":
+        return "status_not_active"
+    return None
+
+
+def decision_reason(refusal, output):
+    if refusal is not None:
+        need(output is None, "unreached output observation")
+        return refusal
+    need(isinstance(output, list), "invalid file inventory: missing output observation")
+    return "output_not_empty" if output else "accepted"

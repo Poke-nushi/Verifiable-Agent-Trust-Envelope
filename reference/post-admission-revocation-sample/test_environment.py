@@ -15,7 +15,11 @@ class EnvironmentChecks(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="vate-env-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "sample with spaces"
-        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns("__pycache__", ".venv"))
+        shutil.copytree(ROOT, self.root, copy_function=shutil.copyfile,
+                        ignore=shutil.ignore_patterns("__pycache__", ".venv"))
+        # copytree also copies directory modes. Only the disposable copy is edited.
+        for directory, _, _ in os.walk(self.root):
+            Path(directory).chmod(0o700)
 
     def test_complete_and_moved_bundle(self):
         self.assertEqual(verify_sources(self.root), len(REQUIRED))
@@ -59,7 +63,7 @@ class EnvironmentChecks(unittest.TestCase):
                                  cwd=self.temp.name, capture_output=True, text=True, timeout=90)
         self.assertEqual(process.returncode, 0, process.stderr)
         summary = json.loads((output / "SUMMARY.json").read_text())
-        self.assertEqual(len(summary["source_sha256"]), 22)
+        self.assertEqual(len(summary["source_sha256"]), 23)
         self.assertEqual(summary["results"][0]["outcome"], "effect_observed")
         self.assertTrue(summary["test_keys_deleted"])
 

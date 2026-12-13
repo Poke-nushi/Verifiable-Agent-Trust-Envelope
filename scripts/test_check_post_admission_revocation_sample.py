@@ -23,6 +23,17 @@ class ResultChecks(unittest.TestCase):
             with self.subTest(stderr=stderr), self.assertRaises(RuntimeError):
                 checker.unittest_counts(stderr, "t")
 
+    def test_migration_suites_need_the_full_inventory_and_the_applicable_tests(self):
+        def counts(ran, skipped, capable):
+            summary = f"Ran {ran} tests in 0.1s\n\nOK" + (f" (skipped={skipped})" if skipped else "")
+            return checker.migration_test_counts(summary, "suite", minimum=3, without_ml_dsa=2, capable=capable)
+
+        self.assertEqual(counts(3, 0, True), {"executed": 3, "skipped": 0})
+        self.assertEqual(counts(3, 1, False), {"executed": 2, "skipped": 1})
+        for args in ((2, 0, True), (3, 1, True), (3, 2, False), (3, 0, False)):
+            with self.subTest(args=args), self.assertRaises(RuntimeError):
+                counts(*args)
+
     def test_expected_tables_name_every_scenario_once(self):
         self.assertEqual(len(checker.EXPECTED), 8)
         self.assertEqual(len(checker.EXPECTED_MIGRATION), 19)

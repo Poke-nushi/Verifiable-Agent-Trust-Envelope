@@ -21,10 +21,14 @@ An offline auditor can check when a signed revocation notice existed, whether it
 
 ## Prepare an environment
 
-Use **CPython 3.11–3.14 on macOS or Linux**, with the `openssl` command available
-on `PATH`. The sample uses Python's standard library, including SQLite and POSIX
-file locks. No Python package installation is required. Windows is not supported
-by this sample. Exact tested combinations are in [VALIDATION.md](VALIDATION.md).
+Use **CPython 3.11–3.14 on macOS or Linux** with OpenSSL on `PATH`.
+Run `openssl version` in the shell you will use for the sample. If it reports
+LibreSSL, put the directory containing the OpenSSL executable first on `PATH`.
+See [VALIDATION.md](VALIDATION.md) for the tested combinations.
+
+The sample uses Python's standard library, including SQLite and POSIX file
+locks. No Python package installation is required. Windows is not supported
+by this sample.
 
 The eight original scenarios need ES256 only. Running all migration scenarios
 also requires ML-DSA-65, available in OpenSSL from 3.5. A receiver with an
@@ -193,6 +197,7 @@ work directory. Do not create a new run to recover the old one:
 work_dir="/absolute/path/to/the-original-work-directory"
 sample_python="$work_dir/venv/bin/python"
 run_dir="$work_dir/run"
+migration_dir="$work_dir/migration-run"
 ```
 
 Query a saved case:
@@ -234,6 +239,60 @@ The reader checks the exported originals under its own policy and recomputes
 the adoption decisions and refusal reasons. For this case it returns `"decision_reasons"` of
 `status_key_not_authorized`, `status_key_not_authorized`, `revoked`.
 
+For both profiles, the reader checks the recorded decisions against the
+originals before calling the signature verifier. For example, a proof for another attempt
+can explain a `proof_invalid` refusal. A `revoked` refusal requires a proof
+bound to the current attempt. The provider checks that proof before using
+revocation as the reason to stop, and it inspects the output directory
+only if the operation has passed the earlier checks.
+
+An ES256 success requires both signature integers to be positive and below
+the P-256 group order. A value outside that range can explain an invalid
+signature.
+
+For a given key, the same signing input and signature must have the same
+verification result throughout the history. The issuer's authority can
+change between decisions. In the migration profile, reaching a second key
+means the first key failed verification. An outage leaves the result for
+the interrupted key open. In the original profile, a receiver can reject a
+pull before the notice's issue time and store the same notice later.
+
+The reader replays those rules with the signature results. Exit code 0
+confirms the recorded decisions and grants no permission to run the operation.
+An independently detectable contradiction returns 1 even during a verifier
+outage. A malformed record or a wrong policy file also returns 1 with
+`verified: false`. Exit code 2 leaves verification incomplete.
+
+### Resolve an incomplete read
+
+For either profile, check the `error` from `sample/read_evidence.py` before
+retrying. Keep the original files and your independently retained inputs.
+
+| `error` at exit 2 | What to check |
+| --- | --- |
+| `profile_mismatch` | Match the export and anchor to the intended profile. Supply `--policy` only for the status-migration profile. |
+| `reader_algorithm_unsupported` | Use a verifier that supports the reported `algorithm`. A recorded successful ML-DSA-65 signature needs verification even if ES256 alone authorized the operation. |
+| `reader_verification_unavailable` | Inspect `unavailable` for the reason a required check could not finish. |
+
+For `legacy_key_encoding_unresolved`, the historical decoder failed on a key
+encoding the reader cannot classify independently. The key's validity is
+still open. Keep the exact selection bytes and the original SPKI fingerprint.
+Use a reader that can decode the original representation. Re-encoding the key
+changes the saved input. Searching later key blocks for a matching fingerprint
+can change which key the decoder selected.
+
+For `io_failed`, check the storage connection and available resources before
+retrying the same files. This includes interrupted reads and timeouts.
+The reader requires regular files. A missing or invalid path, an explicit
+access denial, a socket or another failed input safety check returns 1.
+
+For `executable_missing`, `launch_failed`, `timeout` or `process_failed`, check
+the local tool before a bounded retry. For example, the ES256 verifier must
+return a successful exit and `Verified OK` with empty standard error. A warning
+alongside that success message leaves verification incomplete with `process_failed`.
+
+### Inspect a recorded timeout
+
 To inspect a simulated verification timeout, read this saved record from the
 distribution folder. The test signed the revocation notice with a disposable
 ML-DSA-65 key. Its protected `kid` was `status-key`, which matched neither
@@ -258,22 +317,21 @@ returns a null matched key, as in `expected-unsupported.json`. Only the CLI
 output has a trailing newline.
 
 With a registrar policy, the reader's `registration.registered` describes the
-end of the export. Use the recorded registration order, key, and validity period
-to check the successor's authority at the observation. [Reading a registered key](CONTRACT.md#reading-a-registered-key)
+end of the export. For a pull, the candidate keys come from the registrations
+in place at `candidate_basis` and any offered key. The reader checks the
+order of attempts, including the priority given to a matching `kid`.
+At adoption, the issuer's grant must cover both the notice's issue time
+and the decision time. [Reading a registered key](CONTRACT.md#reading-a-registered-key)
 
 `reader_proof_observations` covers the runtime's proof of key possession.
 Here `valid` also checks that the proof belongs to this attempt and was within
 its validity window at the provider's recorded check time.
 
-A profile is never guessed or converted. `--policy` selects the status-migration
-profile for the reader; `query` and `export` accept `--profile` to state the
-profile the caller expects. A store, anchor, or record of the other profile
-returns `"error": "profile_mismatch"` with exit code 2 and is not read. A reader
-whose `openssl` lacks ML-DSA-65 returns
-`"error": "reader_algorithm_unsupported"` for a record that relies on such a
-signature. This includes an optional ML-DSA-65 signature recorded as verified
-when ES256 alone authorized the operation. A malformed record or a wrong policy
-file returns `verified: false` with exit code 1.
+### Inspect the live store
+
+For a live store, `query` and `export` accept `--profile` to
+state the expected profile. Selecting the wrong profile returns
+`profile_mismatch` with exit code 2.
 
 An existing store keeps its profile and its history. `run` only creates new
 stores; `run --continue-from CASE` exits with
@@ -297,7 +355,8 @@ copying or replacing its database is not a supported recovery procedure. Do not
 edit the anchor to bypass that check. You can move this **source distribution**
 before creating a new run. You can also move the exported evidence and its
 separately trusted selection/anchor for an offline reader check; the reader does
-not reopen the live database.
+not reopen the live database. Copy each input as a regular file with one
+directory entry. The reader rejects symbolic links and hard-linked copies.
 
 ## Run the regression tests
 
@@ -339,8 +398,9 @@ three modes. Both suites also use ES256. The archive tests need the
 original demo admission. `fixtures/` contains saved public records: three exports
 of the original profile written by the sample at commit
 `ad54788260af6dfbad04b34b9022045dd6690b7a`, five exports of the status-migration
-profile with expected reader results, the warehouse archive-audit packet, and
-the ML-DSA-65 known-answer vector. The NIST ACVP verification case includes public inputs and
+profile with expected reader results, the warehouse and
+[cutover](ARCHIVE-AUDIT.md#audit-a-notice-after-the-signature-cutover)
+archive-audit packets, and the ML-DSA-65 known-answer vector. The NIST ACVP verification case includes public inputs and
 its published expected result. All signing keys used to generate scenarios are disposable.
 `SOURCE-MANIFEST.json` records all paths and SHA-256 hashes. The manifest
 excludes itself. The code can run without the original repository checkout.

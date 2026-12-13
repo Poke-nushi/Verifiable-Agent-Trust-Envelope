@@ -24,12 +24,14 @@ import migration_provider
 from contract import (PROFILE, STATUS_TYP, VerificationUnavailable, b64, decode, encode, safe_read, sha, unb64,
                       unurl64, url64)
 from fixture import BASE, Case, Keys
+from legacy_selection import decoded_fingerprint
 from migration_fixture import IssuanceUnavailable, MigrationCase, PqKeys, general, ml_dsa_test_capability
 from migration_provider import ContinuationUnsupported, MigrationProvider, initialize, open_provider
 from profiles import MIGRATION_PROFILE, ProfileMismatch
 from provider import EvidenceCapacity, Provider
-from read_evidence import verify as verify_legacy
-from read_migration_evidence import ReaderUnsupported, verify
+from read_evidence import check_inputs as check_legacy, verify as verify_legacy
+from read_migration_evidence import ReaderUnsupported, check_inputs, verify
+from test_revocation import check_named_curve_generation
 import status_migration as sm
 from status_migration import (ES, PQ, REGISTRATION_TYP, StatusPolicy, assess, key_id, key_label, legacy_compact,
                               parse_jws, parse_notice, public_key)
@@ -141,6 +143,211 @@ class Cases(unittest.TestCase):
 
 class Reading(Cases):
     """Formats, key identity, and policy shape. No ML-DSA-65 capability is needed."""
+
+    def test_missing_output_is_not_a_verdict_or_a_key(self):
+        installed = contract.openssl
+
+        for family, case, reader in (("legacy-v1", "lost-response", verify_legacy),
+                                     ("status-migration-v1", "overlap-both-signatures", verify)):
+            if reader is verify and CAPABILITY != "supported":
+                continue
+            path = FIXTURES / family / case
+            names = ["evidence.json", "selection.json", "anchor.json"]
+            if reader is verify:
+                names.insert(2, "status-policy.json")
+            args = [(path / name).read_bytes() for name in names]
+            baseline = reader(*args)
+            self.assertTrue(baseline["verified"])
+            for tool, output, error in (("dgst", b"", b""), ("dgst", b"incomplete", b""),
+                                        ("dgst", b"Verified OK\n", b"warning\n"), ("pkey", b"", b"")):
+                def stopped(*cmd, **kwargs):
+                    if cmd[0] == tool:
+                        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr=error)
+                    return installed(*cmd, **kwargs)
+
+                with self.subTest(case=case, tool=tool, output=output), patch("contract.openssl", stopped):
+                    with self.assertRaises(VerificationUnavailable) as caught:
+                        reader(*args)
+                    self.assertEqual(caught.exception.code, "process_failed")
+            self.assertEqual(reader(*args), baseline)
+
+    def test_unbound_originals_do_not_require_a_signature_verdict(self):
+        c = self.legacy()
+        c.set_status(epoch="another-epoch")
+        self.held(c, c.submit(input_sha256="another-operation"), "proof_invalid")
+        destination = c.path / "export.json"
+        c.provider.export(destination)
+        args = destination.read_bytes(), c.selection_raw, c.provider.anchor_raw
+        installed = contract.openssl
+
+        def no_signature(*cmd, **kwargs):
+            if cmd[0] == "dgst":
+                raise AssertionError("an unrelated claim cannot be used even if correctly signed")
+            return installed(*cmd, **kwargs)
+
+        with patch("contract.openssl", no_signature):
+            self.assertTrue(verify_legacy(*args)["verified"])
+
+    def test_saved_histories_check_all_originals_before_any_key_or_signature_command(self):
+        with patch("contract.subprocess.run", side_effect=AssertionError("preflight invoked a tool")):
+            for family, check in (("legacy-v1", check_legacy), ("status-migration-v1", check_inputs)):
+                for path in sorted((FIXTURES / family).glob("*/evidence.json")):
+                    with self.subTest(case=path.parent.name):
+                        names = ["selection.json", "anchor.json"]
+                        if family == "status-migration-v1":
+                            names.insert(1, "status-policy.json")
+                        args = [(path.parent / name).read_bytes() for name in names]
+                        bundle, _ = check(path.read_bytes(), *args)
+                        bodies = [e["body"] for e in bundle["events"] if e["kind"] == "decision"]
+                        for body in bodies:
+                            with patch.dict(body, proof_sha256="0" * 64), self.assertRaises(ValueError):
+                                check(encode(bundle), *args)
+                            with patch.dict(body, reason="unrecognized"), self.assertRaises(ValueError):
+                                check(encode(bundle), *args)
+
+    def test_es256_success_requires_two_in_range_scalars_even_offline(self):
+        for family, case, reader in (("legacy-v1", "partial-effect", verify_legacy),
+                                     ("status-migration-v1", "cutover-held-then-revoked", verify)):
+            path = FIXTURES / family / case
+            names = ["selection.json", "anchor.json"]
+            if reader is verify:
+                names.insert(1, "status-policy.json")
+            args = [(path / name).read_bytes() for name in names]
+            original = (path / "evidence.json").read_bytes()
+            for field in ("proof", "pull"):
+                for index, value in ((0, 0), (1, 0), (0, sm.P256_ORDER), (1, sm.P256_ORDER), (1, 1)):
+                    bundle = decode(original)
+                    decision = next(e["body"] for e in bundle["events"] if e["kind"] == "decision")
+                    message, signature = unb64(decision[field]).rsplit(b".", 1)
+                    raw = bytearray(unurl64(signature.decode()))
+                    self.assertEqual(len(raw), 64)
+                    raw[index * 32:index * 32 + 32] = value.to_bytes(32, "big")
+                    changed = message + b"." + url64(bytes(raw)).encode()
+                    decision[field], decision[field + "_sha256"] = b64(changed), sha(changed)
+                    if bundle["acceptance"] is not None:
+                        bundle["acceptance"]["body"] = decision
+                        if field == "pull":
+                            status = next(e["body"] for e in bundle["events"] if e["kind"] == "status")
+                            status.update(raw=b64(changed), raw_sha256=sha(changed))
+                    # Keep every digest and binding consistent. A value in range
+                    # still requires verification, even when the signature is bad.
+                    error = VerificationUnavailable if value == 1 else ValueError
+                    with self.subTest(case=case, field=field, index=index, value=value), patch("contract.OPENSSL", None):
+                        with self.assertRaises(error):
+                            reader(encode(bundle), *args)
+                        if reader is verify and field == "proof" and value == 0:
+                            decision["reason"] = "proof_invalid"
+                            with self.assertRaises(VerificationUnavailable):
+                                reader(encode(bundle), *args)
+
+    def test_wrong_attempt_can_explain_proof_refusal_but_not_revocation(self):
+        path = FIXTURES / "status-migration-v1/cutover-held-then-revoked"
+        args = [(path / name).read_bytes() for name in ("selection.json", "status-policy.json", "anchor.json")]
+        bundle = decode((path / "evidence.json").read_bytes())
+        earlier, last = [e["body"] for e in bundle["events"] if e["kind"] == "decision"]
+        self.assertEqual(last["reason"], "revoked")
+        with patch("contract.subprocess.run", side_effect=AssertionError("unexpected verifier")):
+            with patch.dict(last, output_before_acceptance=[]), self.assertRaisesRegex(ValueError, "unreached"):
+                verify(encode(bundle), *args)
+            last.update({k: earlier[k] for k in ("proof", "proof_sha256")})
+            with self.assertRaisesRegex(ValueError, "decision reason"):
+                verify(encode(bundle), *args)
+            last["reason"] = "proof_invalid"
+            check_inputs(encode(bundle), *args)
+        with patch("contract.OPENSSL", None), self.assertRaises(VerificationUnavailable):
+            verify(encode(bundle), *args)
+        if CAPABILITY == "supported":
+            self.assertEqual(verify(encode(bundle), *args)["decision_reasons"][-1], "proof_invalid")
+
+    def test_repeated_status_signature_must_agree_before_verification(self):
+        path = FIXTURES / "status-migration-v1/successor-registration-revocation"
+        args = [(path / name).read_bytes() for name in ("selection.json", "status-policy.json", "anchor.json")]
+        bundle = decode((path / "evidence.json").read_bytes())
+        # The same signature can lack authority before registration and count afterwards.
+        first, second = [e["body"] for e in bundle["events"]
+                         if e["body"].get("reason") == "status_key_not_authorized"]
+        original = unb64(first["pull"])
+        self.assertEqual(unb64(second["pull"]), original)
+        with patch("contract.subprocess.run", side_effect=AssertionError("unexpected verifier")):
+            check_inputs(encode(bundle), *args)
+            for decision in (first, second):
+                assessment = decision["status_assessment"]
+                row, = assessment["signatures"]
+                with patch.dict(row, result="invalid", key=None, authority=None), \
+                        patch.dict(assessment, hold_reason="status_signature_invalid"), \
+                        patch.dict(decision, reason="status_signature_invalid"):
+                    for raw in (original, general(original)):
+                        with patch.dict(decision, pull=b64(raw), pull_sha256=sha(raw)), \
+                                patch.dict(assessment, serialization=parse_notice(raw).serialization), \
+                                self.assertRaisesRegex(ValueError, "inconsistent status signature"):
+                            verify(encode(bundle), *args)
+                    # Identical signing input, different signature. A verifier is needed.
+                    signed, sig = original.rsplit(b".", 1)
+                    other = signed + b"." + url64(bytes(len(unurl64(sig.decode())))).encode()
+                    with patch.dict(decision, pull=b64(other), pull_sha256=sha(other)):
+                        check_inputs(encode(bundle), *args)
+
+    def test_repeated_es256_signature_is_checked_even_after_cutover(self):
+        path = FIXTURES / "status-migration-v1/cutover-held-then-revoked"
+        args = [(path / name).read_bytes() for name in ("selection.json", "status-policy.json", "anchor.json")]
+        bundle = decode((path / "evidence.json").read_bytes())
+        first, last = [e["body"] for e in bundle["events"] if e["kind"] == "decision"]
+        status = next(e["body"] for e in bundle["events"] if e["kind"] == "status")
+        # The second notice carries the first ES256 entry alongside the required PQ signature.
+        both = general(unb64(first["pull"]), unb64(last["pull"]))
+        es, = first["status_assessment"]["signatures"]
+        last.update(pull=b64(both), pull_sha256=sha(both))
+        status.update(raw=b64(both), raw_sha256=sha(both))
+        for assessment in (last["status_assessment"], status["assessment"]):
+            assessment["serialization"] = "general"
+            assessment["signatures"].insert(0, copy.deepcopy(es))
+        check_inputs(encode(bundle), *args)
+        if CAPABILITY == "supported":
+            self.assertTrue(verify(encode(bundle), *args)["verified"])
+        es.update(result="invalid", key=None, authority=None, grant=None)
+        with patch("contract.OPENSSL", None), self.assertRaisesRegex(ValueError, "inconsistent status signature"):
+            verify(encode(bundle), *args)
+
+    def test_registration_authority_and_attempt_order_are_recomputed_without_tools(self):
+        path = FIXTURES / "status-migration-v1/successor-registration-revocation"
+        args = [(path / name).read_bytes() for name in ("selection.json", "status-policy.json", "anchor.json")]
+        bundle = decode((path / "evidence.json").read_bytes())
+        refused, registered = [e["body"] for e in bundle["events"] if e["kind"] == "key_registration"]
+        status = next(e["body"] for e in bundle["events"] if e["kind"] == "status")
+        decision = bundle["events"][-1]["body"]
+        with patch("contract.subprocess.run", side_effect=AssertionError("unexpected verifier")):
+            check_inputs(encode(bundle), *args)
+            for record, change in ((refused, "registration_not_current"), (registered, "already_registered")):
+                with patch.dict(record, outcome=change), self.assertRaisesRegex(ValueError, "registration outcome"):
+                    verify(encode(bundle), *args)
+            for name, value in (("tried", []), ("tried", ["another"]), ("authority", "key_not_authorized")):
+                with self.subTest(field=name), patch.dict(status["assessment"]["signatures"][0], {name: value}), \
+                        patch.dict(decision["status_assessment"]["signatures"][0], {name: value}), \
+                        self.assertRaises(ValueError):
+                    verify(encode(bundle), *args)
+            with patch.dict(status["assessment"], rule="any"), patch.dict(decision["status_assessment"], rule="any"), \
+                    self.assertRaises(ValueError):
+                verify(encode(bundle), *args)
+
+    def test_unresolved_runtime_key_does_not_hide_a_bad_authority_signature(self):
+        path = FIXTURES / "status-migration-v1/overlap-both-signatures"
+        args = [(path / name).read_bytes() for name in ("selection.json", "status-policy.json", "anchor.json")]
+        runtime = unb64(decode(args[0])["runtime_public_pem"])
+        original = decoded_fingerprint
+
+        def convert(key):
+            if key == runtime:
+                raise VerificationUnavailable("timeout")
+            return original(key)
+
+        raw = (path / "evidence.json").read_bytes()
+        with patch("legacy_selection.decoded_fingerprint", side_effect=convert):
+            with self.assertRaises(VerificationUnavailable):
+                verify(raw, *args)
+            with patch("status_migration.verify_jws", side_effect=ValueError("signature_invalid")) as arithmetic:
+                with self.assertRaisesRegex(ValueError, "signature check differs"):
+                    verify(raw, *args)
+                arithmetic.assert_called_once()
 
     def test_reader_distinguishes_challenge_issuance_and_consumption_after_clock_rollback(self):
         c = self.case()
@@ -281,6 +488,33 @@ class Reading(Cases):
                         c.provider.export(dest)
                     self.assertFalse(dest.exists())
         self.assertEqual(self.read(c)[0], raw)
+
+    def test_es256_issuance_selects_named_parameters_for_every_role(self):
+        with check_named_curve_generation(self, expected=3):
+            keys = Keys(self.root)
+        self.assertEqual(set(keys.items), {"runtime", "authority", "untrusted"})
+        fingerprints = set()
+        for role, key in keys.items.items():
+            with self.subTest(role=role):
+                digest = public_key(key["public_key"].read_bytes(), ES)["value"]
+                self.assertEqual(key["spki_sha256"], "sha256:" + digest)
+                self.assertNotIn(digest, fingerprints, "roles must have distinct keys")
+                fingerprints.add(digest)
+
+    def test_new_es256_keys_require_named_parameters_even_for_the_same_point(self):
+        key = self.keys.items["runtime"]
+        named = key["public_key"].read_bytes()
+        self.assertEqual("sha256:" + public_key(named, ES)["value"], key["spki_sha256"])
+        # Change only the parameter encoding of this disposable public key.
+        explicit = contract.openssl("ec", "-pubin", "-in", key["public_key"], "-pubout",
+                                    "-param_enc", "explicit").stdout
+        # Both generated SPKIs end in the uncompressed P-256 point (04 || X || Y).
+        named_der, explicit_der = (base64.b64decode(b"".join(pem.splitlines()[1:-1]), validate=True)
+                                   for pem in (named, explicit))
+        self.assertNotEqual(named_der, explicit_der)
+        self.assertEqual(named_der[-65:], explicit_der[-65:])
+        with self.assertRaisesRegex(ValueError, "not the selected SPKI type"):
+            public_key(explicit, ES)
 
     def test_key_identity_is_algorithm_plus_spki_digest_in_one_representation(self):
         pem = self.pq.items["successor"]["public_pem"]
@@ -1357,6 +1591,44 @@ class Migration(Cases):
         with self.assertRaisesRegex(ValueError, "missing initialization"):
             verify(encode(bundle), c.selection_raw, c.policy_raw, c.provider.anchor_raw)
 
+    def test_same_entry_can_have_different_results_with_different_candidates(self):
+        c = self.case(successor="registrar")
+        raw = c.notice((PQ,))
+        self.held(c, self.go(c, 21, raw, self.key("other")), "status_signature_invalid")
+        self.held(c, self.go(c, 22, raw), "status_key_unknown")
+        self.held(c, self.go(c, 23, raw, self.key()), "status_key_not_authorized")
+        evidence, checked = self.read(c)
+        self.assertTrue(checked["verified"])
+        with patch("contract.OPENSSL", None), self.assertRaises(VerificationUnavailable):
+            verify(evidence, c.selection_raw, c.policy_raw, c.provider.anchor_raw)
+
+    def test_only_completed_candidate_checks_constrain_a_later_attempt(self):
+        for earlier in ([], ["invalid"]):
+            with self.subTest(earlier=earlier):
+                c = self.case()
+                raw = c.notice((PQ,), state="suspended")
+                # Reaching the offered second key implies rejection by the first.
+                with patch.object(sm, "pq_verify", side_effect=[*earlier, VerificationUnavailable("timeout")]):
+                    self.assertEqual(self.go(c, 21, raw, self.key("other"))["status"], "unknown")
+                self.held(c, self.go(c, 22, raw), "status_not_active")
+                dest = c.path / "check.json"
+                c.provider.export(dest)
+                args = dest.read_bytes(), c.selection_raw, c.policy_raw, c.provider.anchor_raw
+                if earlier:
+                    with patch("contract.OPENSSL", None), \
+                            self.assertRaisesRegex(ValueError, "inconsistent status signature"):
+                        verify(*args)
+                else:
+                    with patch("contract.OPENSSL", None), self.assertRaises(VerificationUnavailable):
+                        verify(*args)
+                    self.assertTrue(verify(*args)["verified"])
+                    # A completed reader check can contradict another row even if
+                    # the tool then stops when that row itself is replayed.
+                    results = ["invalid", "invalid", VerificationUnavailable("timeout")]
+                    with patch.object(sm, "pq_verify", side_effect=results), \
+                            self.assertRaisesRegex(ValueError, "inconsistent status signature"):
+                        verify(*args)
+
     def test_reader_checks_the_order_of_keys_tried_before_a_tool_outage(self):
         c = self.case()
         key_a, key_b = (key_label(self.pq.items[role]["key"]) for role in ("successor", "other"))
@@ -1513,6 +1785,46 @@ def record_id(raw, kind):
 
 class SavedOriginals(unittest.TestCase):
     """Fixed public originals: keys, signatures, and expected reader results only."""
+
+    def test_record_links_are_independent_of_key_and_signature_availability(self):
+        case = FIXTURES / "status-migration-v1/cutover-held-then-revoked"
+        raw = safe_read(case / "evidence.json")
+        inputs = [safe_read(case / name) for name in ("selection.json", "status-policy.json", "anchor.json")]
+        with patch("contract.OPENSSL", None), self.assertRaises(VerificationUnavailable):
+            verify(raw, *inputs)
+        for name, change in (
+            ("final pull", lambda b: b["events"][-1]["body"].update(pull_sha256="0" * 64)),
+            ("final proof", lambda b: b["events"][-1]["body"].pop("proof")),
+            ("final id", lambda b: b["events"][-1].update(id=len(b["events"]) - 1)),
+            ("unknown event", lambda b: b["events"][-1].update(kind="unknown")),
+            ("consumed", lambda b: b["events"][3]["body"].update(attempt_id=[])),
+            ("decision", lambda b: b["events"][5]["body"].update(attempt_id=[])),
+            ("pull binding", lambda b: b["events"][-1]["body"].update(candidate_basis=4)),
+            ("store", lambda b: b["events"][0]["body"].update(store_id="other")),
+            ("notice", lambda b: b["events"][-2]["body"].pop("raw")),
+            ("status", lambda b: b["events"][-2]["body"].update(raw_sha256="0" * 64)),
+            ("summary", lambda b: b.update(registration={})),
+            ("state", lambda b: b["status_state"].update(revoked=False)),
+            ("inventory", lambda b: b["observation"].update(files=[{}])),
+        ):
+            bundle = decode(raw)
+            change(bundle)
+            for tool in (None, contract.OPENSSL):
+                with self.subTest(name=name, tool=tool), patch("contract.OPENSSL", tool):
+                    with self.assertRaises(ValueError):
+                        verify(encode(bundle), *inputs)
+
+    def test_registration_originals_are_required_even_when_the_verifier_is_down(self):
+        case = FIXTURES / "status-migration-v1/successor-registration-revocation"
+        raw = safe_read(case / "evidence.json")
+        inputs = [safe_read(case / name) for name in ("selection.json", "status-policy.json", "anchor.json")]
+        with patch("contract.OPENSSL", None):
+            for field in ("statement_sha256", "offered_key_sha256"):
+                bundle = decode(raw)
+                event = next(e for e in bundle["events"] if e["kind"] == "key_registration")
+                event["body"][field] = "0" * 64
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    verify(encode(bundle), *inputs)
 
     def cases(self, family):
         found = sorted(p for p in (FIXTURES / family).iterdir() if p.is_dir())

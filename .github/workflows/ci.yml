@@ -457,10 +457,10 @@ jobs:
 
       - name: Check recovery fixture bytes with Git line-ending conversion
         run: |
-          fixture=reference/runtime-key-recovery/fixtures/journal-v1
+          fixture=reference/runtime-key-recovery/fixtures
           checkout_dir="$(mktemp -d)"
           trap 'rm -rf "$checkout_dir"' EXIT
-          git -c core.autocrlf=true checkout-index --prefix="$checkout_dir/" -- "$fixture"/*
+          git ls-files -z -- "$fixture/" | git -c core.autocrlf=true checkout-index --prefix="$checkout_dir/" -z --stdin
           diff -r "$fixture" "$checkout_dir/$fixture"
 
       - name: Check the standalone sample from a source archive
@@ -526,6 +526,14 @@ jobs:
           openssl version | tee "$RUNNER_TEMP/openssl-version.txt"
           grep -qx "OpenSSL $OPENSSL_VERSION .*" "$RUNNER_TEMP/openssl-version.txt"
 
+      - name: Check runtime-key recovery across and after the signature cutover
+        env:
+          VATE_SAMPLE_ML_DSA_65: required
+        run: |
+          for python in python3.11 python3.12 python3.13 python3.14; do
+            "$python" -E -s -B -m unittest discover -s reference/runtime-key-recovery -p 'test_*.py' -v
+          done
+
       - name: Check the status-migration profile from a source archive
         run: |
           archive_dir="$(mktemp -d)"
@@ -560,6 +568,11 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 update -q
           sudo apt-get -o Acquire::Retries=3 install -y --only-upgrade --no-install-recommends openssl libssl3t64
+
+      - name: Check runtime-key recovery with ML-DSA-65 unavailable
+        env:
+          VATE_SAMPLE_ML_DSA_65: absent
+        run: python -E -s -B -m unittest discover -s reference/runtime-key-recovery -p 'test_*.py' -v
 
       - name: Check that a receiver without ML-DSA-65 reports that and keeps the original profile working
         run: |

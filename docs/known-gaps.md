@@ -150,6 +150,17 @@ existing stores, long-term preservation of earlier signatures, and transport
 confidentiality are not covered. The profile is local to this sample; it adds
 no algorithm to the AL2 conformance corpus or the common schemas.
 
+The separate [execution-key recovery example](../reference/runtime-key-recovery/README.md#recover-with-an-ml-dsa-65-execution-key)
+imports one status-migration history. Two pulls yield an ES256 revocation and
+a later, higher-sequence ML-DSA-65 active notice for the same key. Both attempts
+at the same file operation were refused, and the receiver observed no files.
+For the imported ID, the receiver verifies a fresh permit bound to the
+replacement ML-DSA-65 key and compares the complete file instruction with
+the verified original before accepting it. Other retry histories and push-only
+revocations remain outside the importer. A second case replaces a revoked
+ML-DSA-65 execution key. Both cases use local trust settings and unsigned
+admission receipts.
+
 The [runtime handoff and receipt sample](../reference/runtime-handoff-sample/README.md)
 adds a second runtime under one trusted local provider. Confirmed nonexecution
 requires excluding the old worker and checking acceptance and effects in that

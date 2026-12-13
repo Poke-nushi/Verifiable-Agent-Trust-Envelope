@@ -11,18 +11,84 @@ other profile is reported as ``profile_mismatch`` and is not read.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import errno
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 
-from contract import (PROFILE, VERIFICATION_ERRORS, Selection, VerificationUnavailable, b64, decode, encode, exact,
-                      integer, need, safe_read, sha, unb64)
+from contract import (PROFILE, PROOF_TYP, STATUS_TYP, VERIFICATION_ERRORS, VerificationUnavailable,
+                      decode, encode, exact, integer, need, safe_read, sha, unb64, unurl64)
 from profiles import MIGRATION_PROFILE, anchor_profile, bundle_profile
-from status_migration import check_proof_outage_input
+from status_migration import (check_es256_scalars, check_proof_outage_input, decision_reason, parse_es256,
+                              refusal_before_output, verify_jws)
+from legacy_selection import SelectionInputs
 
 
-def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
-    selected = Selection(selected_raw)
+class StatusSignatures:
+    """Compare definite results within one history. Agreement never authenticates a notice."""
+
+    def __init__(self):
+        self.results = {}
+
+    def require(self, key, compact, valid):
+        # The compact entry binds the protected algorithm, payload and exact signature.
+        identity = (key, compact)
+        need(self.results.setdefault(identity, valid) == valid, "inconsistent status signature result")
+
+    def observe_attempts(self, compact, row):
+        tried = row["tried"]
+        # Only an invalid signature advances the verifier to the next key.
+        for key in tried[:-1]:
+            self.require(key, compact, False)
+        if row["result"] in ("valid", "invalid"):
+            self.require(tried[-1], compact, row["result"] == "valid")
+
+
+class ReaderChecks:
+    """Collect unresolved checks by role without substituting an unselected key."""
+
+    def __init__(self, inputs):
+        self.keys, self.pending = inputs.resolve_keys()
+
+    def finish(self):
+        if self.pending:
+            raise next((exc for exc in self.pending
+                        if getattr(exc, "code", None) != "legacy_key_encoding_unresolved"), self.pending[0])
+
+
+def check_decision(selected, checks, body, attempt, proof, accepted, clock_bad, state, status, missing):
+    """Test reachability before verification and reproduce the same decision afterwards."""
+    now = body["checked_at"]
+    try:
+        parsed = parse_es256(proof, PROOF_TYP)
+        check_es256_scalars(unurl64(parsed.entries[0].signature))
+        # A different attempt cannot authorize this one, even with a good signature.
+        selected.proof_at(parsed, attempt, now)
+        valid = None
+        if checks is not None and "runtime" in checks.keys:
+            try:
+                verify_jws(proof, checks.keys["runtime"], PROOF_TYP)
+                valid = True
+            except VerificationUnavailable as exc:
+                checks.pending.append(exc)
+    except ValueError:
+        valid = False
+    # With matching claims but an unknown signature, either proof result
+    # remains possible. Earlier guards still take precedence in both cases.
+    refusal = refusal_before_output(
+        selected, attempt, now, accepted=accepted, clock_bad=clock_bad,
+        proof_valid=valid if valid is not None else body["reason"] != "proof_invalid",
+        state=state, status=status, missing_reason=missing)
+    reason = decision_reason(refusal, body["output_before_acceptance"])
+    need(body["reason"] == reason, "decision reason inconsistent with bound evidence")
+    return reason
+
+
+def _configuration(raw, selected_raw, anchor_raw):
+    """Check retained references and configuration before invoking key verifiers."""
     anchor = decode(anchor_raw)
     exact(anchor, {"store_id", "selection_sha256", "db_dev", "db_ino"})
     need(anchor["selection_sha256"] == sha(selected_raw), "anchor selection mismatch")
@@ -36,8 +102,54 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
     need(bundle["store_id"] == anchor["store_id"], "store substitution")
     events = bundle["events"]
     need(isinstance(events, list) and events, "missing event history")
+    return bundle, SelectionInputs(selected_raw)
+
+
+def check_inputs(raw: bytes, selected_raw: bytes, anchor_raw: bytes):
+    bundle, inputs = _configuration(raw, selected_raw, anchor_raw)
+    _walk(bundle, inputs, None)
+    return bundle, inputs
+
+
+def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
+    bundle, inputs = check_inputs(raw, selected_raw, anchor_raw)
+    checks = ReaderChecks(inputs)
+    result = _walk(bundle, inputs, checks)
+    checks.finish()
+    return {"verified": True, "raw_sha256": sha(raw), **result}
+
+
+def _status(selected, checks, raw, now, recorded, signatures):
+    """An otherwise eligible pull must have a status event exactly when its signature verifies."""
+    try:
+        parsed = parse_es256(raw, STATUS_TYP)
+        check_es256_scalars(unurl64(parsed.entries[0].signature))
+        selected.status_at(parsed, now)
+    except ValueError:
+        if recorded:
+            raise
+        return None  # The input or decision time alone explains the rejection.
+
+    signatures.require(selected.data["authority_spki_sha256"], raw, recorded)
+    if checks is not None and "authority" in checks.keys:
+        try:
+            verify_jws(raw, checks.keys["authority"], STATUS_TYP)
+        except VerificationUnavailable as exc:
+            checks.pending.append(exc)
+        except ValueError:
+            if recorded:
+                raise
+        else:
+            need(recorded, "missing authenticated pull event")
+    return parsed if recorded else None
+
+
+def _walk(bundle, selected, checks):
+    events = bundle["events"]
+    need(isinstance(events[0], dict) and events[0].get("kind") == "initialized", "missing initialization")
     maximum = 0
     signed_identities = {}
+    signatures = StatusSignatures()
     revoked = conflict = False
     challenges = {}
     consumed, decisions, used_nonces = set(), set(), set()
@@ -46,6 +158,7 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
     status_pulls = {}
     last_time = 0
     clock_bad = False
+
     def inventory(value):
         need(isinstance(value, list) and len(value) <= 8, "invalid file inventory")
         names = []
@@ -61,6 +174,10 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
         exact(event, {"id", "kind", "body"})
         need(type(event["id"]) is int and event["id"] == expected_id, "missing/reordered events")
         kind, body = event["kind"], event["body"]
+        need(isinstance(body, dict), "invalid event body")
+        if status_pulls:
+            need(kind in ("decision", "verification_unavailable") and body.get("attempt_id") in status_pulls,
+                 "authenticated pull without its transaction outcome")
         if "checked_at" in body or "created" in body:
             at = integer(body.get("checked_at", body.get("created")))
             clock_bad |= at < last_time
@@ -68,7 +185,7 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
         if kind == "initialized":
             exact(body, {"store_id", "selection_sha256"})
             need(expected_id == 1 and body["store_id"] == bundle["store_id"] and
-                 body["selection_sha256"] == sha(selected_raw), "initialization binding mismatch")
+                 body["selection_sha256"] == sha(selected.raw), "initialization binding mismatch")
         elif kind == "clock":
             exact(body, {"checked_at", "clock_high", "clock_bad"})
             need(type(body["clock_high"]) is int and body["clock_high"] == last_time and
@@ -88,14 +205,15 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
         elif kind == "status":
             exact(body, {"raw", "raw_sha256", "signing_input_sha256", "checked_at", "source", "revoked", "conflict"})
             raw_status = unb64(body["raw"])
-            v = selected.status(raw_status, body["checked_at"])
-            need(v.raw_sha256 == body["raw_sha256"] and v.signing_input_sha256 == body["signing_input_sha256"],
+            v = _status(selected, checks, raw_status, body["checked_at"], True, signatures)
+            need(sha(raw_status) == body["raw_sha256"] and
+                 sha(v.signing_input(v.entries[0])) == body["signing_input_sha256"],
                  "status digest mismatch")
             s = v.payload
             version = s["sequence"]
-            if version in signed_identities and v.signing_input_sha256 != signed_identities[version]:
+            if version in signed_identities and body["signing_input_sha256"] != signed_identities[version]:
                 conflict = True
-            signed_identities.setdefault(version, v.signing_input_sha256)
+            signed_identities.setdefault(version, body["signing_input_sha256"])
             maximum = max(maximum, version)
             revoked |= s["state"] == "revoked"
             need(type(body["revoked"]) is bool and body["revoked"] == revoked and
@@ -131,16 +249,16 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
                      "invalid verifier availability observation")
             if "status" in unavailable:
                 need(pull_raw is not None, "status verifier observation without original")
+                parse_es256(pull_raw, STATUS_TYP)
                 pulled = None  # This record makes no status-authentication assertion.
+            elif a in status_pulls:
+                pulled, checked = status_pulls.pop(a)
+                need(pulled.raw == pull_raw and checked == now, "substituted pull")
             else:
-                try:
-                    pulled = selected.status(pull_raw, now) if pull_raw is not None else None
-                except ValueError:
-                    pulled = None
-            need((a in status_pulls) == (pulled is not None), "missing or invented authenticated pull event")
-            if pulled is not None:
-                v, checked = status_pulls[a]
-                need(v.raw == pull_raw and checked == now, "substituted pull")
+                pulled = None
+                if pull_raw is not None:
+                    _status(selected, checks, pull_raw, now, False, signatures)
+            need(not status_pulls, "invented authenticated pull event")
             if kind == "verification_unavailable":
                 # The historical outage is a provider assertion. Its originals
                 # are bound, but neither proof validity nor refusal is claimed.
@@ -148,41 +266,12 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
                     check_proof_outage_input(proof_raw)
                 unavailable_count += 1
                 continue
-            try:
-                selected.proof(proof_raw, challenges[a], now)
-                proof_valid = True
-            except ValueError:
-                proof_valid = False
-            expected_reason = "accepted"
-            if accepted is not None:
-                expected_reason = "already_accepted"
-            elif clock_bad:
-                expected_reason = "clock_uncertain"
-            elif not proof_valid:
-                expected_reason = "proof_invalid"
-            elif not selected.admission_current(now):
-                expected_reason = "admission_expired"
-            elif not challenges[a]["created"] <= now < challenges[a]["created"] + 60:
-                expected_reason = "attempt_expired"
-            elif conflict:
-                expected_reason = "authority_conflict"
-            elif revoked:
-                expected_reason = "revoked"
-            elif pulled is None:
-                expected_reason = "status_unavailable"
-            elif pulled.payload["sequence"] != maximum:
-                expected_reason = "status_rollback"
-            elif not selected.fresh(pulled.payload, now):
-                expected_reason = "status_stale"
-            elif pulled.payload["state"] != "active":
-                expected_reason = "status_not_active"
-            if expected_reason == "accepted":
+            if body["output_before_acceptance"] is not None:
                 inventory(body["output_before_acceptance"])
-                if body["output_before_acceptance"]:
-                    expected_reason = "output_not_empty"
-            else:
-                need(body["output_before_acceptance"] is None, "unreached output observation")
-            need(body["reason"] == expected_reason, "decision reason inconsistent with bound evidence")
+            expected_reason = check_decision(
+                selected, checks, body, challenges[a], proof_raw, accepted is not None, clock_bad,
+                {"sequence": maximum, "revoked": revoked, "conflict": conflict},
+                pulled.payload if pulled is not None else None, "status_unavailable")
             if expected_reason == "accepted":
                 accepted = {"event_id": event["id"], "body": body}
         elif kind == "native":
@@ -198,14 +287,16 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
             native = body
         else:
             raise ValueError("unknown event kind")
+    need(not status_pulls, "authenticated pull without its transaction outcome")
     if bundle["acceptance"] is not None:
         exact(bundle["acceptance"], {"event_id", "body"})
         integer(bundle["acceptance"]["event_id"])
-    need(bundle["acceptance"] == accepted and bundle["native"] == native, "summary differs from event originals")
+    need(encode(bundle["acceptance"]) == encode(accepted) and encode(bundle["native"]) == encode(native),
+         "summary differs from event originals")
     observation = bundle["observation"]
     exact(observation, {"status", "accepted", "files", "native"})
     need(type(observation["accepted"]) is bool and observation["accepted"] == (accepted is not None) and
-         observation["native"] == native, "acceptance/native observation mismatch")
+         encode(observation["native"]) == encode(native), "acceptance/native observation mismatch")
     operation_files = {x["name"]: x["text"].encode("utf-8") for x in selected.operation["target"]["files"]}
     need(isinstance(bundle["file_bytes"], dict) and set(bundle["file_bytes"]) <= set(operation_files), "unexpected output")
     files = [{"name": name, "sha256": sha(unb64(data)), "size": len(unb64(data))}
@@ -219,10 +310,35 @@ def verify(raw: bytes, selected_raw: bytes, anchor_raw: bytes) -> dict:
     elif accepted is not None and native is not None and native["files"] == files == expected:
         status = "effect_observed"
     need(observation["status"] == status, "overstated outcome")
-    return {"verified": True, "outcome": status, "accepted": accepted is not None,
+    return {"outcome": status, "accepted": accepted is not None,
             "observed_files": len(files), "decisions": len(decisions) - unavailable_count,
             "verification_unavailable": unavailable_count,
-            "raw_sha256": sha(raw), "boundary": "local evidence consistency; clock, verifier/fetch availability and file observations are provider-local assertions, not independent timestamp or completeness proof"}
+            "boundary": "local evidence consistency; clock, verifier/fetch availability and file observations are provider-local assertions, not independent timestamp or completeness proof"}
+
+
+def invalid_input_path(error):
+    if error.errno in (errno.ENOENT, errno.ENOTDIR, errno.EISDIR, errno.ELOOP,
+                       errno.ENAMETOOLONG, errno.EACCES, errno.EPERM):
+        return True
+    # Some systems cannot even open a socket or device for the usual fstat
+    # check. A failed open alone says nothing about the type of the input.
+    if error.filename is not None:
+        try:
+            return not stat.S_ISREG(os.lstat(error.filename).st_mode)
+        except OSError:
+            pass
+    return False
+
+
+@contextmanager
+def reader_io():
+    """Distinguish storage and resource failures from bad input paths at both reader CLIs."""
+    try:
+        yield
+    except OSError as exc:
+        if invalid_input_path(exc):
+            raise
+        raise VerificationUnavailable("io_failed") from exc
 
 
 def main():
@@ -235,7 +351,8 @@ def main():
     args = parser.parse_args()
     from read_migration_evidence import ReaderUnsupported
     try:
-        return read_selected(args)
+        with reader_io():
+            return read_selected(args)
     except ReaderUnsupported as exc:
         # This reader could not check a signature the record relies on. Nothing is confirmed.
         print(encode({"verified": False, "error": "reader_algorithm_unsupported", "algorithm": str(exc)}).decode())

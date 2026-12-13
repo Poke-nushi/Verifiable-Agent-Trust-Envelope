@@ -1,26 +1,32 @@
 """Checks at the public receiver API and the separate read-only entry point."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, nullcontext, redirect_stdout
+import errno
 import hashlib
+import io
 import multiprocessing
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import stat
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
 import receiver
 import recovery
+import read_journal as journal_cli
 from receiver import Receiver
 from recovery import ACTION_PROOF, Trust, checkpoint, decode, encode, possession, read_journal, sha, timestamp
 from run_example import Example, HISTORICAL, RESUMED, operation, run
 from contract import VerificationUnavailable, b64, safe_read, unb64
 from admission import make_permit
+from demo_contract import encode as encode_operation
 
 
 def reopened_submit(root, now, channel):
@@ -33,6 +39,23 @@ def reopened_submit(root, now, channel):
         channel.send(r.submit(*channel.recv()))
     finally:
         channel.close()
+
+
+class ExampleSourceLinks(unittest.TestCase):
+    def test_readme_points_to_each_signing_method(self):
+        root = Path(__file__).resolve().parent
+        example = root / "README.md"
+        vectors = root / "fixtures/recovery-comparison/README.md"
+        for doc, method in ((example, recovery.approval_claims), (example, Example.enrollment_input),
+                            (example, Example.action_permit), (example, Example.submit_input),
+                            (example, Receiver.export), (example, encode_operation), (vectors, encode_operation)):
+            with self.subTest(document=doc, method=method.__name__):
+                source = Path(method.__code__.co_filename).resolve()
+                target = Path(os.path.relpath(source, doc.parent)).as_posix()
+                link = f"]({target}#L{method.__code__.co_firstlineno})"
+                if method not in (Receiver.export, encode_operation):
+                    link = f"[`{method.__name__}()`" + link
+                self.assertTrue(link in doc.read_text(encoding="utf-8"), f"expected README link {link}")
 
 
 class RecoveryTests(unittest.TestCase):
@@ -52,6 +75,38 @@ class RecoveryTests(unittest.TestCase):
         grant = self.e.grant(self.revoke())
         self.assertEqual(self.e.enroll(grant)["outcome"], "replacement_registered")
         return grant
+
+    def test_repeated_approval_and_permit_have_one_verdict_across_restart(self):
+        e = self.e
+        grant = e.grant(self.revoke())
+        # This earlier refusal has an independent explanation. The same
+        # signed grant names the replacement, not this other nominee.
+        self.assertEqual(e.enroll(grant, "untrusted")["outcome"], "recovery_approval_invalid")
+        self.assertEqual(e.enroll(grant, signer="runtime")["outcome"], "replacement_possession_invalid")
+        e.restart()
+        self.assertEqual(e.enroll(grant)["outcome"], "replacement_registered")
+        permit = e.action_permit(e.receiver.challenge("operation"), "replacement", e.operation)
+        self.assertEqual(e.submit("replacement", permit=permit)["outcome"], "effect_observed")
+        e.restart()
+        self.assertEqual(e.submit("replacement", permit=permit)["outcome"], "operation_already_accepted")
+        path, pin = e.export("repeated")
+        events = list(map(decode, path.read_bytes().splitlines()))
+        self.assertTrue(read_journal(path, e.trust, pin)["verified"])
+        with patch("contract.OPENSSL", None), self.assertRaises(VerificationUnavailable):
+            read_journal(path, e.trust, pin)
+        # Change only the decision. Test both orders of the contradictory
+        # signature results, keeping every earlier ticket and binding intact.
+        for field, original, index, refusal in (("grant", grant, 1, "recovery_approval_invalid"),
+                                                ("permit", permit, 1, "action_permit_invalid")):
+            pair = [event for event in events if event["input"].get(field) == original]
+            self.assertEqual(len(pair), 3 if field == "grant" else 2)
+            row = pair[index]
+            with self.subTest(field=field), patch.dict(row, result={"outcome": refusal}):
+                raw = b"".join(encode(event) + b"\n" for event in events)
+                path.write_bytes(raw)
+                with patch("recovery.signed", side_effect=AssertionError("unexpected verification")):
+                    with self.assertRaisesRegex(ValueError, "inconsistent signature result"):
+                        read_journal(path, e.trust, checkpoint(e.trust, len(events), sha(raw)))
 
     def test_registration_requires_confirmed_revocation_and_distinct_key(self):
         rev = self.e.notice("runtime", "revoked", 1)
@@ -88,6 +143,70 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(ticket["issued_at"], self.e.clock())
         path, pin = self.e.export("after-clock-catches-up")
         self.assertEqual(read_journal(path, self.e.trust, pin, earlier=last)["events"], last["events"] + 2)
+
+    def test_concurrent_creation_publishes_one_complete_store(self):
+        root = self.root / "new-store"
+        ready = Barrier(2)
+
+        def clock():
+            ready.wait(timeout=10)
+            return self.e.clock()
+
+        def create():
+            try:
+                return Receiver.create(root, self.e.trust, clock=clock)
+            except FileExistsError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(create) for _ in range(2)]
+        results = [future.result() for future in futures]
+        self.assertEqual(results.count(None), 1)
+        winner = next(result for result in results if result is not None)
+        journal = self.root / "opening.jsonl"
+        pin = winner.export(journal)
+        self.assertEqual(read_journal(journal, self.e.trust, pin)["events"], 1)
+        existing = self.root / "existing-empty-directory"
+        existing.mkdir()
+        original_inode = existing.stat().st_ino
+        with self.assertRaises(FileExistsError):
+            Receiver.create(existing, self.e.trust, clock=self.e.clock)
+        self.assertEqual(existing.stat().st_ino, original_inode)
+        self.assertEqual(list(existing.iterdir()), [])
+
+    def test_create_under_parent_with_only_write_and_search_permission(self):
+        probe = self.root / "rename-probe"
+        probe.mkdir()
+        if not receiver.try_rename_exclusive(probe, self.root / "renamed-probe"):
+            self.skipTest("filesystem lacks exclusive directory rename")
+        parent = self.root / "write-and-search"
+        parent.mkdir(mode=0o300)
+        self.addCleanup(parent.chmod, 0o700)
+        if os.access(parent, os.R_OK):
+            self.skipTest("requires an account without read permission on the parent")
+        destination = parent / "receiver"
+        first = Receiver.create(destination, self.e.trust, clock=self.e.clock)
+        opened = Receiver(destination, self.e.trust, first.anchor, clock=self.e.clock)
+        journal = self.root / "reopened.jsonl"
+        pin = opened.export(journal)
+        self.assertEqual(read_journal(journal, self.e.trust, pin)["events"], 2)
+
+    def test_directory_created_while_staging_keeps_its_identity(self):
+        backends = (("system", nullcontext()), ("fallback", patch.object(receiver, "try_rename_exclusive", return_value=False)))
+        for name, backend in backends:
+            with self.subTest(backend=name), backend:
+                destination = self.root / name
+                inodes = []
+
+                def clock():
+                    destination.mkdir()
+                    inodes.append(destination.stat().st_ino)
+                    return self.e.clock()
+
+                with self.assertRaises(FileExistsError):
+                    Receiver.create(destination, self.e.trust, clock=clock)
+                self.assertEqual(inodes, [destination.stat().st_ino])
+                self.assertEqual(list(destination.iterdir()), [])
 
     def test_refresh_with_a_new_sequence_resumes_work_after_expiry(self):
         self.approved()
@@ -344,7 +463,10 @@ class RecoveryTests(unittest.TestCase):
         self.e.enroll(self.e.grant(rev))
         self.e.restart()
         self.e.publish_status("replacement", "active", 1)
-        self.assertEqual(self.e.submit("replacement")["outcome"], "operation_already_accepted")
+        retry = self.e.submit("replacement")
+        self.assertEqual(retry["outcome"], "operation_already_accepted")
+        self.assertEqual(retry["first_receipt_sha256"], response["receipt_sha256"])
+        self.assertEqual(retry["receipt_sha256"], recovery.sha(recovery.unb64(retry["admission_receipt"])))
         path, pin = self.e.export("partial")
         report = read_journal(path, self.e.trust, pin)
         record = report["operations"]["resumed-work"]
@@ -380,10 +502,10 @@ class RecoveryTests(unittest.TestCase):
                 _, before = e.export("before")
                 verify = recovery.signed
 
-                def verify_available(raw, pem, typ):
+                def verify_available(raw, pem, typ, alg):
                     if typ == purpose:
                         raise VerificationUnavailable("timeout")
-                    return verify(raw, pem, typ)
+                    return verify(raw, pem, typ, alg)
 
                 with patch("recovery.signed", side_effect=verify_available), self.assertRaises(VerificationUnavailable):
                     e.receiver.recover(*args)
@@ -441,10 +563,10 @@ class RecoveryTests(unittest.TestCase):
         rev = self.e.publish_status("runtime", "revoked", 1)
         verify = recovery.signed
 
-        def verify_except_proof(raw, pem, purpose):
+        def verify_except_proof(raw, pem, purpose, alg):
             if purpose == ACTION_PROOF:
                 raise VerificationUnavailable("timeout")
-            return verify(raw, pem, purpose)
+            return verify(raw, pem, purpose, alg)
 
         with patch("recovery.signed", side_effect=verify_except_proof), self.assertRaises(VerificationUnavailable):
             self.e.receiver.submit(*args)
@@ -676,11 +798,28 @@ class PortableEvidence(unittest.TestCase):
         cls.pin = decode(safe_read(cls.bundle / "journal.checkpoint.json"))
         cls.earlier = decode(safe_read(cls.bundle / "before-recovery.checkpoint.json"))
 
-    def run_reader(self, directory, *, checkpoint_file="journal.checkpoint.json", env=None):
+    def run_reader(self, directory, *, checkpoint_file="journal.checkpoint.json",
+                   earlier_file="before-recovery.checkpoint.json", env=None):
         cmd = [sys.executable, "-E", "-s", "-B", str(Path(__file__).with_name("read_journal.py").resolve()),
-               "journal.jsonl", "--selection", "selection.json", "--checkpoint", checkpoint_file,
-               "--earlier-checkpoint", "before-recovery.checkpoint.json"]
+               "journal.jsonl", "--selection", "selection.json", "--checkpoint", checkpoint_file]
+        if earlier_file is not None:
+            cmd.extend(["--earlier-checkpoint", earlier_file])
         return subprocess.run(cmd, cwd=directory, env=env, capture_output=True)
+
+    def test_explicit_null_cannot_disable_earlier_checkpoint_verification(self):
+        omitted = self.run_reader(self.bundle, earlier_file=None)
+        self.assertEqual(omitted.returncode, 0, omitted.stderr or omitted.stdout)
+        self.assertEqual(decode(omitted.stdout), self.result["replay"])
+        with tempfile.TemporaryDirectory() as tmp:
+            earlier = Path(tmp) / "earlier.json"
+            for raw in (b"null\n", b"[]", b"{}", b"false", b""):
+                earlier.write_bytes(raw)
+                with self.subTest(raw=raw):
+                    completed = self.run_reader(self.bundle, earlier_file=earlier)
+                    self.assertEqual(completed.returncode, 1, completed.stderr or completed.stdout)
+                    result = decode(completed.stdout)
+                    self.assertIs(result["verified"], False)
+                    self.assertEqual(result["error"], "invalid_input_or_history")
 
     def test_transferred_replay_has_no_provider_database_keys_or_output_files(self):
         target = self.root / "transferred"
@@ -708,6 +847,42 @@ class PortableEvidence(unittest.TestCase):
         self.assertEqual(decode(unavailable.stdout), {
             "verified": False, "error": "verification_unavailable", "reason": "executable_missing",
         })
+
+    def test_socket_is_not_a_journal_input(self):
+        # A short path fits the platform's AF_UNIX address limit.
+        with tempfile.TemporaryDirectory(dir="/tmp") as root, socket.socket(socket.AF_UNIX) as endpoint:
+            path = Path(root) / "pin"
+            endpoint.bind(str(path))
+            result = self.run_reader(self.bundle, checkpoint_file=path)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(decode(result.stdout)["error"], "invalid_input_or_history")
+
+    def test_reader_incomplete_on_storage_failure(self):
+        journal = self.bundle / "journal.jsonl"
+        pin = self.bundle / "journal.checkpoint.json"
+        args = ["read_journal.py", journal, "--selection", self.bundle / "selection.json", "--checkpoint", pin]
+        real_open = os.open
+        for target, code in ((pin, errno.EIO), (journal, errno.ETIMEDOUT), (pin, errno.ENOTCONN),
+                             (journal, errno.ENOBUFS), (journal, errno.EACCES), (pin, errno.ELOOP)):
+            def open_input(path, *flags, **kwargs):
+                if path == target:
+                    raise OSError(code, os.strerror(code))
+                return real_open(path, *flags, **kwargs)
+
+            out = io.StringIO()
+            with self.subTest(target=target, code=code), patch.object(sys, "argv", list(map(str, args))), \
+                    patch.object(os, "open", open_input), redirect_stdout(out):
+                status = journal_cli.main()
+                result = decode(out.getvalue().encode())
+                if code in (errno.EACCES, errno.ELOOP):
+                    self.assertEqual((status, result["error"]), (1, "invalid_input_or_history"))
+                else:
+                    self.assertEqual(status, 2)
+                    self.assertEqual(result, {"verified": False, "error": "verification_unavailable",
+                                              "reason": "io_failed"})
+        restored = self.run_reader(self.bundle)
+        self.assertEqual(restored.returncode, 0)
+        self.assertEqual(decode(restored.stdout), self.result["replay"])
 
     def test_replay_rejects_unknown_format_and_return_to_format_one(self):
         events = map(decode, (self.bundle / "journal.jsonl").read_bytes().splitlines())
@@ -758,6 +933,43 @@ class PortableEvidence(unittest.TestCase):
             fake_pin = checkpoint(self.trust, len(records), hashlib.sha256(raw).hexdigest())
             with self.assertRaises(ValueError):
                 read_journal(path, self.trust, fake_pin)
+
+    def test_format_two_replay_rejects_non_ascii_status_even_with_a_new_pin(self):
+        original = (self.bundle / "journal.jsonl").read_bytes()
+        events = [decode(line) for line in original.splitlines()]
+        for kind in ("status", "source_status"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                moved = Path(tmp)
+                for name in ("selection.json", "before-recovery.checkpoint.json"):
+                    shutil.copyfile(self.bundle / name, moved / name)
+                data = {"status": "é"}
+                if kind == "source_status":
+                    data["key"] = self.trust.initial
+                extra = {"index": len(events) + 1, "kind": kind, "at": events[-1]["at"],
+                         "input": data, "result": {"outcome": "status_invalid"}}
+                raw = original + encode(extra) + b"\n"
+                (moved / "journal.jsonl").write_bytes(raw)
+                pin = checkpoint(self.trust, len(events) + 1, sha(raw))
+                (moved / "journal.checkpoint.json").write_bytes(encode(pin))
+                result = self.run_reader(moved)
+                self.assertEqual(result.returncode, 1, result.stdout or result.stderr)
+                self.assertEqual(decode(result.stdout)["detail"], "invalid status input")
+
+    def test_format_two_replay_checks_all_wire_text_before_authentication(self):
+        original = (self.bundle / "journal.jsonl").read_bytes().splitlines()
+        for kind, authorization in (("recover", "grant"), ("submit", "permit")):
+            for field in ("public_key", "proof", authorization):
+                for text in ("鍵", "\ud800"):
+                    with self.subTest(kind=kind, field=field, text=ascii(text)):
+                        events = list(map(decode, original))
+                        event = next(e for e in events if e["kind"] == kind)
+                        event["input"][field] = text
+                        raw = b"".join(encode(e) + b"\n" for e in events)
+                        path = self.root / "non-ascii-request.jsonl"
+                        path.write_bytes(raw)
+                        pin = checkpoint(self.trust, len(events), sha(raw))
+                        with self.assertRaisesRegex(ValueError, "ASCII text"):
+                            read_journal(path, self.trust, pin)
 
     def test_read_back_identifies_the_observation_used_at_enrollment(self):
         self.assertEqual(self.result["replay"]["journal_formats"], [2])

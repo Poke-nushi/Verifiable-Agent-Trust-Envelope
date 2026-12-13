@@ -10,7 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 import sqlite3
 
-from contract import MAX, Selection, VerificationUnavailable, b64, decode, integer, need, safe_read, sha, unurl64
+from contract import MAX, VerificationUnavailable, b64, decode, integer, need, safe_read, sha, unurl64
+from legacy_selection import live_selection
 from profiles import APPLICATION_IDS, MIGRATION_PROFILE, ProfileMismatch, anchor_profile
 from provider import EvidenceCapacity, Provider, StatusTurn, create_store
 from status_migration import (MAX_KEY, Declined, StatusPolicy, assess, check_registration, check_signatures,
@@ -55,7 +56,7 @@ def initialize(case: Path, selection_raw: bytes, policy_raw: bytes, *, journal="
     # The first event contains a UUID, profile name and two SHA-256 digests.
     if fixed_export_bytes(selection_raw, policy_raw) + 512 > MAX:
         raise EvidenceCapacity()
-    policy = StatusPolicy(policy_raw, Selection(selection_raw))
+    policy = StatusPolicy(policy_raw, live_selection(selection_raw))
     create_store(case, selection_raw, journal, APPLICATION_IDS[MIGRATION_PROFILE],
                  files={"status-policy.json": policy_raw},
                  schema=SCHEMA + f"INSERT INTO profile VALUES (1,'{MIGRATION_PROFILE}','{policy.sha256}');",

@@ -1,5 +1,85 @@
 # Validation of the post-admission sample
 
+## Timestamp evidence in relative and absolute directories on 2026-12-13
+
+The [archive reader](ARCHIVE-AUDIT.md) established that the warehouse and cutover notices existed by their respective deadlines. Each report stayed the same when the temporary directory had a relative or absolute path, including paths with spaces. Selecting another authority's signing certificate left the timestamp unproven in both examples.
+
+On macOS arm64, the documented audit commands returned identical reports for each example with `TMPDIR=.` and with an absolute temporary directory. With `TMPDIR=.`, CPython 3.11.18 returned a relative path for the temporary directory and CPython 3.14.11 returned an absolute path. The [standalone tests](README.md#run-the-regression-tests) also exercised both path types on each version.
+
+The [warehouse test](sample/test_archive_audit.py) found that an absolute and a relative `PATH` entry for the same OpenSSL executable produced identical reports. All 262 checks passed with CPython 3.11.18 and OpenSSL 4.1.1, and again with CPython 3.14.11 and OpenSSL 3.5.10.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `88221077cebb371b7af7244038d5b72a0c6eaedf15cb5222d3a9a62a29c58067`.
+
+The earlier distribution also passed 262 checks on both configurations. Its corresponding SHA-256 was `2b66c123a7872f2c00869861a9e1e011e7944458041ef676a087c29854ad8e64`. That run compared temporary directories with OpenSSL on an absolute search path.
+
+## P-256 issuance and timestamp verification on 2026-12-13
+
+The [issuance test](sample/test_status_migration.py) checked that the generator requested named P-256 parameters for the runtime, authority and untrusted test keys. Removing that option in a separate copy failed the test on both OpenSSL versions below. The key identity test compared two encodings of one public key. Their uncompressed points matched and their DER bytes differed. `status_migration.public_key()` accepted only the named form.
+
+The [archive audit](ARCHIVE-AUDIT.md) returned the same results for the warehouse and cutover examples in temporary directories with and without spaces. Substituting another authority's leaf certificate left the timestamp unproven in both examples.
+
+Two [standalone runs](README.md#run-the-regression-tests) on macOS arm64 passed 261 tests each and exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. The runs used CPython 3.14.11 with OpenSSL 3.5.10 and CPython 3.11.18 with OpenSSL 4.1.1.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `8bff0fd4a4b94eabac6863a348e20663d0633e10ea873da90f1430c073e1236a`.
+
+## Earlier P-256 key tests on 2026-12-13
+
+The fixture generator selects named P-256 parameters before recording the public key fingerprint. The [key identity test](sample/test_status_migration.py) exported the same public key with explicit parameters. The new-key check in `status_migration.public_key()` accepted the named form and rejected the explicit form.
+
+Two [standalone runs](README.md#run-the-regression-tests) on macOS arm64 passed 259 tests each. One used CPython 3.14.11 with OpenSSL 3.5.10 and the other used CPython 3.11.18 with OpenSSL 4.1.1. Both exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`.
+
+In a separate check with CPython 3.14.11, the demo produced all eight original ES256 histories on each of LibreSSL 3.3.6, OpenSSL 3.5.10 and OpenSSL 4.1.1. For each set of histories, the reader reproduced the same results with both other tools.
+
+The full distribution requires OpenSSL. LibreSSL failed some signature, timestamp and environment tests. For example, a changed signature produced no explicit invalid-signature verdict. The provider returned `unknown`, and a query confirmed `not_accepted` with zero files written.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `0136031aa448573758c39f4f26b2fd796f4789e2b7d6fbf5e6398040610e3885`.
+
+## Repeated status signatures on 2026-12-13
+
+The [evidence reader](README.md#resolve-an-incomplete-read) rejected a history that reported opposite results for the same ML-DSA-65 signature and key. It returned 1 even when the verifier was unavailable or lacked ML-DSA-65. With a different signature over the same input, it returned 2 in those environments and 0 after verification resumed.
+
+In the original profile, a pull arrived before the notice's issue time. The provider stored the same signed notice at its issue time. The reader verified both decisions. In the migration profile, it also checked an ES256 signature repeated alongside an ML-DSA-65 signature after cutover.
+
+Each [standalone run](README.md#run-the-regression-tests) passed 258 tests and exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. Its reader also read three saved original-profile records. The runs used macOS arm64 with CPython 3.14.11 / OpenSSL 3.5.10 and CPython 3.11.18 / OpenSSL 4.1.1.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `fb55727d3dcbb66946e37186143091a345a04e57810e48233e64fe167e9ee105`.
+
+## Replaying an incomplete archive on 2026-12-13
+
+In the [cutover audit](ARCHIVE-AUDIT.md#when-a-finding-is-unproven), the receiver export placed the signed notice before the witnessed signing interval. Removing the export or its custody statement from the packet left signing authority and exclusive key attribution unproven. Restoring the original objects reproduced the conflict. An export received at the start of the interval did not establish an earlier time.
+
+In the [warehouse audit](ARCHIVE-AUDIT.md#timestamp-evidence), a missing response left an earlier time possible. Concatenating two requests or two responses disqualified that pair. A renewal repeated under another ID for the same verified parent token kept the original signed time. Only the complete pair supplied a bound.
+
+Each [standalone run](README.md#run-the-regression-tests) passed 253 tests, including 63 archive tests and 30 migration archive tests. Both runs exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. Its reader also read three saved original-profile records. The runs used macOS arm64 with CPython 3.14.11 / OpenSSL 3.5.10 and CPython 3.11.18 / OpenSSL 4.1.1.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `a747d2874e2583f86c44c4f0ce21510e45625c4a720d6a087ba0e927aa575620`.
+
+## Signing authority with incomplete timestamp evidence on 2026-12-13
+
+In the [warehouse audit](ARCHIVE-AUDIT.md#timestamp-evidence), a verified timestamp placed the signed notice before the witnessed signing interval. The reader reported a conflict. With the request missing or the response paired with a different request, the reader left signing authority and exclusive key attribution unproven while that earlier time remained possible. An independent timestamp still established its own bound.
+
+A second test placed the verified upper bound exactly at the start of the witness interval. Repeating the same response with a missing request left the witnessed signing intact in both record orders. Only the complete pair supplied the bound.
+
+Each [standalone run](README.md#run-the-regression-tests) passed 247 tests, including 59 archive tests and 29 migration archive tests. Both runs exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. Its reader also read three saved original-profile records. The runs used macOS arm64 with CPython 3.14.11 / OpenSSL 3.5.10 and CPython 3.11.18 / OpenSSL 4.1.1.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `d2ef54d687215521a9526c393a809e6d4368d78b0945e463ad897b3a2dc2a09f`.
+
+## Checking which original a timestamp covers on 2026-12-13
+
+The [warehouse audit](ARCHIVE-AUDIT.md#timestamp-evidence) used two request and response pairs from the synthetic archive. One covered the signed notice and the other covered its signed timestamp token. Assigning the second pair to the notice left the first timestamp and the witnessed signing intact. Assigning a direct timestamp to a renewal gave the same result. In each case the reader reported `timestamp_material_unverified` for the misplaced pair, even when only one of its two records could be decoded.
+
+Each [standalone test run](README.md#run-the-regression-tests) passed 241 tests, including 53 archive tests and 29 migration archive tests. Both runs exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. Its reader also read three saved original-profile records. The runs used macOS arm64 with CPython 3.14.11 / OpenSSL 3.5.10 and CPython 3.11.18 / OpenSSL 4.1.1.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `7e48629b346214a62a89008b2261c7f023be983753677f6f5fef34e4b9312a11`.
+
+## Replaying archived evidence during a verifier outage on 2026-12-13
+
+The [archive audit](ARCHIVE-AUDIT.md#when-a-finding-is-unproven) was repeated on the same synthetic originals with a timestamp check interrupted. When that check could reveal a bound before the witnessed signing interval, the audit left signing authority unproven. An independently verified earlier receiver export still established a conflict. When a direct timestamp could only date the notice at or after the interval start, interrupting that check left the signing finding unchanged.
+
+Each run of the [standalone distribution tests](README.md#run-the-regression-tests) passed 237 tests, including 49 archive tests and 29 migration archive tests. Both runs exchanged eight scenarios with the distribution at `ad54788260af6dfbad04b34b9022045dd6690b7a`. That earlier reader also read three saved original-profile records. The runs used macOS arm64 with CPython 3.14.11 / OpenSSL 3.5.10 and CPython 3.11.18 / OpenSSL 4.1.1.
+
+The SHA-256 of the compact, key-sorted distribution `files` map excluding `VALIDATION.md` is `d8d83eb5f2d5e02624fa659a48e25a4c3b1e4671fbf209db6a5b82d3114547c6`.
+
 ## Receiver policy identification and migration test modes on 2026-12-08
 
 All four combinations of original and migration archive settings and receiver exports reproduced the recorded receiver decision. The original-profile audit of the saved `cutover-held-then-revoked` export reported the held attempt and the SHA-256 of its `status-policy.json`, `1d3781c25221ad0cef2d420944f4b2976257a2b567d315c7f69a8193fd0ae764`. Both audit profiles reported the same policy digest for that export.

@@ -1,8 +1,8 @@
 """Authenticate the auditor's selected status signer and recover its historical grant."""
 from archive_time import Missing, second
-from contract import VerificationUnavailable, exact, need
-from status_migration import (ES, PQ, Declined, check_registration, check_signatures, key_id,
-                              key_label, parse_notice, public_key, registration_grant)
+from contract import VerificationUnavailable, exact, need, unurl64
+from status_migration import (ES, PQ, PQ_SIGNATURE_BYTES, Declined, check_registration, check_signature, key_id,
+                              key_label, public_key, registration_grant)
 
 
 class MigrationIssuer:
@@ -29,13 +29,23 @@ class MigrationIssuer:
              "successor identity or role mismatch")
         return pem
 
-    def authenticate(self, raw, policy, reference):
-        notice = parse_notice(raw)
-        pem = self.signer_pem(policy, reference)
-        checks = check_signatures(notice, policy, [(self.key, pem)] if self.key["alg"] == PQ else [])
-        row = next((check for check in checks if check["alg"] == self.key["alg"]), None)
-        if row is None:
+    def notice_key(self, notice, policy_inputs, reference):
+        """Check the selected signer and its signature entry before decoding legacy keys."""
+        pem = self.signer_pem(policy_inputs, reference)
+        entry = next((e for e in notice.entries if e.alg == self.key["alg"]), None)
+        if entry is None:
             raise Missing("selected_signature_missing")
+        size = 64 if entry.alg == ES else PQ_SIGNATURE_BYTES
+        need(len(unurl64(entry.signature)) == size, "invalid selected signature size")
+        return entry, pem
+
+    def authenticate(self, notice, entry, policy, pem):
+        candidates = []
+        if entry.alg == ES:
+            policy.predecessor["pem"] = pem  # verification copy of the selected historical SPKI
+        else:
+            candidates.append((self.key, pem))
+        row = check_signature(notice, entry, policy, candidates)
         if row["result"] == "unsupported":
             raise Missing("signature_algorithm_unsupported")
         if row["result"] == "unavailable":

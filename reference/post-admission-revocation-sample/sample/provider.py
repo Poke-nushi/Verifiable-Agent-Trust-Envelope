@@ -14,8 +14,10 @@ import stat
 import time
 import uuid
 
-from contract import (MAX, PROFILE, Selection, VerificationUnavailable, b64, decode, encode, exact, exclusive_write,
+from contract import (MAX, PROFILE, VerificationUnavailable, b64, decode, encode, exact, exclusive_write,
                       integer, need, safe_read, sha, unb64, unurl64)
+from status_migration import decision_reason, refusal_before_output
+from legacy_selection import live_selection
 from profiles import APPLICATION_IDS, ProfileMismatch, anchor_profile, application_profile
 
 APPLICATION_ID = APPLICATION_IDS[PROFILE]
@@ -40,7 +42,7 @@ def _directory(path):
 
 def initialize(case: Path, selection_raw: bytes, *, journal="WAL"):
     """Explicit initialization of a NEW private test case only; never recovery."""
-    Selection(selection_raw)
+    live_selection(selection_raw)
     create_store(case, selection_raw, journal, APPLICATION_ID)
 
 
@@ -99,7 +101,7 @@ class Provider:
     def __init__(self, case: Path, *, clock=None, hook=None, timeout=2.0):
         self.case = case.absolute()
         _directory(self.case)
-        self.selection = Selection(safe_read(self.case / "selection.json"))
+        self.selection = live_selection(safe_read(self.case / "selection.json"))
         self.anchor_raw = safe_read(self.case / "anchor.json")
         self.anchor = decode(self.anchor_raw)
         if isinstance(self.anchor, dict) and anchor_profile(self.anchor) != self.PROFILE:
@@ -364,34 +366,12 @@ class Provider:
                 return {"status": "unknown", "next": "query", "operation_key": original["operation_key"]}
             old = c.execute("SELECT body FROM accepted WHERE operation_key=?",
                             (self.selection.operation["operation_key"],)).fetchone()
-            reason = "accepted"
-            output_before = None
-            if old:
-                reason = "already_accepted"
-            elif not clock_ok:
-                reason = "clock_uncertain"
-            elif not proof_ok:
-                reason = "proof_invalid"
-            elif not self.selection.admission_current(now):
-                reason = "admission_expired"
-            elif now < attempt["created"] or now - attempt["created"] >= 60:
-                reason = "attempt_expired"
-            elif state["conflict"]:
-                reason = "authority_conflict"
-            elif state["revoked"]:
-                reason = "revoked"
-            elif verified is None:
-                reason = self.status_refusal(turn)
-            elif verified.payload["sequence"] != state["sequence"]:
-                reason = "status_rollback"
-            elif not self.selection.fresh(verified.payload, now):
-                reason = "status_stale"
-            elif verified.payload["state"] != "active":
-                reason = "status_not_active"
-            else:
-                output_before = self.observe()
-                if output_before:
-                    reason = "output_not_empty"
+            refusal = refusal_before_output(
+                self.selection, attempt, now, accepted=old is not None, clock_bad=not clock_ok,
+                proof_valid=proof_ok, state=state, status=verified.payload if verified is not None else None,
+                missing_reason=self.status_refusal(turn) if verified is None else None)
+            output_before = self.observe() if refusal is None else None
+            reason = decision_reason(refusal, output_before)
             decision = {**original, "reason": reason, "output_before_acceptance": output_before}
             event_id = self.event(c, "decision", decision)
             c.execute("UPDATE attempts SET state='decided',decision=? WHERE attempt_id=?", (encode(decision), attempt_id))
