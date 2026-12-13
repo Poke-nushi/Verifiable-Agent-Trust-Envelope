@@ -1,0 +1,1 @@
+{"principal":"did:web:buyer.example","received_at":"2026-11-27T09:00:04Z","source":"mock-store/order-read","view":{"order":{"amount":{"currency":"JPY","value":"5000"},"operation_id":"purchase-A","order_id":"A","recorded_at":"2026-11-27T09:00:03Z","revision":"1","sku":"notebook-set","tool":"merchant.checkout.confirm"},"status":"recorded"}}

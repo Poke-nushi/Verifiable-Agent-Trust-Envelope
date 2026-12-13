@@ -1,4 +1,4 @@
-"""Bounded detached replay for this mock merchant's three-revision example only."""
+"""Bounded detached replay of receiver-selected mock merchant histories."""
 from copy import deepcopy
 import os
 from pathlib import Path
@@ -39,6 +39,11 @@ def local_path(path):
     return path
 
 
+def within_directory(path, directory):
+    """Check existing ancestors by identity before creating any missing output directories."""
+    return any(part.is_dir() and directory.samefile(part) for part in (path, *path.parents))
+
+
 def without_duration(report):
     value = deepcopy(report)
     duration = value["usage"].pop("elapsed_milliseconds")
@@ -59,7 +64,7 @@ def referenced_paths(metadata):
             yield from referenced_paths(item)
 
 
-def replay(export: Path, selection_path: Path, output: Path, project):
+def replay(export: Path, selection_path: Path, output: Path, project, *, revisions=3, retained_runs=None):
     """Recompute native reports, then call the sample's order projection.
 
     The selection file is a separately retained receiver input, not a file
@@ -68,8 +73,8 @@ def replay(export: Path, selection_path: Path, output: Path, project):
     export, selection_path, output = map(local_path, (export, selection_path, output))
     need(export.is_dir(), "expected a local export directory")
     need(not output.exists(), "replay output already exists")
-    need(output != export and export not in output.parents, "output must be outside the export")
-    need(export not in selection_path.parents, "trusted selection must be outside the export")
+    need(not within_directory(output, export), "output must be outside the export")
+    need(not within_directory(selection_path, export), "trusted selection must be outside the export")
     selected_raw = read_file(selection_path, MIB)
     engine = Engine(ROOT)
     v = engine.validation
@@ -123,12 +128,18 @@ def replay(export: Path, selection_path: Path, output: Path, project):
 
     chain = v.decode(data["runs.json"])
     v.exact(chain, ("contract", "runs", "selected"))
+    need(type(revisions) is int and revisions in (2, 3), "unsupported mock-store revision count")
     need(chain["contract"] == CONTRACT and type(chain["runs"]) is list
-         and len(chain["runs"]) == 3, "expected exactly three revisions")
+         and len(chain["runs"]) == revisions, "expected exactly " + {2: "two", 3: "three"}[revisions] + " revisions")
+    for row in chain["runs"]:
+        need(isinstance(row, dict) and "run_id" in row, "runs.json: missing revision run_id")
+        v.exact(row, ("run_id", "status", "job_ref", "result_ref"))
+    if retained_runs is not None:
+        need(type(retained_runs) is list and len(retained_runs) == 2
+             and encoded(chain["runs"][-2:]) == encoded(retained_runs), "receiver's retained Inbox history differs")
     need(chain["selected"] == chain["runs"][0]["run_id"], "selected run is not the exported head")
     jobs, seen_ids, previous = [], set(), None
     for revision, row in enumerate(reversed(chain["runs"]), 1):
-        v.exact(row, ("run_id", "status", "job_ref", "result_ref"))
         job, result = obj(row["job_ref"]), obj(row["result_ref"])
         v.exact(job, ("contract", "run_id", "stream_id", "previous_id", "revision", "receiver_id",
                      "namespace", "max_delivery_sequence", "plan_ref", "review_set_ref", "snapshot_ref",

@@ -138,6 +138,16 @@ class ReplayTests(unittest.TestCase):
             replay(self.export, self.selection, self.output, projection)
         self.assertEqual(rows, load(self.output / "decisions.json"))
 
+    def test_selection_and_new_output_stay_outside_the_export(self):
+        alias = self.export.with_name("EXPORT")
+        folder = alias if alias.is_dir() and alias.samefile(self.export) else self.export
+        with self.assertRaisesRegex(ValueError, "trusted selection must be outside"):
+            replay(self.export, folder / "selection.json", self.output, projection)
+        with self.assertRaisesRegex(ValueError, "output must be outside"):
+            replay(self.export, self.selection, folder / "new" / "result", projection)
+        self.assertFalse((self.export / "new").exists())
+        self.assertFalse(self.output.exists())
+
     def test_delivered_readback_is_opaque_to_history_validation(self):
         def observe(report, get, selected):
             snapshot = json.loads(get(report["selection"]["submission_snapshot_ref"]))
@@ -202,6 +212,13 @@ class ReplayTests(unittest.TestCase):
         write(self.export / "runs.json", chain)
         remanifest(self.export)
         self.rejects("head")
+
+    def test_missing_run_id_names_the_invalid_record(self):
+        chain = load(self.export / "runs.json")
+        del chain["runs"][0]["run_id"]
+        write(self.export / "runs.json", chain)
+        remanifest(self.export)
+        self.rejects("runs.json: missing revision run_id")
 
     def test_wrong_source_engine(self):
         def mutate(value):

@@ -1,0 +1,23 @@
+{
+  "live": "false",
+  "notificationItems": [
+    {
+      "NotificationRequestItem": {
+        "eventCode": "CAPTURE",
+        "pspReference": "8820000000000001",
+        "merchantAccountCode": "VateTestMerchant",
+        "merchantReference": "ship-172",
+        "amount": {
+          "value": 3000,
+          "currency": "JPY"
+        },
+        "success": "true",
+        "additionalData": {
+          "hmacSignature": "4xPC0ASNRar/9hrNGGu48OaLyp6i0BUy/qpRe6h00Qg="
+        },
+        "originalReference": "8810000000000001",
+        "eventDate": "2026-11-27T09:00:08Z"
+      }
+    }
+  ]
+}

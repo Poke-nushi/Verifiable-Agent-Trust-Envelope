@@ -631,6 +631,16 @@ jobs:
           git archive HEAD:reference/runtime-handoff-sample | tar -x -C "$archive_dir"
           python -E -s -B scripts/check_runtime_handoff_sample.py --sample-root "$archive_dir"
 
+      - name: Compare delayed tickets and resubmissions across runtime handoffs
+        run: |
+          python -IB - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("reference/runtime-handoff-delayed-ticket")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or result.testsRun < 30:
+              raise SystemExit("Expected at least 30 passing delayed ticket tests without skips")
+          PY
+
   validate:
     name: Repository checks
     runs-on: ubuntu-latest
@@ -772,9 +782,11 @@ jobs:
           path: adc-week
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.4'
+          download-from-astral-mirror: false
+          prune-cache: true
 
       - name: Prepare VATE and ADC environments
         run: |
@@ -827,9 +839,11 @@ jobs:
           path: capsule-evidence
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.4'
+          download-from-astral-mirror: false
+          prune-cache: true
 
       - name: Install the purchase example's pinned wheels
         working-directory: vate
@@ -842,13 +856,48 @@ jobs:
         working-directory: vate
         run: .venv/bin/python -IB reference/a2a-task-evidence-purchase/test_purchase.py
 
+  amep-handoff:
+    name: Handoff records and AMEP retry assessment
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out VATE
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: vate
+          persist-credentials: false
+
+      - name: Check out the pinned AMEP verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: stafordtituss/amep
+          ref: ed44453ba741796383a0a92b88ab19dbb80c5ef2
+          path: amep
+          persist-credentials: false
+          sparse-checkout: |
+            /packages/js/src/core.mjs
+            /packages/js/src/node.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Verify the signed comparison and its controls
+        working-directory: vate/reference/runtime-handoff-delayed-ticket/attempt-coverage
+        env:
+          VATE_AMEP_CHECKOUT: ${{ github.workspace }}/amep
+        run: |
+          node replay.mjs --amep "$VATE_AMEP_CHECKOUT"
+          node --test test_replay.mjs
+
   receiving-examples:
     uses: ./.github/workflows/receiving-examples.yml
 
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, receiving-examples]
+    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -863,6 +912,7 @@ jobs:
           STATUS_MIGRATION_RESULT: ${{ needs.post-admission-status-migration.result }}
           STATUS_UNSUPPORTED_RESULT: ${{ needs.post-admission-status-migration-unsupported.result }}
           HANDOFF_RESULT: ${{ needs.runtime-handoff.result }}
+          AMEP_HANDOFF_RESULT: ${{ needs.amep-handoff.result }}
           ADC_RESULT: ${{ needs.adc-fixed-pack.result }}
           RECEIVING_RESULT: ${{ needs.receiving-examples.result }}
           A2A_PURCHASE_RESULT: ${{ needs.a2a-purchase.result }}
@@ -876,6 +926,7 @@ jobs:
           test "$STATUS_MIGRATION_RESULT" = success
           test "$STATUS_UNSUPPORTED_RESULT" = success
           test "$HANDOFF_RESULT" = success
+          test "$AMEP_HANDOFF_RESULT" = success
           test "$ADC_RESULT" = success
           test "$RECEIVING_RESULT" = success
           test "$A2A_PURCHASE_RESULT" = success

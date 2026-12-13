@@ -1,0 +1,22 @@
+{
+  "live": "false",
+  "notificationItems": [
+    {
+      "NotificationRequestItem": {
+        "eventCode": "AUTHORISATION",
+        "pspReference": "8810000000000001",
+        "merchantAccountCode": "VateTestMerchant",
+        "merchantReference": "cart-session-41",
+        "amount": {
+          "value": 5000,
+          "currency": "JPY"
+        },
+        "success": "true",
+        "additionalData": {
+          "hmacSignature": "E1oRCtGHbtKhPGWll1HzBWo5VOSLXO8vcHg3LdduieA="
+        },
+        "eventDate": "2026-11-27T09:00:06Z"
+      }
+    }
+  ]
+}
