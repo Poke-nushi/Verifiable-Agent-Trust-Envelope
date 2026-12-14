@@ -1,0 +1,68 @@
+{
+  "derived_lookups": {
+    "lookups/encryption.jwk.json": {
+      "override": {
+        "key_ops": [
+          "deriveKey"
+        ],
+        "use": "enc"
+      },
+      "source": "lookups/same.jwk.json"
+    },
+    "lookups/thumbprint.json": {
+      "members": [
+        "crv",
+        "kty",
+        "x",
+        "y"
+      ],
+      "source": "lookups/same.jwk.json"
+    }
+  },
+  "extraction": "Exact ASCII bytes of input.status, without a trailing newline. No journal result fields are reader inputs.",
+  "lookup_key_sources": {
+    "lookups/different.jwk.json": "permit_authority",
+    "lookups/runtime.spki.pem": "initial_key",
+    "lookups/same.jwk.json": "initial_key"
+  },
+  "notices": [
+    {
+      "at": 1792713600,
+      "event_index": 3,
+      "field": "input.status",
+      "original": {
+        "path": "originals/status-3.jws",
+        "sha256": "5f236107cd5e4e47091be5904d10d94f8ed775acb15956bdac32caf10a7d4c41"
+      }
+    },
+    {
+      "at": 1792713601,
+      "event_index": 5,
+      "field": "input.status",
+      "original": {
+        "path": "originals/status-5.jws",
+        "sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678"
+      }
+    },
+    {
+      "at": 1792713602,
+      "event_index": 8,
+      "field": "input.status",
+      "original": {
+        "path": "originals/status-8.jws",
+        "sha256": "4d76248a4bd0f5f5838835809b41b0d87aae6154b134d5390c076244b9f66b18"
+      }
+    }
+  ],
+  "other_query_context": {
+    "path": "receiver/other-selection.json",
+    "sha256": "6d0b50fecea78a0c017cb9734f9481c0387f2c1cea57cbe9a570dc2f8973e2d1"
+  },
+  "selection": {
+    "path": "receiver/selection.json",
+    "sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28"
+  },
+  "source_commit": "1b4778d3752c56dc0e4ef4e1bc8f1b5877f40c09",
+  "source_journal": "reference/runtime-key-recovery/fixtures/journal-v1/journal.jsonl",
+  "source_journal_sha256": "0b78afadcd9152396a0da58d373f53cd9d3d4a651d28ffced7320f967eca2ddd"
+}

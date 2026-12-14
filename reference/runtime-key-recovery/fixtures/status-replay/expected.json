@@ -1,0 +1,191 @@
+{
+  "selected-sequence": {
+    "context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+    "exit": 0,
+    "input_sha256": "308446d759209f2336350cfe3fc289e047d66e15233f8ab717f623ec31ac9ea2",
+    "observations": [
+      {
+        "at": 1792713600,
+        "authenticated_header": {
+          "alg": "ES256",
+          "kid": "fixture-label",
+          "typ": "vate-recovery-key-status+jws"
+        },
+        "authenticated_payload": {
+          "context": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+          "expires_at": 1792713660,
+          "issued_at": 1792713600,
+          "runtime_key": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3",
+          "sequence": 1,
+          "state": "active"
+        },
+        "first_revocation_sha256": null,
+        "id": "event-3",
+        "original_sha256": "5f236107cd5e4e47091be5904d10d94f8ed775acb15956bdac32caf10a7d4c41",
+        "outcome": "active",
+        "signature": "valid"
+      },
+      {
+        "at": 1792713601,
+        "authenticated_header": {
+          "alg": "ES256",
+          "kid": "fixture-label",
+          "typ": "vate-recovery-key-status+jws"
+        },
+        "authenticated_payload": {
+          "context": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+          "expires_at": 1792713661,
+          "issued_at": 1792713601,
+          "runtime_key": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3",
+          "sequence": 2,
+          "state": "revoked"
+        },
+        "first_revocation_sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678",
+        "id": "event-5",
+        "original_sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678",
+        "outcome": "key_revoked",
+        "signature": "valid"
+      },
+      {
+        "at": 1792713602,
+        "authenticated_header": {
+          "alg": "ES256",
+          "kid": "fixture-label",
+          "typ": "vate-recovery-key-status+jws"
+        },
+        "authenticated_payload": {
+          "context": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+          "expires_at": 1792713662,
+          "issued_at": 1792713602,
+          "runtime_key": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3",
+          "sequence": 3,
+          "state": "active"
+        },
+        "first_revocation_sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678",
+        "id": "event-8",
+        "original_sha256": "4d76248a4bd0f5f5838835809b41b0d87aae6154b134d5390c076244b9f66b18",
+        "outcome": "key_revoked",
+        "signature": "valid"
+      }
+    ],
+    "operation_authorization": "not_evaluated",
+    "queries": [
+      {
+        "constraints": "compatible",
+        "first_revocation_sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678",
+        "format": "spki-pem",
+        "id": "same-spki",
+        "identity": "same",
+        "jwk_thumbprint_sha256": null,
+        "original_sha256": "842ad6d8b8eb2d47bc38fe6ca792d9ab39145b40f8f61652f8a83d9503c3dd31",
+        "revocation": "key_revoked",
+        "scope": "same",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": "runtime",
+        "spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      },
+      {
+        "constraints": "compatible",
+        "first_revocation_sha256": "dcb7ac0787fdda3cd519eb68b1992b13ea0aec07d2227a35a71adf199f04b678",
+        "format": "jwk",
+        "id": "same-jwk",
+        "identity": "same",
+        "jwk_thumbprint_sha256": "6d39ee101581d1048142384d1e80b9f08845a99b3d3f7ee16284e69a75c3b53f",
+        "original_sha256": "06cf6c17e5a118e3a91b564dead409e6c651406316442bcf76c1427cc7056bd3",
+        "revocation": "key_revoked",
+        "scope": "same",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": "runtime",
+        "spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      },
+      {
+        "constraints": "compatible",
+        "first_revocation_sha256": null,
+        "format": "jwk",
+        "id": "same-kid-different-key",
+        "identity": "different",
+        "jwk_thumbprint_sha256": "0d41c48e07d598f120bd2ad1d16bfbf1dad14b854bfaf57dcf37ec9d31a3b226",
+        "original_sha256": "481898e2658b02f0f5b7b82f60961c49ccfff73acb9fc513e954999ca8e5a292",
+        "revocation": "not_applied",
+        "scope": "same",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": "runtime",
+        "spki_sha256": "aca0c33d5c2ae6f30e64297631014f98481706b7a5265f88d4b7ff6a2648ab39"
+      },
+      {
+        "constraints": "compatible",
+        "first_revocation_sha256": null,
+        "format": "jwk",
+        "id": "same-key-other-role",
+        "identity": "same",
+        "jwk_thumbprint_sha256": "6d39ee101581d1048142384d1e80b9f08845a99b3d3f7ee16284e69a75c3b53f",
+        "original_sha256": "06cf6c17e5a118e3a91b564dead409e6c651406316442bcf76c1427cc7056bd3",
+        "revocation": "not_applied",
+        "scope": "outside",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": "status_authority",
+        "spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      },
+      {
+        "constraints": "compatible",
+        "first_revocation_sha256": null,
+        "format": "jwk",
+        "id": "same-key-other-context",
+        "identity": "same",
+        "jwk_thumbprint_sha256": "6d39ee101581d1048142384d1e80b9f08845a99b3d3f7ee16284e69a75c3b53f",
+        "original_sha256": "06cf6c17e5a118e3a91b564dead409e6c651406316442bcf76c1427cc7056bd3",
+        "revocation": "not_applied",
+        "scope": "outside",
+        "selected_context_sha256": "6d0b50fecea78a0c017cb9734f9481c0387f2c1cea57cbe9a570dc2f8973e2d1",
+        "selected_role": "runtime",
+        "spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      },
+      {
+        "constraints": "unresolved",
+        "first_revocation_sha256": null,
+        "format": "jwk-thumbprint",
+        "id": "thumbprint-only",
+        "identity": "unresolved",
+        "jwk_thumbprint_sha256": "6d39ee101581d1048142384d1e80b9f08845a99b3d3f7ee16284e69a75c3b53f",
+        "original_sha256": "f92e0df327c3fc4963cb475ceeafee10cc4e38c9d73862596b78bc3f6000bd99",
+        "revocation": "unresolved",
+        "scope": "same",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": "runtime",
+        "spki_sha256": null
+      },
+      {
+        "constraints": "incompatible",
+        "first_revocation_sha256": null,
+        "format": "jwk",
+        "id": "same-key-encryption-use",
+        "identity": "same",
+        "jwk_thumbprint_sha256": "6d39ee101581d1048142384d1e80b9f08845a99b3d3f7ee16284e69a75c3b53f",
+        "original_sha256": "f8a24956539b4a197af22e5b1a8520952e2c66615559e5d6b07f55e38bb7f010",
+        "revocation": "not_applied",
+        "scope": "same",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": "runtime",
+        "spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      },
+      {
+        "constraints": "compatible",
+        "first_revocation_sha256": null,
+        "format": "jwk",
+        "id": "scope-not-selected",
+        "identity": "same",
+        "jwk_thumbprint_sha256": "6d39ee101581d1048142384d1e80b9f08845a99b3d3f7ee16284e69a75c3b53f",
+        "original_sha256": "06cf6c17e5a118e3a91b564dead409e6c651406316442bcf76c1427cc7056bd3",
+        "revocation": "unresolved",
+        "scope": "unresolved",
+        "selected_context_sha256": "8519115ae5f91d96393880528cf05f925dc8649021da850ec71315dca4471f28",
+        "selected_role": null,
+        "spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3"
+      }
+    ],
+    "runtime_spki_sha256": "4786b24b4bc25c8bd49f3f2c05e90eeeeb2ab6c38c3f05cc8dfb6c4ebbbdf0c3",
+    "scope": "selected-notices-only",
+    "status_authority_spki_sha256": "feceb42232cb39abf4aeca80b7b9bc79e6cb3a5ea79a185d822ecd034cf75e7e",
+    "verified": true
+  }
+}

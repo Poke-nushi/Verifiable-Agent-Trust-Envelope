@@ -1,0 +1,12 @@
+{
+  "alg": "ES256",
+  "crv": "P-256",
+  "key_ops": [
+    "deriveKey"
+  ],
+  "kid": "fixture-label",
+  "kty": "EC",
+  "use": "enc",
+  "x": "o6D8GFbBSiTV9koqkYKU06Z9It5swcw8Csq5wLSxlYs",
+  "y": "mi75dgsG1SvoYIPkDZE5RaekdEYeFsOy5sQS5mgXv_E"
+}
