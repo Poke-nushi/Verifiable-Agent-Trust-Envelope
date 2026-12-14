@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, nullcontext, redirect_stdout
 import errno
+from functools import partial
 import hashlib
 import io
 import multiprocessing
@@ -25,7 +26,7 @@ from receiver import Receiver
 from recovery import ACTION_PROOF, Trust, checkpoint, decode, encode, possession, read_journal, sha, timestamp
 from run_example import Example, HISTORICAL, RESUMED, operation, run
 from contract import VerificationUnavailable, b64, safe_read, unb64
-from admission import make_permit
+from admission import make_permit, make_policy
 from demo_contract import encode as encode_operation
 
 
@@ -46,7 +47,7 @@ class ExampleSourceLinks(unittest.TestCase):
         root = Path(__file__).resolve().parent
         example = root / "README.md"
         vectors = root / "fixtures/recovery-comparison/README.md"
-        for doc, method in ((example, recovery.approval_claims), (example, Example.enrollment_input),
+        for doc, method in ((example, make_policy), (example, recovery.approval_claims), (example, Example.enrollment_input),
                             (example, Example.action_permit), (example, Example.submit_input),
                             (example, Receiver.export), (example, encode_operation), (vectors, encode_operation)):
             with self.subTest(document=doc, method=method.__name__):
@@ -75,6 +76,63 @@ class RecoveryTests(unittest.TestCase):
         grant = self.e.grant(self.revoke())
         self.assertEqual(self.e.enroll(grant)["outcome"], "replacement_registered")
         return grant
+
+    def test_invalid_receiver_policy_leaves_the_store_name_available(self):
+        selection = self.e.trust.data
+        policy = selection["policy"]
+        for invalid in (None, {}, {**policy, "extra": True}, {**policy, "policy_version": "2"},
+                        {**policy, "allowed_actions": []}, {**policy, "require_new_permit": 1},
+                        {**policy, "allowed_output_names": ["second.txt", "first.txt"]},
+                        {**policy, "allowed_output_names": ["first.txt", "first.txt"]},
+                        {**policy, "allowed_output_names": ["../first.txt"]},
+                        {**policy, "allowed_output_names": [{}]}):
+            with self.subTest(policy=invalid), tempfile.TemporaryDirectory() as tmp:
+                trust = Trust(encode({**selection, "policy": invalid}))
+                with self.assertRaisesRegex(ValueError, "receiver policy"):
+                    Receiver.create(Path(tmp) / "receiver", trust, clock=self.e.clock)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_empty_output_allowlist_denies_the_operation(self):
+        selection = self.e.trust.data
+        selection["policy"]["allowed_output_names"] = []
+        destination = self.root / "new-store"
+        self.e.trust = Trust(encode(selection))
+        self.e.receiver = Receiver.create(destination, self.e.trust, clock=self.e.clock)
+        self.e.publish_status("runtime", "active", 1)
+        self.assertEqual(self.e.submit("runtime")["outcome"], "action_not_allowed")
+        self.assertEqual(list((destination / "sandbox").iterdir()), [])
+
+    def test_old_policy_error_preserves_refusal_and_revocation_but_blocks_new_work(self):
+        e = self.e
+        selection = e.trust.data
+        selection["policy"]["allowed_output_names"].reverse()
+        e.trust = Trust(encode(selection))
+        # Reproduce the earlier writer with only the live policy check disabled.
+        with patch.object(receiver, "check_receiver_policy"):
+            e.receiver = Receiver.create(self.root / "old-store", e.trust, clock=e.clock)
+            e.publish_status("runtime", "active", 1)
+            ticket = e.receiver.challenge("operation")
+            permit = e.action_permit(ticket, "runtime", e.operation)
+            request = e.submit_input(ticket, "runtime", e.operation, permit)
+            self.assertEqual(e.receiver.submit(*request)["outcome"], "action_permit_invalid")
+            revocation = e.notice("runtime", "revoked", 2)
+            enrollment = e.enrollment_input(e.receiver.challenge("recovery"), e.grant(revocation))
+            original, earlier = e.export("old-refusal")
+
+        self.assertTrue(read_journal(original, e.trust, earlier)["verified"])
+        e.restart()
+        self.assertEqual(e.receiver.notify(revocation)["outcome"], "key_revoked")
+        _, before = e.export("revoked")
+        for call, args in ((e.receiver.challenge, ("operation",)), (e.receiver.challenge, ("recovery",)),
+                           (e.receiver.submit, request), (e.receiver.recover, enrollment)):
+            with self.subTest(method=call.__name__), self.assertRaisesRegex(ValueError, "receiver policy"):
+                call(*args)
+        path, after = e.export("after")
+        self.assertEqual(after, before)
+        report = read_journal(path, e.trust, after, earlier=earlier)
+        self.assertEqual(report["generations"][0]["revocation_sha256"], sha(revocation.encode()))
+        self.assertEqual(report["operations"], {})
+        self.assertEqual(list((e.receiver.root / "sandbox").iterdir()), [])
 
     def test_repeated_approval_and_permit_have_one_verdict_across_restart(self):
         e = self.e
@@ -458,6 +516,7 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(receiver, "exclusive_write", fail_second):
             response = self.e.submit("runtime")
         self.assertEqual(response["outcome"], "accepted_effect_unknown")
+        self.assertEqual(response["effect_failure_stage"], "write_or_readback")
         rev = self.e.publish_status("runtime", "revoked", 2)
         self.e.receiver.notify(rev)
         self.e.enroll(self.e.grant(rev))
@@ -469,10 +528,94 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(retry["receipt_sha256"], recovery.sha(recovery.unb64(retry["admission_receipt"])))
         path, pin = self.e.export("partial")
         report = read_journal(path, self.e.trust, pin)
+        self.assertNotIn(b"effect_failure_stage", path.read_bytes())
+        self.assertNotIn(b"effect_failure_stage", encode(report))
         record = report["operations"]["resumed-work"]
         self.assertEqual(record["outcome"], "accepted_effect_unknown")
         self.assertEqual(record["receipt_sha256"], response["receipt_sha256"])
         self.assertEqual([p.name for p in (self.e.receiver.root / "sandbox" / "resumed-work").iterdir()], ["first.txt"])
+
+    def test_mismatched_readback_is_not_an_append_failure(self):
+        self.e.publish_status("runtime", "active", 1)
+        read = receiver.safe_read
+
+        def wrong_file(path, limit):
+            return b"different bytes" if path.name == "second.txt" else read(path, limit)
+
+        with patch.object(receiver, "safe_read", wrong_file):
+            response = self.e.submit("runtime")
+        self.assertEqual(response["outcome"], "accepted_effect_unknown")
+        self.assertEqual(response["effect_failure_stage"], "write_or_readback")
+        path, pin = self.e.export("mismatch")
+        self.assertEqual(read_journal(path, self.e.trust, pin)["operations"]["resumed-work"]["outcome"],
+                         "accepted_effect_unknown")
+
+    def test_failed_effect_insert_preserves_acceptance(self):
+        self.e.publish_status("runtime", "active", 1)
+        # In format 2 the effect immediately follows the committed acceptance.
+        with closing(sqlite3.connect(self.e.receiver.root / "receiver.sqlite3")) as db:
+            db.execute("CREATE TRIGGER fail_effect BEFORE INSERT ON journal "
+                       "WHEN (SELECT accepted_operation FROM journal WHERE id = NEW.id - 1) IS NOT NULL "
+                       "BEGIN SELECT RAISE(ABORT, 'simulated effect insert failure'); END")
+            response = self.e.submit("runtime")
+            db.execute("DROP TRIGGER fail_effect")
+        self.check_interrupted_effect(response, expected_replay="accepted_effect_unknown")
+
+    def test_effect_commit_interrupted_before_cache_update(self):
+        self.e.publish_status("runtime", "active", 1)
+
+        class InterruptedCommit(sqlite3.Connection):
+            def commit(self):
+                row = self.execute("SELECT original FROM journal ORDER BY id DESC LIMIT 1").fetchone()
+                super().commit()
+                if decode(row[0])["kind"] == "effect":
+                    raise sqlite3.OperationalError("effect committed before cache update")
+
+        with patch("receiver.sqlite3.connect", partial(sqlite3.connect, factory=InterruptedCommit)):
+            response = self.e.submit("runtime")
+        # The first retry must rebuild from the journal without an intervening export or restart.
+        self.assertIsNone(self.e.receiver._history)
+        self.check_interrupted_effect(response, expected_replay="effect_observed")
+
+    def test_lost_acknowledgement_preserves_committed_effect(self):
+        self.e.publish_status("runtime", "active", 1)
+        append = self.e.receiver._append
+
+        def lose_acknowledgement(kind, data):
+            result = append(kind, data)
+            if kind == "effect":
+                raise sqlite3.OperationalError("lost acknowledgement after commit")
+            return result
+
+        with patch.object(self.e.receiver, "_append", lose_acknowledgement):
+            response = self.e.submit("runtime")
+        self.check_interrupted_effect(response, expected_replay="effect_observed")
+
+    def check_interrupted_effect(self, response, *, expected_replay):
+        self.assertEqual(response["outcome"], "accepted_effect_unknown")
+        self.assertEqual(response["effect_failure_stage"], "journal_append")
+        key = self.e.operation["operation_key"]
+        target = self.e.receiver.root / "sandbox" / key
+        self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()},
+                         {f["name"]: f["text"].encode() for f in self.e.operation["target"]["files"]})
+        for restart in (False, True):
+            with self.subTest(restart=restart):
+                if restart:
+                    self.e.restart()
+                with patch.object(self.e.receiver, "_write_files", side_effect=AssertionError("repeated write")):
+                    retry = self.e.submit("runtime")
+                self.assertEqual(retry["outcome"], "operation_already_accepted")
+                self.assertNotIn("effect_failure_stage", retry)
+                self.assertEqual(retry["first_receipt_sha256"], response["receipt_sha256"])
+                self.assertEqual(retry["receipt_sha256"], sha(unb64(retry["admission_receipt"])))
+                self.assertNotEqual(retry["receipt_sha256"], response["receipt_sha256"])
+        path, pin = self.e.export(key)
+        report = read_journal(path, self.e.trust, pin)
+        self.assertNotIn(b"effect_failure_stage", path.read_bytes())
+        self.assertNotIn(b"effect_failure_stage", encode(report))
+        record = report["operations"][key]
+        self.assertEqual(record["outcome"], expected_replay)
+        self.assertEqual(record["receipt_sha256"], response["receipt_sha256"])
 
     def test_unsupported_verification_does_not_consume_registration(self):
         grant = self.e.grant(self.revoke())

@@ -43,6 +43,15 @@ Repeat for each `retry_events` entry. The complete journal line and its newline
 are outside this digest. For `first_receipt_sha256`, hash the Base64-decoded
 receipt bytes directly.
 
+To reproduce `revocation_sha256` in `mapping.json`, compute SHA-256 over the
+first signed revocation the receiver adopted for the old key.
+
+- In `refused` (journal `index` 3) and `accepted-unknown` (journal `index` 5),
+  hash the ASCII bytes of the `input.status` string.
+- In `cutover`, find the `status` event with `id` 6 in the
+  [migration export](cutover/receiver/migration-export.json). Base64-decode
+  its `body.raw` value and hash the decoded bytes.
+
 The checker verifies these event roles, the registration's status reference,
 the original receipt, the revocation bound by the approval and the retry
 references against the journals. It compares the mapped operation digest with
