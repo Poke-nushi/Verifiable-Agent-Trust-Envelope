@@ -51,7 +51,11 @@ If OpenSSL lacks ML-DSA-65 support, the command returns `algorithm_unsupported` 
 
 In both scenarios the receiver selects separate ML-DSA-65 keys for status, recovery approval and action permits. The successor signs its registration and operation challenges with ML-DSA-65. In `cutover`, the receiver also verifies ES256 signatures from the earlier history and recognizes the old key when it proves possession again. That key's requests still get `key_revoked`. The admission receipts are unsigned.
 
-The `cutover` importer requires exactly two submitted attempts for the same operation. Each must have its own status pull and recorded refusal. An unused challenge adds no attempt. A third submission that consumed a challenge rules out import even if the provider stopped before recording its decision. The earlier export must show no acceptance or observed files. The second pull supplies a fresh `active` notice after the revocation. Before verifying signatures, the reader checks these recorded outcomes and that the recovery journal opens at or after the last recorded predecessor time. Import requires successful replay under the earlier policy.
+The `cutover` importer requires exactly two submissions of the same operation because this scenario uses one status pull per attempt. The first establishes revocation. The second shows that a fresh `active` notice after cutover leaves the old key revoked. The provider must refuse both submissions with reason `revoked`. The export must show no acceptance or observed files. An unused challenge adds no attempt. A third submission that consumed a challenge rules out import even if the provider stopped before recording its decision.
+
+The earlier policy must preselect the successor status signer. The importer accepts only `initialized`, `clock`, `challenge`, `consumed`, `status` and `decision` events and rejects clock rollback. The reader checks the recorded history and opening time before verifying signatures. Import requires successful replay under the earlier policy.
+
+The earlier export must have `registration` set to `null` and contain no `key_registration` event, even one recording a refusal. In `preselected` mode the provider declines registration requests without recording them. The export therefore cannot tell you whether anyone tried to register a key.
 
 The receiver retains the original export digest and the digests of its earlier selection, status policy and store anchor in the new `selection.json`. The first journal entry carries the export and anchor. The reader replays both decisions under the original policy and checks the agent, runtime, old key, receiver, provider, resource and file policy across the handover. The recovery selection explicitly chooses the earlier ML-DSA-65 status signer for its new role. The checkpoint covers the earlier store up to export time.
 
@@ -76,6 +80,21 @@ Use `--migration-export` with a journal that contains the replacement registrati
 
 On success, `cutover_revocation.notice_sha256` is computed from the exact signed notice bytes in the retained export. The matching `approved_revocation_sha256` comes from the approval verified under the receiver's chosen recovery key. For the ML-DSA-65-only run, set `case_dir="$work_dir/post-cutover"` and use the [four-file replay](#verify-a-copied-journal).
 
+### Read the predecessor report
+
+On a successful `cutover` replay, `read_journal.py` reports `verified_replay` in `predecessor.verification`. If verification cannot finish (exit code 2), the command omits `predecessor` from its output.
+
+[`check_predecessor()`](predecessor.py) returns `structure_only` to its caller. This internal result lets the reader detect contradictions even when signature verification is unavailable. Only [`verify_predecessor()`](predecessor.py) returns `verified_replay`. The live receiver and a successful journal report require that replay. A recipient must repeat the checks against its own retained inputs. Copying the label cannot establish a revocation or authorize work.
+
+| Fields in `predecessor` | How the receiver uses them |
+| --- | --- |
+| `revocation_sha256` | Keep the old key revoked and require the recovery approval to name the exact first adopted signed revocation. |
+| `last_checked_at` | Open the new journal at or after the latest recorded check or challenge creation time in the earlier store. |
+| `operation_key`, `operation_sha256` | Before first acceptance under that ID, match the new operation against the digest of the earlier effective instruction. |
+| `profile`, `store_id`, `evidence_sha256`, `runtime_key` | Identify the migration profile, earlier store, pinned export and old key checked at import. |
+| `decision_reasons`, `observed_files` | Check eligibility at import. Both decisions must be `revoked` and the file count must be zero. |
+| `admission_sha256`, `later_active_sha256` | Locate the original admission receipt and later signed notice for inspection. These digests have no role in later decisions. |
+
 ## Compare two histories with no output files
 
 Run the same operation through two ML-DSA-65 key replacements:
@@ -92,13 +111,19 @@ Both cases use `resumed-work` and identical file names and text. Both have zero 
 | `refused` | Revocation prevents acceptance; the writer is never called. | First acceptance, one completed write operation, two files. | Already accepted; no further write. |
 | `accepted-unknown` | Acceptance commits, then a synthetic fault stops the writer before its first write. | Already accepted; no write. The result stays unknown. | Already accepted; the same unknown result and first receipt remain. |
 
-The harness knows where it injected the fault. The receiver can establish acceptance from its journal but cannot infer absence of an external effect from missing observations. It keeps `accepted_effect_unknown` for the second case. Each case's `RESULT.json` separates the harness's writer-call counts from the verified journal report. The retry response's receipt is checked against that response; the operation summary retains the first acceptance's receipt.
+The harness knows where it injected the fault. The receiver can establish acceptance from its journal but cannot infer absence of an external effect from missing observations. It keeps `accepted_effect_unknown` for the second case.
+
+In each case's `RESULT.json`, `steps` holds the receiver's live responses. For `accepted-unknown`, `steps.initial.effect_failure_stage` identifies the stage that failed. The verified journal report in `replay` excludes that diagnostic and the harness's writer-call counts. The harness checks the retry receipt against the digest in `steps.retry.receipt_sha256`. The operation summary retains the digest of the first acceptance's receipt.
 
 The [fixed comparison set](fixtures/recovery-comparison/README.md) includes both histories, an ES256-to-ML-DSA-65 recovery, two historical-key cases and two swapped-input controls. It provides original bytes, receiver-selected inputs, an event mapping and explicit expected results for another implementation to compare.
 
 ## What authorizes recovery
 
 The example fixes the agent and runtime identifiers used by the file-writing demo. In `selection.json`, the receiver selects the provider, resource, initial public key, action policy and three distinct authority keys. One authority signs key status, one signs recovery approvals and one signs action permits. The operator chooses who controls those authorities. Recovery assumes the operator still trusts the agent's runtime. Re-establishing trust in a compromised host requires a separate decision.
+
+Use [`make_policy()`](../post-admission-revocation-sample/reference/execution-evidence-demo/admission.py#L33) to build the file-set policy. List each permitted file name once in `policy.allowed_output_names`, in ascending order. An empty list denies all file operations. If the policy is invalid, `Receiver.create()` raises a `ValueError` identifying the receiver policy before creating a store.
+
+An older store with an invalid policy can contain an `action_permit_invalid` refusal even when the permit signature is valid. Keep the original selection for replay. You can reopen the store to record signed status notices with `notify()` and export its history. The receiver raises a policy error on `challenge()`, `recover()` and `submit()` before recording new requests.
 
 When calling `Receiver.create()` directly, give it a new store name under a writable, searchable directory. On Linux and macOS filesystems with exclusive rename, those permissions suffice. The fallback locks the parent directory and also needs read permission on it.
 
@@ -140,7 +165,18 @@ The receiver accepts PEM public keys and compact signatures as ASCII text. An op
 
 One stable operation ID can be accepted once across both key generations. Acceptance commits before the receiver writes to the filesystem. A crash after acceptance can leave the effect unknown, including a partial file set. A retry with the replacement key preserves that uncertainty and cannot repeat the effect.
 
-In format 2, the receiver holds its lock from acceptance through file read-back. The journal can record one `effect` for that operation immediately after the accepting `submit`, in the same receiver instance. An intervening restart or other event rules out that link. If the observation is missing, the reader reports `accepted_effect_unknown`. Format 1 keeps its original reference checks without the adjacency requirement.
+### Investigate an unknown effect
+
+If `submit()` returns `accepted_effect_unknown`, its live response includes `effect_failure_stage`. This diagnostic stays outside the journal and the verified report. A crash can leave no live response at all.
+
+| Stage | What to check |
+| --- | --- |
+| `write_or_readback` | The receiver could not confirm the complete permitted file set. Inspect the sandbox for missing, partial or mismatched output. |
+| `journal_append` | The receiver read back the exact permitted bytes, then encountered an error recording the effect. The commit may have succeeded. [Export and replay the journal](#verify-a-copied-journal) to check. |
+
+In format 2, the receiver holds its lock through the attempt to record the effect. The reader reports `effect_observed` only when a matching `effect` immediately follows the accepting `submit` in the same receiver instance. With no such record it derives `accepted_effect_unknown` from the acceptance alone. Once a restart or another event intervenes, a later inspection cannot fill that gap. Neither diagnostic permits a second execution. Format 1 keeps its original reference checks without the adjacency requirement.
+
+### Check a retry
 
 On `operation_already_accepted`, the live response gives both receipt hashes. `receipt_sha256` covers the response's Base64-decoded `admission_receipt`. `first_receipt_sha256` identifies the first acceptance for the submitted operation ID. To check that reference against the retained journal, compare it with `operations[operation_key].receipt_sha256` in the reader's report.
 
@@ -152,7 +188,7 @@ For a byte comparison, [encode each operation](../post-admission-revocation-samp
 
 ## Verify a copied journal
 
-Call [`checkpoint = receiver.export(journal_path)`](receiver.py#L261) on the running receiver. Opening another receiver on the same store starts a new instance and expires the previous instance's challenges. The export contains signed inputs and file contents and is created with mode `0600`, subject to the process umask.
+Call [`checkpoint = receiver.export(journal_path)`](receiver.py#L283) on the running receiver. Opening another receiver on the same store starts a new instance and expires the previous instance's challenges. The export contains signed inputs and file contents and is created with mode `0600`, subject to the process umask.
 
 For independent review, use a trusted copy of the chosen `selection.json` and checkpoints from the receiver. The example keeps all four files together. If you receive them this way, match the selection and checkpoints against copies you obtained independently of the journal. A checkpoint saved before recovery lets you check that the later history still contains the exact earlier bytes, including the earlier action's receipt.
 

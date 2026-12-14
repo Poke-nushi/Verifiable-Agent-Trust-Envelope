@@ -21,10 +21,10 @@ from contract import VerificationUnavailable, b64, sha, unb64
 from migration_demo import one as run_status_scenario
 from migration_provider import open_provider
 from migration_fixture import IssuanceUnavailable, PqKeys, ml_dsa_test_capability
-from predecessor import predecessor_pins, verify_predecessor
+from predecessor import check_predecessor, predecessor_pins, verify_predecessor
 from read_migration_evidence import ReaderUnsupported, read_selection, verify as verify_migration
 from legacy_selection import decoded_fingerprint, known_key
-from status_migration import ES, PQ, legacy_compact, parse_jws, public_key
+from status_migration import ES, PQ, REGISTRATION_TYP, STATUS_PURPOSE, legacy_compact, parse_jws, public_key
 from test_revocation import check_named_curve_generation
 
 HERE = Path(__file__).resolve().parent
@@ -461,6 +461,7 @@ class SavedRecoveryJournals(unittest.TestCase):
                 ("registration", lambda b: b.update(registration={})),
                 ("assessment", lambda b: body(b, "status").update(assessment=None)),
                 ("notice", lambda b: body(b, "status")["assessment"].update(notice=None)),
+                ("signature list", lambda b: body(b, "status")["assessment"].update(signatures=None)),
                 ("sequence", lambda b: body(b, "status")["assessment"]["notice"].pop("sequence")),
             ):
                 changed = deepcopy(bundle)
@@ -470,10 +471,83 @@ class SavedRecoveryJournals(unittest.TestCase):
                 submitted = {**originals, "evidence": b64(raw)}
                 with self.subTest(field=name):
                     with self.assertRaises(ValueError):
+                        check_predecessor(selection, submitted)
+                    with self.assertRaises(ValueError):
                         verify_predecessor(selection, submitted)
                     with self.assertRaises(ValueError):
                         Receiver.create(destination, Trust(encode(selection)), predecessor=submitted)
                     self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_post_cutover_receiver_rejects_unsorted_policy_before_verification(self):
+        case = HERE / "fixtures/pq-before-recovery/post-cutover"
+        selection = decode((case / "selection.json").read_bytes())
+        selection["policy"]["allowed_output_names"].reverse()
+        with tempfile.TemporaryDirectory() as tmp, patch("contract.OPENSSL", None):
+            with self.assertRaisesRegex(ValueError, "receiver policy.*allowed_output_names"):
+                Receiver.create(Path(tmp) / "store", Trust(encode(selection)))
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_cutover_limits_events_before_delegating_to_the_migration_reader(self):
+        case = HERE / "fixtures/pq-before-recovery/cutover"
+        selection = decode((case / "selection.json").read_bytes())
+        originals = decode((case / "before-recovery.jsonl").read_bytes())["input"]["predecessor"]
+        bundle = decode(unb64(originals["evidence"]))
+        # Even if the earlier reader learns new events, this importer's scope stays fixed.
+        with patch("predecessor.check_inputs", side_effect=AssertionError("unexpected structural replay")), \
+                patch("predecessor.verify", side_effect=AssertionError("unexpected signature replay")):
+            for kind in ("future_event", "key_registration", "registration_summary"):
+                changed = deepcopy(bundle)
+                if kind == "registration_summary":
+                    changed["registration"] = {}
+                else:
+                    changed["events"].append({"id": len(changed["events"]) + 1, "kind": kind, "body": {}})
+                raw = encode(changed)
+                selection["predecessor"]["evidence_sha256"] = sha(raw)
+                for reader in (check_predecessor, verify_predecessor):
+                    with self.subTest(kind=kind, reader=reader.__name__), self.assertRaises(ValueError):
+                        reader(selection, {**originals, "evidence": b64(raw)})
+
+    @unittest.skipUnless(CAPABLE, "requires migration signature replay")
+    def test_cutover_requires_verified_replay_without_any_registration(self):
+        case = HERE / "fixtures/pq-before-recovery/cutover"
+        selection = decode((case / "selection.json").read_bytes())
+        originals = decode((case / "before-recovery.jsonl").read_bytes())["input"]["predecessor"]
+        raw = unb64(originals["evidence"])
+        bundle = decode(raw)
+        verified = verify_migration(raw, unb64(bundle["selection"]), unb64(bundle["status_policy"]),
+                                    unb64(originals["anchor"]))
+        for changes in ({"verified": False}, {"raw_sha256": "0" * 64}, {"registration": None},
+                        {"registration": {"registered": True, "outcomes": []}},
+                        {"registration": {"registered": 0, "outcomes": []}},
+                        {"registration": {"registered": False, "outcomes": ["refused"]}}):
+            with self.subTest(changes=changes), patch("predecessor.verify", return_value={**verified, **changes}):
+                with self.assertRaises(ValueError):
+                    verify_predecessor(selection, originals)
+        conditional = check_predecessor(selection, originals)
+        self.assertEqual(conditional["verification"], "structure_only")
+        self.assertEqual(verify_predecessor(selection, originals), {**conditional, "verification": "verified_replay"})
+
+    def test_structural_predecessor_cannot_open_a_store_or_complete_replay(self):
+        case = HERE / "fixtures/pq-before-recovery/cutover"
+        trust = Trust((case / "selection.json").read_bytes())
+        path = case / "before-recovery.jsonl"
+        opened = decode(path.read_bytes())
+        originals = opened["input"]["predecessor"]
+        pin = decode((case / "before-recovery.checkpoint.json").read_bytes())
+        for failure in (ReaderUnsupported(PQ), VerificationUnavailable("timeout")):
+            with self.subTest(failure=failure), patch("recovery.verify_predecessor", side_effect=failure):
+                replay = recovery._JournalReplay(trust)
+                replay.check(opened)
+                self.assertEqual(replay.predecessor["verification"], "structure_only")
+                with self.assertRaises(type(failure)):
+                    replay.finish()
+        with tempfile.TemporaryDirectory() as tmp, patch("recovery.verify_predecessor", check_predecessor):
+            destination = Path(tmp) / "receiver"
+            with self.assertRaisesRegex(ValueError, "predecessor"):
+                Receiver.create(destination, trust, predecessor=originals, clock=lambda: opened["at"])
+            self.assertFalse(destination.exists())
+            with self.assertRaisesRegex(ValueError, "predecessor"):
+                read_journal(path, trust, pin)
 
     def test_export_input_errors_precede_verifier_failure(self):
         fixtures = HERE / "fixtures/pq-before-recovery"
@@ -836,6 +910,7 @@ class SavedRecoveryJournals(unittest.TestCase):
                 generation, = report["generations"]
                 self.assertEqual((generation["algorithm"], generation["revocation_sha256"]), (algorithm, revocation))
                 if case == "cutover":
+                    self.assertEqual(report["predecessor"]["verification"], "verified_replay")
                     self.assertEqual(report["predecessor"]["decision_reasons"], ["revoked", "revoked"])
                     self.assertEqual(report["operations"], {})
                 else:
@@ -1008,6 +1083,7 @@ class RecoveryJournals(unittest.TestCase):
         source = decode((path / "status-migration/evidence.json").read_bytes())
         report = self.runs["cutover"]["replay"]
         evidence = report["predecessor"]
+        self.assertEqual(evidence["verification"], "verified_replay")
         self.assertEqual(evidence["evidence_sha256"], sha((path / "status-migration/evidence.json").read_bytes()))
         self.assertEqual(source["store_id"], evidence["store_id"])
         self.assertEqual(source["observation"]["files"], [])
@@ -1126,6 +1202,30 @@ class RecoveryJournals(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "before predecessor"):
             Receiver.create(empty, Trust(encode(selected)), predecessor=originals, clock=lambda: now - 100)
         self.assertFalse(empty.exists())
+
+    def test_preselected_signer_declines_registration_without_changing_the_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            example = PqExample(root, root, "cutover")
+            source = root / "status-migration"
+            provider = open_provider(source, clock=example.clock)
+            before = (source / "evidence.json").read_bytes()
+
+            # A signed request cannot enable registration under the preselected policy.
+            keys = PqKeys(root, roles=("registrar", "alternate"))
+            offered = keys.items["alternate"]
+            claims = {**provider.policy.registration_scope(), "purpose": STATUS_PURPOSE, "successor": offered["key"],
+                      "not_before": example.clock(), "expires_at": example.clock() + 60}
+            statement = keys.jws(encode(claims), "registrar", REGISTRATION_TYP)
+            self.assertEqual(provider.register(statement, offered["public_pem"]),
+                             {"status": "declined", "reason": "registration_not_enabled"})
+
+            provider.export(root / "after.json")
+            after = (root / "after.json").read_bytes()
+            self.assertEqual(after, before)
+            originals = {"evidence": b64(after), "anchor": b64((source / "anchor.json").read_bytes())}
+            report = verify_predecessor(example.trust.data, originals)
+            self.assertEqual(report["verification"], "verified_replay")
 
     def test_unused_challenge_and_consumed_unfinished_attempt_at_cutover(self):
         with tempfile.TemporaryDirectory() as tmp:

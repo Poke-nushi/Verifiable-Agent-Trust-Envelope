@@ -15,10 +15,11 @@ import tempfile
 import time
 import uuid
 
-from recovery import (JOURNAL_FORMAT, MAX_EVENT, History, authenticate, b64,
+from recovery import (JOURNAL_FORMAT, MAX_EVENT, History, authenticate, b64, check_file_readback,
                       check_request_input, checkpoint, decode, encode, exact, need, replay_event)
+from admission import make_policy
 from contract import VerificationUnavailable, exclusive_write, safe_read
-from demo_contract import validate_operation
+from demo_contract import FILE_RE, validate_operation
 from read_migration_evidence import ReaderUnsupported
 
 SCHEMA = """
@@ -62,10 +63,23 @@ def try_rename_exclusive(staged, root):
     raise OSError(error, os.strerror(error), root)
 
 
+def check_receiver_policy(policy):
+    """Check the pinned file-set policy before new work. Replay keeps the original decision rules."""
+    need(isinstance(policy, dict), "invalid receiver policy")
+    names = policy.get("allowed_output_names")
+    need(isinstance(names, list) and all(isinstance(name, str) and FILE_RE.fullmatch(name) for name in names)
+         and names == sorted(set(names)), "invalid receiver policy field allowed_output_names")
+    need(type(policy.get("require_new_permit")) is bool, "invalid receiver policy field require_new_permit")
+    expected = make_policy(require_new_permit=policy["require_new_permit"])
+    expected["allowed_output_names"] = names
+    need(policy == expected, "unsupported receiver policy")
+
+
 class Receiver:
     """The application supplies its own selection and retained store anchor on reopen."""
     @classmethod
     def create(cls, root, trust, *, clock=None, predecessor=None):
+        check_receiver_policy(trust.data["policy"])
         need(trust.has_predecessor == (predecessor is not None), "predecessor required by selection or unexpected")
         root = root.absolute()
         parent = root.parent.resolve(strict=True)
@@ -188,6 +202,8 @@ class Receiver:
             return self._append(kind, data)
 
     def challenge(self, purpose):
+        # Older stores can still record revocations and export their original history.
+        check_receiver_policy(self.trust.data["policy"])
         return self._record("challenge", {"boot": self.boot, "purpose": purpose, "nonce": str(uuid.uuid4())})
 
     def notify(self, signed_status):
@@ -209,6 +225,8 @@ class Receiver:
             return None
 
     def _request(self, kind, data):
+        # A caller can submit a nonce without asking this instance for a challenge.
+        check_receiver_policy(self.trust.data["policy"])
         # The caller holds the directory lock across both commits. A verified
         # status survives an unusable ticket, an unrelated verifier outage or a
         # later request transaction that rolls back.
@@ -234,12 +252,16 @@ class Receiver:
                 return result
             # Acceptance is already durable. No recovery, retry or export repeats these writes.
             receipt_sha256 = result["receipt_sha256"]
+            stage = "write_or_readback"
             try:
                 files = self._write_files(operation)
+                check_file_readback(operation, files)
+                stage = "journal_append"
                 effect = self._append("effect", {"operation_key": operation["operation_key"], "nonce": nonce,
                                                  "receipt_sha256": receipt_sha256, "file_bytes": files})
             except (OSError, ValueError, sqlite3.Error, VerificationUnavailable, ReaderUnsupported):
-                effect = {"outcome": "accepted_effect_unknown"}
+                # The append may have committed. Only replay can establish a recorded effect.
+                effect = {"outcome": "accepted_effect_unknown", "effect_failure_stage": stage}
             return {**effect, "receipt_sha256": receipt_sha256}
 
     def _write_files(self, operation):

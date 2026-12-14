@@ -151,9 +151,13 @@ confidentiality are not covered. The profile is local to this sample; it adds
 no algorithm to the AL2 conformance corpus or the common schemas.
 
 The separate [execution-key recovery example](../reference/runtime-key-recovery/README.md#recover-with-an-ml-dsa-65-execution-key)
-imports one status-migration history. Two pulls yield an ES256 revocation and
-a later, higher-sequence ML-DSA-65 active notice for the same key. Both attempts
-at the same file operation were refused, and the receiver observed no files.
+requires exactly two submissions of the same file operation in the imported
+status-migration history. In this scenario the provider pulls status once
+per submission. The first pull establishes an ES256 revocation. The second
+shows that a higher-sequence ML-DSA-65 active notice for the same key leaves
+it revoked. The count alone establishes neither revocation nor nonexecution.
+The provider refused both submissions with reason `revoked`, and the
+receiver observed no files.
 For the imported ID, the receiver verifies a fresh permit bound to the
 replacement ML-DSA-65 key and compares the complete file instruction with
 the verified original before accepting it. Other retry histories and push-only

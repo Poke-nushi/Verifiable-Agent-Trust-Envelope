@@ -23,7 +23,7 @@ from contract import (VerificationUnavailable, b64, decode, encode, exact, integ
 from status_migration import (ES, PQ, P256_ORDER, PQ_SIGNATURE_BYTES, check_es256_scalars,
                               parse_jws, pq_verify, public_key)
 from read_migration_evidence import ReaderUnsupported
-from predecessor import PREDECESSOR_PINS, check_predecessor, verify_predecessor
+from predecessor import PREDECESSOR_PINS, STRUCTURE_ONLY, VERIFIED_REPLAY, check_predecessor, verify_predecessor
 from admission import evaluate
 from demo_contract import RUNTIME
 
@@ -264,6 +264,11 @@ def check_observation(data, key, source, index):
              integer(data["status_event"]) == source.index == index - 1, "unbound status observation")
 
 
+def check_file_readback(operation, files):
+    expected = {f["name"]: b64(f["text"].encode("utf-8")) for f in operation["target"]["files"]}
+    need(files == expected, "file read-back differs from permitted action")
+
+
 def link_effect(data, acceptances, completed, required_index):
     exact(data, {"operation_key", "nonce", "receipt_sha256", "file_bytes"})
     op = data["operation_key"]
@@ -273,14 +278,15 @@ def link_effect(data, acceptances, completed, required_index):
          data["receipt_sha256"] == accepted["receipt_sha256"], "unbound or repeated effect")
     if required_index is not None:
         need(accepted["index"] == required_index, "effect must immediately follow its acceptance")
-    expected = {f["name"]: b64(f["text"].encode("utf-8")) for f in accepted["operation"]["target"]["files"]}
-    need(data["file_bytes"] == expected, "file read-back differs from permitted action")
+    check_file_readback(accepted["operation"], data["file_bytes"])
     completed.add(op)
-    return {"outcome": "effect_observed", "files": sorted(expected)}
+    return {"outcome": "effect_observed", "files": sorted(data["file_bytes"])}
 
 
 class _Decisions:
     """Recompute enrollment, decisions and consumed operations in receipt order."""
+    allow_structural_predecessor = False
+
     def __init__(self, trust):
         self.trust = trust
         self.store_id = None
@@ -483,6 +489,10 @@ class _Decisions:
                                                    self.store_id, self.boots)
             if "predecessor" in data:
                 previous = checked["predecessor"]
+                verification = previous.get("verification")
+                need(verification == VERIFIED_REPLAY or
+                     (self.allow_structural_predecessor and verification == STRUCTURE_ONLY),
+                     "predecessor replay required")
                 need(now >= previous["last_checked_at"], "recovery starts before predecessor checkpoint")
                 self.statuses[self.trust.initial] = KeyStatus(revoked_by=previous["revocation_sha256"])
                 self.predecessor = previous
@@ -530,6 +540,7 @@ class _Decisions:
                            "outcome": "effect_observed" if op in self.completed else "accepted_effect_unknown"}
                       for op, v in self.accepted.items()}
         if self.predecessor is not None:
+            need(self.predecessor.get("verification") == VERIFIED_REPLAY, "predecessor replay required")
             op = self.predecessor["operation_key"]
             if op in operations:
                 operations[op]["operation_sha256"] = sha(encode(self.accepted[op]["operation"]))
@@ -693,6 +704,8 @@ class _JournalClaims(_Decisions):
     algorithm and key. Time, scope and request binding can differ at each
     use. No inferred state enters a live receiver.
     """
+    allow_structural_predecessor = True
+
     def __init__(self, trust):
         super().__init__(trust)
         self.uncertain = {}
