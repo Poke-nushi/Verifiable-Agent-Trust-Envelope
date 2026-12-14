@@ -1,0 +1,8 @@
+{
+  "selected-approvals": {
+    "algorithm": "ML-DSA-65",
+    "error": "algorithm_unsupported",
+    "exit": 2,
+    "verified": false
+  }
+}

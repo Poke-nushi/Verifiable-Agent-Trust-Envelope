@@ -186,6 +186,53 @@ To identify the accepted content, find the `submit` event for that ID with `resu
 
 For a byte comparison, [encode each operation](../post-admission-revocation-sample/reference/execution-evidence-demo/demo_contract.py#L67) as compact JSON with sorted object keys, array order preserved and non-ASCII characters escaped. Use UTF-8 without a trailing newline. For the imported ID, `operations[operation_key].operation_sha256` gives the SHA-256 of the accepted operation encoded this way.
 
+## Compare an independent status reader
+
+The [ES256 status replay](STATUS-REPLAY.md) reads three retained notices with the
+existing Python rules and an independent Node.js state reader. Compare the first
+revocation retained after `active → revoked → active`, then check same-key SPKI
+and JWK lookups under recipient-selected roles and scopes. The lookups leave
+live registration and operation permissions unchanged.
+
+The [ML-DSA-65 approval replay](ML-DSA-REPLAY.md) compares two signed
+approvals for the same proposed key. Only one names the first retained
+revocation. Check the signed notices and approvals without registering a key
+or submitting an operation.
+
+### Retry a selected replay
+
+For either excerpt, inspect the reader's `exit` in the saved comparison row.
+Exit 1 calls for checking the input. Supply exactly one manifest and use
+regular files for the selected originals. A socket, for example, is an input
+error even on systems that cannot open it. When calling a reader directly,
+put `--` before a filename that starts with a hyphen. Use `--help` alone
+to print usage. Use an environment that passes filenames as UTF-8 bytes.
+If the argument may contain invalid bytes, use the comparison command to
+check it before launching a reader.
+
+Choose a new `--out` path for each retry. Even an incomplete read can leave a
+saved report, and the comparison command preserves existing files.
+
+Exit 2 leaves the read incomplete. Keep the selected bytes and order.
+For `algorithm_unsupported`, choose a verifier that supports the reported
+algorithm. The supplied readers use this error only when the ML-DSA-65
+capability check finds no support. For `verification_unavailable`, use
+the reader's `reason` to decide what to restore before rereading.
+
+| Reason | Next action |
+| --- | --- |
+| `unsupported_runtime` | Run the Node reader with Node.js 22 or later. |
+| `io_failed` | Check storage and available resources. For ML-DSA-65 also check the local [known-answer file](../post-admission-revocation-sample/fixtures/ml-dsa-65/known-answer.json). |
+| `executable_missing`, `launch_failed`, `timeout`, `process_failed` | Check the command, its path and the process limits. The comparator can also report a reader launch failure or timeout. |
+| `crypto_operation_failed` | Check Node's key import and signature verification support. A failed call can occur after earlier signatures verified. |
+| `self_test_failed` | Check that Node verifies the known ML-DSA-65 signature and rejects the altered message before relying on this backend. |
+| `reader_failed` | For a direct Python invocation, check that both sample directories and their modules are present under `reference/`. Retry with the same inputs and runtime version. |
+
+The two readers can report different reasons for a similar interruption.
+For example, a failed OpenSSL process can give `process_failed` where a
+Node crypto exception gives `crypto_operation_failed`. Neither result
+supplies a partial decision.
+
 ## Verify a copied journal
 
 Call [`checkpoint = receiver.export(journal_path)`](receiver.py#L283) on the running receiver. Opening another receiver on the same store starts a new instance and expires the previous instance's challenges. The export contains signed inputs and file contents and is created with mode `0600`, subject to the process umask.
@@ -268,8 +315,22 @@ The [format 1 fixture](fixtures/journal-v1/) preserves the original events, rece
 
 The [pre-recovery fixtures](fixtures/pq-before-recovery/) preserve signed journals, public selections and receiver checkpoints from local runs with disposable keys. The cutover journal opens with the two earlier refusals. The post-cutover journal includes the original key's file operation and its later revocation.
 
-Run the recovery tests with the OpenSSL you want to check. Set `VATE_SAMPLE_ML_DSA_65=required` to require PQ support, or `VATE_SAMPLE_ML_DSA_65=absent` to exercise the unsupported reader on a build without it.
+The full recovery test suite requires Node.js 22 or later for independent replay.
+With `VATE_SAMPLE_ML_DSA_65` unset, each backend checks its own capabilities.
+Tests that need unavailable ML-DSA-65 support can be skipped.
+Set `VATE_SAMPLE_ML_DSA_65=required` to require support in both Node and the
+selected OpenSSL command. Set `VATE_SAMPLE_ML_DSA_65=absent` to exercise
+an OpenSSL command without ML-DSA-65. Node still checks its own capability.
+
+The [test runner](run_recovery_tests.py) runs the suite once. It requires
+the independent ES256 tests to run without skips. In `required` mode it
+also requires the ML-DSA-65 approval tests to run without skips. The
+[required CI job](../../.github/workflows/ci.yml) selects Node.js 22.24.0
+and OpenSSL 3.5.10 and checks Node's verification capability before the suite.
+It then runs the two independent replay profiles with Node.js 24.24.0,
+Python 3.14 and the same OpenSSL. The `--replay-only` option uses the same
+checks for missing or skipped tests in these profiles.
 
 ```sh
-python3 -E -s -B -m unittest discover -s reference/runtime-key-recovery -p 'test_*.py' -v
+python3 -E -s -B reference/runtime-key-recovery/run_recovery_tests.py
 ```

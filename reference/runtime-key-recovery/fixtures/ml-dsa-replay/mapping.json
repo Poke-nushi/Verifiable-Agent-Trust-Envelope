@@ -1,0 +1,47 @@
+{
+  "extraction": "Exact ASCII input.status or input.grant from each event. The replacement PEM is input.public_key. Times are the corresponding event at values.",
+  "replacement_events": [
+    16,
+    19
+  ],
+  "source_commit": "1b4778d3752c56dc0e4ef4e1bc8f1b5877f40c09",
+  "source_journal": "reference/runtime-key-recovery/fixtures/recovery-comparison/refused/provider/journal.jsonl",
+  "source_journal_sha256": "45fd0e3a10bd3566f14426a60fb246ceb221a7d45a4759778306a68d84c80541",
+  "source_selection": "reference/runtime-key-recovery/fixtures/recovery-comparison/refused/receiver/selection.json",
+  "sources": [
+    {
+      "event_index": 3,
+      "field": "input.status",
+      "id": "event-3"
+    },
+    {
+      "event_index": 5,
+      "field": "input.status",
+      "id": "event-5"
+    },
+    {
+      "event_index": 8,
+      "field": "input.status",
+      "id": "event-8"
+    },
+    {
+      "event_index": 11,
+      "field": "input.status",
+      "id": "event-11"
+    },
+    {
+      "event_index": 16,
+      "field": "input.grant",
+      "id": "event-16"
+    },
+    {
+      "event_index": 19,
+      "field": "input.grant",
+      "id": "event-19"
+    }
+  ],
+  "store_events": [
+    1,
+    6
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "approvals": [
+    {
+      "at": 1792713601,
+      "id": "event-16",
+      "original": {
+        "path": "originals/grant-16.jws",
+        "sha256": "2827862128cb39985d29d0e6f4838ade2f7cc3371a33bd9389c1a371b5ca1c10"
+      }
+    },
+    {
+      "at": 1792713601,
+      "id": "event-19",
+      "original": {
+        "path": "originals/grant-19.jws",
+        "sha256": "99d10ffd7f80f5734aa326a11b3bcbc941a2be091f75d2120e72d13ea2201465"
+      }
+    }
+  ],
+  "format": "vate-ml-dsa-65-approval-replay-1",
+  "notices": [
+    {
+      "at": 1792713600,
+      "id": "event-3",
+      "original": {
+        "path": "originals/status-3.jws",
+        "sha256": "ad2b2d551429990fd1f9d8d9955c40f9d79d7d75a29dc6a0fe6b87dfc7ecbef6"
+      },
+      "target": "old"
+    },
+    {
+      "at": 1792713600,
+      "id": "event-5",
+      "original": {
+        "path": "originals/status-5.jws",
+        "sha256": "2b75e0ff901ba7b7620734f00eb70f7b545cde8f8ac1d502ffcae5df0eec2c0a"
+      },
+      "target": "old"
+    },
+    {
+      "at": 1792713601,
+      "id": "event-8",
+      "original": {
+        "path": "originals/status-8.jws",
+        "sha256": "2a169d8202e8cd64045830fdfdccf808fb16d6f8fdb2ec2d44924322bcd021f3"
+      },
+      "target": "old"
+    },
+    {
+      "at": 1792713601,
+      "id": "event-11",
+      "original": {
+        "path": "originals/status-11.jws",
+        "sha256": "0b60da7d05258eca0c957c32b12552671d33de53446b527b89026ed842b0057f"
+      },
+      "target": "replacement"
+    }
+  ],
+  "replacement": {
+    "path": "receiver/replacement.spki.pem",
+    "sha256": "b39ab5718581d0a55f2427373c097db67b2ada472d9c7a87bac92133133e615a"
+  },
+  "selection": {
+    "path": "receiver/selection.json",
+    "sha256": "6d1f3cb1c0c42da952dbf8d4a50588e75accdf1fc8c9787e4c2ecf290b415fee"
+  },
+  "store_id": "ecb0f196-1da2-49f7-9624-17a232744cd7"
+}
