@@ -922,9 +922,30 @@ jobs:
             /packages/js/src/node.mjs
           sparse-checkout-cone-mode: false
 
+      - name: Check out the AMEP receipt custody fixtures and their verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: stafordtituss/amep
+          ref: 962f932e262a8418c4d182b704f5733bdc830919
+          path: amep-receipts
+          persist-credentials: false
+          sparse-checkout: |
+            /packages/js/src/core.mjs
+            /packages/js/src/node.mjs
+            /interop/a2a-open-task/receipt-custody/
+            /interop/a2a-open-task/sequences.json
+          sparse-checkout-cone-mode: false
+
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "22"
+
+      - name: Replay a record release from the receipts available at handoff
+        env:
+          VATE_AMEP_CHECKOUT: amep-receipts
+        run: |
+          node vate/reference/amep/receipt-handoff/replay.mjs "$VATE_AMEP_CHECKOUT"
+          node --test vate/reference/amep/receipt-handoff/test_handoff.mjs
 
       - name: Verify the signed comparison and its controls
         working-directory: vate/reference/runtime-handoff-delayed-ticket/attempt-coverage

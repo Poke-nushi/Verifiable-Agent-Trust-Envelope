@@ -1,0 +1,29 @@
+{
+  "commit": "962f932e262a8418c4d182b704f5733bdc830919",
+  "files": {
+    "interop/a2a-open-task/receipt-custody/expected.json": "d5d0cc4ba4ded17597270b85425f86fd90fd919a7ee4cab8151a7f4fcc7be47f",
+    "interop/a2a-open-task/receipt-custody/keys.json": "689aabf06bec08ccd5b8ec199d2521d3cc3f18cb30fd7fb75a967ceb28992b4a",
+    "interop/a2a-open-task/receipt-custody/packets/e1-completed-no-receipt.json": "e00349d86d4c72da03ead983109ce9e6e89e5768f57f81bafe78079f5c5888b0",
+    "interop/a2a-open-task/receipt-custody/packets/e2-reference-bytes-unavailable.json": "483b4b0b349797b904d43d83e6f9b9cf83f19bb9ad441678748653430fe98e21",
+    "interop/a2a-open-task/receipt-custody/packets/e3-reference-bytes-match.json": "4d01ff68e628f7d9e59ef5111cbfbf592ed6321fd7432e7ddc30e086830a67c3",
+    "interop/a2a-open-task/receipt-custody/packets/e4-reference-bytes-differ.json": "5d12e149a151a729b37a6c9fc8a1a2754e4375704ee604145a76fbf6b3e91042",
+    "interop/a2a-open-task/receipt-custody/packets/e5-reference-null.json": "9e348c2c22e5e6c023fa0688cedceb6222ff89923f2c0505f571c1c6a5ea82e0",
+    "interop/a2a-open-task/receipt-custody/presented/e1-completed-no-receipt.json": "e00349d86d4c72da03ead983109ce9e6e89e5768f57f81bafe78079f5c5888b0",
+    "interop/a2a-open-task/receipt-custody/presented/e2-reference-bytes-unavailable.json": "483b4b0b349797b904d43d83e6f9b9cf83f19bb9ad441678748653430fe98e21",
+    "interop/a2a-open-task/receipt-custody/presented/e3-reference-bytes-match.json": "21421303095932ba9b9f8425b62020ff1ed697a11cda6b0ee048e877e6122d61",
+    "interop/a2a-open-task/receipt-custody/presented/e4-reference-bytes-differ.json": "5d12e149a151a729b37a6c9fc8a1a2754e4375704ee604145a76fbf6b3e91042",
+    "interop/a2a-open-task/receipt-custody/presented/e5-reference-null.json": "9e348c2c22e5e6c023fa0688cedceb6222ff89923f2c0505f571c1c6a5ea82e0",
+    "interop/a2a-open-task/receipt-custody/store/e3.json": "f5c43ef909d17ac2470d7c680729da57454bfba577d772ccb1c8a9c5dd0d695c",
+    "interop/a2a-open-task/receipt-custody/store/e4.json": "2298e44f24a22c191e33790dd4726e16c91a24b0078aa163a314ed54497767a6",
+    "packages/js/src/core.mjs": "f8101215cea5ef8a0c530b28002089a7fa8cfc35e66910775ba5e9272400cd14",
+    "packages/js/src/node.mjs": "6749d6fe52ed0408995ddee37371cb0128c7a2c2029a91ca224b98df5d7a4734",
+    "interop/a2a-open-task/sequences.json": "64581d6c6ac02ace3d3449aa6f6c9fdfc65f167be2e66102dedea4848f2c7923"
+  },
+  "a3_compact_sha256": "46c0e8492027bcd7be4e2b1f0f46b956fec72ff2b2e5aced711c78df339bee52",
+  "histories": {
+    "MFM": "37e2031efb8927b20247d20c9dd266b43bd2aff90e63da595253879558249646",
+    "MWN": "3504a5a159de98ae8103c1b9d507f048d21f2d8f20603fe78cdff2a096cc28f1",
+    "NNM": "6a4e8d3155572fa9bebf07c15ab0b3fe7db4d70cf344a1707a03e21f432845f9",
+    "NWM": "81b71834268c1fd6443e06da8410d9eae1de08390d19bb34982bcaec2f8b7dfc"
+  }
+}
