@@ -1,9 +1,12 @@
 # AMEP comparisons
 
 [AMEP](https://github.com/stafordtituss/amep) (Agentic Mandate Evidence Protocol) evaluates signed evidence of what an
-agent executed against the authority it was delegated, and returns `preserved`, `violated` or `unresolved`. This
-directory holds AMEP's evaluation of VATE cases, for the comparison in
-[openid/authzen#795](https://github.com/openid/authzen/issues/795).
+agent executed against the authority it was delegated, and returns `preserved`, `violated` or `unresolved`.
+To run a comparison yourself, see [VATE examples using the AMEP verifier](#vate-examples-using-the-amep-verifier).
+
+## AMEP evaluations of VATE cases
+
+The table tracks AMEP's evaluations for [openid/authzen#795](https://github.com/openid/authzen/issues/795).
 
 | Case | Folder | VATE revision | AMEP revision |
 |---|---|---|---|
@@ -12,8 +15,9 @@ directory holds AMEP's evaluation of VATE cases, for the comparison in
 | 3, confirmed nonexecution and handoff (`fenced-handoff`, `live-worker`) | [`case-03-confirmed-nonexecution/`](case-03-confirmed-nonexecution/) | `3e9c262` | `957be02` |
 | [4, a new permit does not reopen](../authzen-receipt-vectors/cases/04-new-permit-does-not-reopen/) (`completed`, `unresolved`) | Awaiting signed AMEP verdicts | | |
 
-Each published comparison pins both revisions and carries a standard-library check. The AMEP files are copied unchanged
-from the pinned AMEP revision, under the Apache License 2.0; `NOTICE` is AMEP's notice, kept as that licence requires.
+The directories for cases 1–3 pin both revisions and include a standard-library check.
+They contain unchanged files from the listed AMEP revisions under the Apache License 2.0.
+`NOTICE` is AMEP's notice for those files.
 
 ## The AMEP column, across cases
 
@@ -39,6 +43,12 @@ A retry under a new approval can carry the same identifier as the original attem
 AMEP's author [offered to contribute the case 4 comparison](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/pull/142)
 using the verifier at [AMEP commit `7ba1899`](https://github.com/stafordtituss/amep/commit/7ba189940d9bc1a72f16829d00505af4fbe30d3b).
 
-For a separate VATE example using AMEP's verifier with synthetic evidence,
-see [Did an earlier request also write the files?](../runtime-handoff-delayed-ticket/attempt-coverage/README.md).
-It compares a new approval with a late outcome for the earlier attempt.
+## VATE examples using the AMEP verifier
+
+VATE provides these examples. Both run the AMEP verifier from a separate checkout.
+
+- [Did an earlier request also write the files?](../runtime-handoff-delayed-ticket/attempt-coverage/README.md)
+  compares a new approval with a late outcome for the earlier attempt.
+- [Was the same record shared twice?](receipt-handoff/README.md)
+  uses AMEP's signed test records to show what a reviewer can detect
+  from a saved receipt and what requires the retrieval history.

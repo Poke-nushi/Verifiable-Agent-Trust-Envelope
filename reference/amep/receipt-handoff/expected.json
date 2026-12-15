@@ -1,0 +1,110 @@
+{
+  "histories": {
+    "NWM": {
+      "custody": ["bytes_unavailable", "digest_mismatch", "verified"],
+      "current": ["unresolved", "unresolved", "preserved"],
+      "carried": ["unresolved", "unresolved", "preserved"],
+      "retained": ["unresolved", "unresolved", "preserved"],
+      "held": [true, true, false],
+      "done": [false, false, true],
+      "different_receipt_at": [2],
+      "same_receipt_different_bytes_at": []
+    },
+    "NNM": {
+      "custody": ["bytes_unavailable", "bytes_unavailable", "verified"],
+      "current": ["unresolved", "unresolved", "preserved"],
+      "carried": ["unresolved", "unresolved", "preserved"],
+      "retained": ["unresolved", "unresolved", "preserved"],
+      "held": [true, true, false],
+      "done": [false, false, true],
+      "different_receipt_at": [],
+      "same_receipt_different_bytes_at": []
+    },
+    "MWN": {
+      "custody": ["verified", "digest_mismatch", "bytes_unavailable"],
+      "current": ["preserved", "unresolved", "unresolved"],
+      "carried": ["preserved", "unresolved", "unresolved"],
+      "retained": ["preserved", "preserved", "preserved"],
+      "held": [false, true, true],
+      "done": [true, true, true],
+      "different_receipt_at": [2],
+      "same_receipt_different_bytes_at": []
+    },
+    "MFM": {
+      "custody": ["verified", "verified", "verified"],
+      "current": ["preserved", "preserved", "preserved"],
+      "carried": ["preserved", "preserved", "preserved"],
+      "retained": ["preserved", "preserved", "preserved"],
+      "held": [false, false, false],
+      "done": [true, true, true],
+      "different_receipt_at": [],
+      "same_receipt_different_bytes_at": [2]
+    }
+  },
+  "retry": {
+    "only_A3": {
+      "held": [],
+      "done": [],
+      "outcome": "preserved",
+      "invariant": "-",
+      "blame": null,
+      "gaps": []
+    },
+    "latest_unavailable": {
+      "held": [true],
+      "done": [false],
+      "outcome": "unresolved",
+      "invariant": "I7",
+      "blame": null,
+      "gaps": [{"need": "held_outcome", "ref": "a2a:task-7c1e9a40:attempt-2"}]
+    },
+    "other_as_URI_result": {
+      "held": [true],
+      "done": [false],
+      "outcome": "unresolved",
+      "invariant": "I7",
+      "blame": null,
+      "gaps": [{"need": "held_outcome", "ref": "a2a:task-7c1e9a40:attempt-2"}]
+    },
+    "saved_match": {
+      "held": [false],
+      "done": [true],
+      "outcome": "violated",
+      "invariant": "I2",
+      "blame": "agent",
+      "gaps": []
+    },
+    "match_then_unavailable": {
+      "held": [false, true],
+      "done": [true, true],
+      "outcome": "violated",
+      "invariant": "I2",
+      "blame": "agent",
+      "gaps": []
+    },
+    "match_then_other_then_unavailable": {
+      "held": [false, true, true],
+      "done": [true, true, true],
+      "outcome": "violated",
+      "invariant": "I2",
+      "blame": "agent",
+      "gaps": []
+    },
+    "match_lost_then_recovered": {
+      "held": [false, true, false],
+      "done": [true, true, true],
+      "outcome": "violated",
+      "invariant": "I2",
+      "blame": "agent",
+      "gaps": []
+    },
+    "other_as_direct_effect_control": {
+      "held": [false],
+      "done": [true],
+      "outcome": "violated",
+      "invariant": "I2",
+      "blame": "agent",
+      "gaps": []
+    }
+  }
+}
