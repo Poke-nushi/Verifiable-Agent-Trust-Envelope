@@ -52,6 +52,20 @@ digest-bound commitment to that hidden material.
 - `EFFECTIVE_REQUEST_HASH_MATCH` - post-execution evidence matched the admitted effective request hash
 - `NO_POLICY_VIOLATIONS` - post-execution evidence reported no policy violations
 
+When `linkage_checks` is nonempty, the [reference runner](../scripts/vate_conformance.py)
+derives linkage reasons from the listed checks. If they pass without
+comparing the two effective request hashes, `run` can pass the case and
+report `EFFECTIVE_REQUEST_HASH_MATCH` even when the hashes differ.
+
+For a custom case that expects this reason, use an `effective_request_hash`
+check with `expect_match: true`. Compare `execution.effective_request_hash`
+with the [field selected by the admission decision](../reference/vate-verifier-core/LINKAGE.md#decision-and-constraint-basis).
+Use `request.input_hash` for `allow` and `attenuation.effective_request_hash`
+for `attenuate`. Check that each value consists of `sha-256:` followed
+by 64 lowercase hexadecimal digits.
+
+The repository checks hash coverage in `al2-vate-v0.3` and `request-binding-v1`.
+
 ### Attenuation
 
 - `PAYMENT_TOKEN_LIMIT` - payment authority narrowed the allowed amount or payment scope
@@ -102,14 +116,26 @@ digest-bound commitment to that hidden material.
 - `TOOL_CLASS_MISMATCH` - upstream tool evidence authorized a different tool class than the requested side-effecting action
 - `POLICY_DENIED` - local verifier policy denied the request
 - `POLICY_SNAPSHOT_MISMATCH` - policy snapshot digest did not match the referenced policy basis
-- `POST_EXEC_LINKAGE_MISMATCH` - post-execution receipt did not link to the admitted effective request
-- `POST_EXEC_ADMISSION_DIGEST_MISMATCH` - post-execution receipt referenced an admission receipt digest that did not match the admitted receipt artifact
-- `POST_EXEC_ADMISSION_DENIED` - post-execution evidence attempted to link execution to an admission decision that denied execution
-- `POST_EXEC_ADMISSION_EXPIRED` - execution started or finished outside the admitted receipt validity window
-- `POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED` - observed side effects exceeded the admitted effective constraints
-- `POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH` - observed execution did not use the admitted effective request hash
-- `POST_EXEC_RUNTIME_MISMATCH` - observed execution runtime did not match the admitted runtime binding
-- `POST_EXEC_TRANSACTION_MISMATCH` - observed execution transaction did not match the admitted transaction binding
+- `POST_EXEC_LINKAGE_MISMATCH` - a receipt linkage requirement failed without a more specific reason
+- `POST_EXEC_ADMISSION_DIGEST_MISMATCH` - the reported admission digest could not be matched to the supplied admission receipt
+- `POST_EXEC_ADMISSION_DENIED` - a non-executable decision or a requirement for a new permit prevented linkage
+- `POST_EXEC_ADMISSION_EXPIRED` - the reported start and finish could not be placed in order within the admission window
+- `POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED` - the reported effects violated the admitted effective constraints
+- `POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH` - the verifier could not match the reported effective request hash to the hash selected by the admission decision
+- `POST_EXEC_RUNTIME_MISMATCH` - the reported runtime could not be matched to the admission's runtime
+- `POST_EXEC_TRANSACTION_MISMATCH` - the reported transaction ID could not be matched to the admission's transaction ID
+
+In the [direct linkage API](../reference/vate-verifier-core/LINKAGE.md#failure-handling-and-result-meaning),
+the hash reason covers a missing or malformed value on either receipt as well
+as two well-formed values that differ. The transaction, runtime and admission
+digest codes likewise cover missing, invalid and mismatched values.
+The time reason also covers missing or invalid timestamps, a start before
+issuance and a finish before the start. These codes alone cannot establish
+which values were compared or which request a runtime actually executed.
+
+The direct API also uses `POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED` for
+reported policy violations. The AL2 corpus maps individual
+[policy violation tokens](#post-execution-policy-violation-tokens) to their specific codes.
 
 ### Fail Closed
 

@@ -135,11 +135,11 @@ reason codes:
 | --- | --- |
 | Invalid JSON object representation, required block/type, contradictory decision data, receipt ID, selected constraint or observation shape | `POST_EXEC_LINKAGE_MISMATCH` |
 | Malformed or locally unsupported configured/reported amount; selected constraints contain a legacy alias | `POST_EXEC_LINKAGE_MISMATCH` |
-| Invalid or mismatched admission digest; admission cannot be serialized on the existing digest basis | `POST_EXEC_ADMISSION_DIGEST_MISMATCH` |
+| Missing or malformed admission digest, disagreement with the computed object digest, or an admission that cannot be serialized on the existing digest basis | `POST_EXEC_ADMISSION_DIGEST_MISMATCH` |
 | Non-executable decision or a new permit is required | `POST_EXEC_ADMISSION_DENIED` |
-| Missing, non-string or different transaction/runtime identity | `POST_EXEC_TRANSACTION_MISMATCH` / `POST_EXEC_RUNTIME_MISMATCH` |
-| Invalid, missing or different effective request hash | `POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH` |
-| Invalid timestamps or an execution outside the admission window | `POST_EXEC_ADMISSION_EXPIRED` |
+| Missing, empty, non-string or different transaction/runtime identity | `POST_EXEC_TRANSACTION_MISMATCH` / `POST_EXEC_RUNTIME_MISMATCH` |
+| Missing or malformed effective request hash on either side, or two well-formed hashes that differ | `POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH` |
+| Missing or invalid timestamp, reported start before issuance, finish before start, or either time after expiry | `POST_EXEC_ADMISSION_EXPIRED` |
 | Reported amount/tool exceeds a configured constraint, reported currency differs from the configured currency, or policy violations are reported | `POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED` |
 
 The direct API uses the same input-failure code for malformed money and for
@@ -151,6 +151,18 @@ An invalid outer structure may stop checking immediately. Otherwise, the core
 returns the distinct reasons it can assess in deterministic order. Callers
 MUST NOT assume that a failed result lists every possible defect in the input.
 Process termination and resource exhaustion are outside this data-error contract.
+
+Failure results omit success codes. If only the transaction ID differs,
+the result contains only `POST_EXEC_TRANSACTION_MISMATCH` even when the two
+hashes agree. A missing `result` block and a different `admission.receipt_id`
+can both return just `POST_EXEC_LINKAGE_MISMATCH`. The reason list alone
+cannot tell you whether the hash comparison ran in those calls. Record any
+later comparison of the original fields as a separate evaluation.
+
+The [purchase controls](../recipient-assessment/README.md#investigate-a-purchase-report)
+show how a recipient can stop on invalid input before calling this method.
+Equal hash values cannot override a denial or a requirement for a new permit.
+The receipts alone do not show which request a runtime actually used.
 
 A successful result retains the existing reason list, including
 `EFFECTIVE_CONSTRAINTS_OBSERVED`. That code covers only the stated amount/tool
