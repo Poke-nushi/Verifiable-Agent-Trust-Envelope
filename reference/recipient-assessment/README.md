@@ -73,7 +73,7 @@ assessor = RecipientAssessor(
 )
 pair = root / "reference/receipt-linkage-example/inputs/R17"
 try:
-    report = assessor.assess_receipts(
+    assessment = assessor.assess_receipts(
         (pair / "admission.json").read_bytes(),
         (pair / "post.json").read_bytes(),
         requested_checks=("receipt_linkage",),
@@ -81,7 +81,7 @@ try:
 except AssessmentError as error:
     print(error.as_dict())
 else:
-    print(report["native_result"])
+    print(assessment["native_result"])
 ```
 
 Use `assess_s3(bundle_path, receiver_policy_bytes)` for S3 assessment. Both
@@ -108,7 +108,8 @@ a result. Read `requested_checks.unsupported` and the selected evaluator's
 | Evaluator | Native result | Meaning |
 | --- | --- | --- |
 | Receipt pair | `record_linkage: matched` | Implemented relationships between the receipts match. A reported failed operation can also match its admission. |
-| Receipt pair | `mismatch` / `not_assessed` | A checked relationship disagrees, or comparison could not be completed. |
+| Receipt pair | `record_linkage: mismatch` | A checked relationship or reported constraint failed. Inspect `core_result` and `side_effect_check_failures`. |
+| Receipt pair | `record_linkage: not_assessed` | Input checks stopped the assessment. Inspect `input_issues`. The result has `core_result: null` and an empty `linkage_checks_run`. |
 | S3 observation | `assessment: supported_under_local_assumptions` | The captured request, attempt, receipts and version-specific observation agree under the selected local trust assumptions. |
 | S3 observation | `contradictory` / `insufficient` / `unsupported` | The native result retains the distinction between conflicting records, missing or invalid evidence, and unsupported semantics. |
 
@@ -125,6 +126,108 @@ Example](../recipient-signature-authority/README.md) calls this API and adds
 experimental P-256 / SHA-256 signature and receiver-policy checks alongside its
 unchanged result. It does not change this API's capabilities or unsupported
 requirements.
+
+## Investigate a purchase report
+
+The report is the post-execution receipt supplied as `post`. The saved
+assessment is the recipient's JSON response for the pair.
+
+**Identify the inputs first.** In the saved assessment's top-level `inputs`
+object, check `admission` and `post`. Compare each supplied file's length
+and SHA-256 with `byte_length` and `raw_sha256`. If either differs,
+keep the file separate and ask the sender for the exact bytes used in the
+assessment. If `supplied` is false, the assessor received no receipt for that role.
+
+The report's `admission.digest` covers the [admission JSON object](../vate-verifier-core/LINKAGE.md#checked-relationships).
+Adding a trailing newline to the admission file changes its raw SHA-256
+while leaving that object digest intact.
+
+### Read the result alongside the receipts
+
+The [unsigned v0.7.0 purchase example](../request-binding/examples/purchase-cap/)
+lowers the cap from USD 120.00 to USD 25.00. The reported USD 24.50 fits
+both. All three reports below refer to the same admission receipt. Only
+`execution.effective_request_hash` changes.
+
+The first column gives the CLI's `native_result.record_linkage` and exit
+code with `--check receipt_linkage`. The second comes from a separate
+comparison with the original and reduced requests.
+
+For that comparison, hash each request using the
+[purchase profile's JSON encoding](../request-binding/CONTRACT.md#bytes-and-hashes).
+Both [original.json](../request-binding/examples/purchase-cap/original.json)
+and [effective.json](../request-binding/examples/purchase-cap/effective.json)
+already use that encoding. Adding indentation changes the file's raw SHA-256
+while leaving the request hash intact.
+
+| Recipient result (exit) | Report's `execution.effective_request_hash` | Next check |
+| --- | --- | --- |
+| `matched` (0) | Matches the USD 25.00 request | The receipts agree on the reduced request. Actual execution needs separate evidence. |
+| `not_assessed` (2) | Missing | Ask the reporter for the complete original. Never fill in the missing field from the admission. |
+| `mismatch` (1) | Matches the USD 120.00 request | Preserve both receipts and ask the issuers why the references disagree. |
+
+**What if the transaction ID also differs?** When the hash is missing,
+`native_result.input_issues` reports `schema_invalid` at the parent `execution`
+object in `post`. The recipient stops there in both cases, whether the IDs
+agree or differ. Compare `request.transaction_id` in the admission with
+`execution.transaction_id` in the report. If they differ, ask the sender
+to check the pairing as well as supply the complete report. Record the ID
+discrepancy as a separate finding. The saved assessment did not detect it.
+
+### Follow up on other findings
+
+- **Input issues.** Check the original receipt at the path in `input_issues`.
+  A missing `execution.runtime` points to the same parent `execution` as a
+  missing hash. In either case, obtain the complete report and reassess the
+  pair. The original call stopped before comparing the request hashes.
+- **Request reference.** Compare `execution.effective_request_hash` with
+  `attenuation.effective_request_hash` for `attenuate`. If the latter is
+  missing, obtain the complete admission. Use `request.input_hash` as the
+  admitted hash only for `allow`. A mismatch alone cannot identify the
+  USD 120.00 request. Compare the reported hash separately with the
+  request hash computed from `original.json`.
+- **Transaction.** If the IDs differ, check the pairing even when the
+  request hashes agree.
+- **Timing and permission.** For `POST_EXEC_ADMISSION_EXPIRED`, check the order
+  of the reported start and finish times as well as the admission window. For
+  `POST_EXEC_ADMISSION_DENIED`, check the decision and whether a new permit
+  was required. Equal hashes cannot establish permission to execute.
+
+Calling the [direct API](../vate-verifier-core/LINKAGE.md#failure-handling-and-result-meaning)
+on the parsed purchase receipts bypasses the recipient's input checks. It
+returns `POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH` for a missing, malformed
+or different hash. If only that code survives, obtain the original inputs and
+assessment. The code alone cannot tell you whether two values were compared.
+The recipient's `linkage_checks_run` lists groups of checks without recording
+each individual comparison.
+
+### Reproduce the purchase cases
+
+With the [Python environment](#requirements-and-cli) set up, run the
+[diagnostic tests](test_receipt_diagnostics.py) from the repository root.
+They pin the SHA-256 of both inputs for each pair in the table and call
+both Python APIs on those pairs and additional controls.
+
+```bash
+.venv/bin/python -B -m unittest discover \
+  -s reference/recipient-assessment -p 'test_receipt_diagnostics.py' -v
+```
+
+To inspect the first CLI result, run
+
+```bash
+pair=reference/request-binding/examples/purchase-cap
+.venv/bin/python -B reference/recipient-assessment/vate_recipient.py \
+  --api-contract vate-recipient-assessment-api-v1 receipts --check receipt_linkage \
+  --admission "$pair/admission-receipt.json" --post "$pair/post-execution.json"
+```
+
+For the other two, pass separate copies of the report to `--post`. Delete
+`execution.effective_request_hash` in one and set it to the admission's
+`request.input_hash` in the other. To reproduce the exact bytes, write these
+copies as compact UTF-8 JSON with sorted keys and no trailing newline.
+To reproduce the combined case, also set `execution.transaction_id` to
+`op-other-002` in a copy of the report with the missing hash.
 
 ## Reproduce and update
 
