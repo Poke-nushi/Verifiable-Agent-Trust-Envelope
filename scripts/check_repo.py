@@ -6666,6 +6666,7 @@ def main() -> int:
     run([sys.executable, str(ROOT / "scripts/test_digest_identity.py")])
     run([sys.executable, str(ROOT / "scripts/test_bundle_integrity.py")])
     run([sys.executable, str(ROOT / "scripts/test_attenuation_constraints.py")])
+    run([sys.executable, str(ROOT / "scripts/test_linkage_hash_coverage.py")])
     run([sys.executable, str(ROOT / "scripts/test_corpus_references.py")])
     run([sys.executable, "-m", "unittest", "discover", "-s",
          str(ROOT / "reference/a2a-metadata-adapter-demo"), "-p", "test_*.py"])
