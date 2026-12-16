@@ -1,2 +1,2 @@
-agent-evidence-vectors==0.40.0
+agent-evidence-vectors==0.41.0
 agent-evidence-verify==0.12.0
