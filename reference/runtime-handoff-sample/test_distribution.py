@@ -90,6 +90,16 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest mismatch"):
             verify_sources(self.source)
 
+    def test_acquisition_module_is_required_and_its_bytes_are_fixed(self):
+        path = self.source / "scripts/vate_inputs.py"
+        original = path.read_bytes()
+        path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            verify_sources(self.source)
+        path.write_bytes(original + b"\n# changed acquisition helper\n")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            verify_sources(self.source)
+
     def test_stale_importable_files(self):
         for name in ("inbox/json.py", "sample/stale.pyc", "reference/stale.so"):
             with self.subTest(name=name):

@@ -80,9 +80,11 @@ case requires the binding contract and pins its admission request. `run`
 checks the fixture receipt and raw preimages:
 
 ```bash
+reference_reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reference_reports" &&
 python3 scripts/vate_conformance.py run \
   --corpus-root conformance/request-binding-v1 \
-  --report /tmp/vate-binding-run.json
+  --report "$reference_reports/run.json"
 ```
 
 `compare` checks the selected receipt against preimages supplied by the SUT.
@@ -90,12 +92,20 @@ Use `sut-results-fixtures.json` to exercise fixture-validation mode or
 `sut-results-generated.json` to exercise submitted-receipt mode:
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/request-binding-v1 \
   --sut-results examples/conformance/request-binding/sut-results-generated.json \
-  --report /tmp/vate-binding-compare.json \
-  --implementation-report /tmp/vate-binding-implementation.json
+  --report "$reports/compare.json" \
+  --implementation-report "$reports/implementation.json"
 ```
+
+Start each comparison with a fresh report directory. Check the exit
+status and any new report's [diagnostics](../../docs/conformance/external-sut-quickstart.md#primary-compare-flow).
+A stopped comparison can leave earlier reports untouched. Use the
+verification command below in the same shell only after this comparison
+produces both reports. Use the same SUT result file for both commands.
 
 The samples use the same reference-generated receipts as the corpus. They
 demonstrate report exchange; they are not an independent implementation run.
@@ -111,9 +121,9 @@ admission reference and the declared linkage conditions.
 python3 scripts/vate_conformance.py verify-bundle \
   --corpus-root conformance/request-binding-v1 \
   --sut-results examples/conformance/request-binding/sut-results-generated.json \
-  --conformance-report /tmp/vate-binding-compare.json \
-  --implementation-report /tmp/vate-binding-implementation.json \
-  --report /tmp/vate-binding-bundle.json
+  --conformance-report "${reports:?Run compare first}/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --report "$reports/verification.json"
 ```
 
 `verify-bundle` recomputes required binding from the supplied bytes and compares

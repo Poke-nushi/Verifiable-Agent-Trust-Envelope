@@ -42,11 +42,13 @@ class AttenuationConstraintTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name)
 
-    def case(self, field, state):
+    def case(self, field, state, *, break_fixture=False):
         folder = self.folder / (field + "-" + state)
         receipt = receipt_for(field, state)
-        artifact = folder / "receipt.json"
-        write(artifact, receipt)
+        submitted = folder / "receipt.json"
+        write(submitted, receipt)
+        artifact = folder / "fixture.json"
+        write(artifact, receipt_for(field, "valid") if state in ("null", "wrong_type") else receipt)
         corpus = folder / "corpus"
         write(corpus / "cases/constraint.json", {
             "version": "vate-conformance-0.3", "profile": runner.PROFILE, "case_id": "constraint",
@@ -69,8 +71,11 @@ class AttenuationConstraintTests(unittest.TestCase):
                "results": [{"case_id": "constraint", "status": "completed", "outcome": "attenuate", "should_execute": True,
                             "reason_codes": receipt["decision"]["reason_codes"], "checks": [],
                             "artifacts": {"admission_receipt": ref},
-                            "generated_artifacts": {"admission_receipt": {**ref, "uri": "receipt.json"}}}]}
+                            "generated_artifacts": {"admission_receipt": {**ref, "uri": "receipt.json",
+                                "digest": {"alg": "sha-256", "value": runner.sha256_file(submitted)}}}}]}
         write(folder / "sut.json", sut)
+        if break_fixture:
+            write(artifact, receipt)
         return folder, corpus
 
     def test_shape_checks_distinguish_presence_from_null(self):
@@ -120,7 +125,7 @@ class AttenuationConstraintTests(unittest.TestCase):
                     folder, corpus = self.case(field, state)
                     invalid = state in ("null", "wrong_type")
                     report = runner.run_corpus(corpus)
-                    self.assertEqual(report["summary"]["failed"], int(invalid))
+                    self.assertEqual(report["summary"]["failed"], 0)
                     report = runner.compare_sut_results(corpus, folder / "sut.json")
                     self.assertFalse(report.get("fatal_errors"), report.get("fatal_errors"))
                     self.assertEqual(report["summary"]["failed"], int(invalid))
@@ -132,14 +137,22 @@ class AttenuationConstraintTests(unittest.TestCase):
                     self.assertEqual(bundle["status"], "fail" if invalid else "pass", bundle)
                     if invalid:
                         self.assertIn("sut_results.generated_artifacts.constraint", [row["name"] for row in bundle["checks"] if not row["pass"]])
+                        shutil.copyfile(folder / "receipt.json", folder / "fixture.json")
+                        self.assertEqual(runner.run_corpus(corpus)["summary"]["failed"], 1)
+                        with self.assertRaisesRegex(RuntimeError, "corpus.fixture.constraint"):
+                            runner.make_corpus_index(corpus)
+                        stopped = runner.compare_sut_results(corpus, folder / "sut.json")
+                        self.assertNotIn("sut_results", stopped)
+                        self.assertIn("corpus.fixture.constraint", str(stopped["fatal_errors"]))
+                        self.assertEqual(stopped["summary"]["total"], 0)
 
     def test_cli_rejects_each_explicit_null(self):
         for field in VALID:
-            folder, corpus = self.case(field, "null")
+            folder, corpus = self.case(field, "null", break_fixture=True)
             for command in ("run", "compare"):
                 with self.subTest(field=field, command=command):
                     args = [sys.executable, str(ROOT / "scripts/vate_conformance.py"), command,
-                            "--corpus-root", str(corpus), "--report", str(folder / "cli-report.json")]
+                            "--corpus-root", str(corpus), "--report", str(self.folder / (field + command + ".json"))]
                     if command == "compare":
                         args += ["--sut-results", str(folder / "sut.json")]
                     done = subprocess.run(args, capture_output=True, text=True, timeout=30)

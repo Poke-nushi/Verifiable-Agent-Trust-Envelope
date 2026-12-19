@@ -11,7 +11,7 @@ The active conformance artifact line on `main` is **`2026-09`**.
 
 Four identifiers remain deliberately separate:
 
-- repository release: GitHub discussion-draft pre-release `v0.5.0`
+- repository release: GitHub discussion-draft pre-release `v0.7.0`
 - AL2 profile: `VATE-AL2-Verifier-Admission-v0.3`
 - active machine-readable artifact line: `2026-09`
 - exact corpus snapshot: the manifest digest in
@@ -58,6 +58,27 @@ part of the raw-file manifest, so the correction changes the corpus digest
 without changing case IDs, expected outcomes, the AL2 profile, or the `2026-09`
 artifact line. The separate request-binding corpus has digest
 `sha-256:48859e14eb7d61c0fc14b038562cd2965dcfb993752210309348ef6d3b0ebe93`.
+
+## Comparing results across runner revisions
+
+The reference runner keeps `2026-09` for the linkage corrections. The
+report and submission formats, digest rules, required evidence and
+expected outcomes of the bundled cases are unchanged. A linkage success
+already required the admitted and executed requests to match. The runner
+now checks that relationship even when a custom success case omits the
+hash comparison.
+
+The label alone cannot tell you which comparisons a runner performed.
+For example, an older runner could report a match for two different
+hashes. The current runner stops before scoring that fixture. It also
+enforces the existing requirement for at least one `linkage_checks`
+entry in a linkage case. A duplicate submission row can now stop the
+whole comparison before any scores are recorded.
+
+Keep the exact runner revision, its source files and the original inputs
+with the reports. Use that revision to reproduce the original assessment.
+Record a [new check](report-integrity.md#rechecking-a-saved-comparison)
+separately, including the revision that performed it.
 
 ## Historical `2026-07` Validation Lane
 

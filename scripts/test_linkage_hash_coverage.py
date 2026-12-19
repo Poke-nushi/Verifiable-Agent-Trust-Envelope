@@ -27,9 +27,8 @@ def hash_match_problem(case, admission, post):
     if admission_path is None:
         return "no effective request hash for this admission decision"
 
-    # With no selected checks the runner uses its full linkage comparison.
-    checks = case.get("linkage_checks")
-    if checks and not any(
+    checks = case.get("linkage_checks", [])
+    if not any(
         check["kind"] == "effective_request_hash"
         and check["admission_path"] == admission_path
         and check["post_execution_path"] == POST_PATH
@@ -37,6 +36,18 @@ def hash_match_problem(case, admission, post):
         for check in checks
     ):
         return f"expected an effective_request_hash match check from {admission_path} to {POST_PATH}"
+
+    digests = [check for check in checks if check["kind"] == "admission_digest"]
+    if not digests:
+        return "expected an explicit admission_digest check"
+    for check in digests:
+        source, error = runner.read_case_artifact(case, check.get("artifact", "admission_receipt"))
+        if (error or check["post_execution_path"] != "admission.digest" or check["expect_match"] is not True
+                or runner.canonical_bytes(source) != runner.canonical_bytes(admission)):
+            return "expected an admission_digest match check against the selected admission"
+    block = post.get("admission")
+    if not isinstance(block, dict) or not runner.digest_descriptors_match(block.get("digest"), runner.digest_descriptor(admission)):
+        return "admission.digest differs from the selected admission"
 
     expected = runner.admitted_effective_request_hash(admission)
     execution = post.get("execution")
@@ -53,7 +64,9 @@ def hash_match_problem(case, admission, post):
 class LinkageHashCoverageTests(unittest.TestCase):
     def check_pair(self, case, admission, post):
         self.assertIsNone(hash_match_problem(case, admission, post))
-        self.assertIn(MATCH, runner.actual_linkage_reason_codes(case, admission, post))
+        codes = runner.actual_linkage_reason_codes(case, admission, post)
+        self.assertIn(MATCH, codes)
+        self.assertIn("ADMISSION_RECEIPT_LINKED", codes)
 
         # A one-digit change keeps the hash well formed and isolates the comparison.
         changed = deepcopy(post)
@@ -75,7 +88,8 @@ class LinkageHashCoverageTests(unittest.TestCase):
             records, failures = runner.load_corpus_case_records(CONFORMANCE / name)
             self.assertEqual(failures, [])
             for path, case in records:
-                if case["category"] != "linkage" or MATCH not in case["expected"]["reason_codes"]:
+                expected = case["expected"]["reason_codes"]
+                if case["category"] != "linkage" or not {MATCH, "ADMISSION_RECEIPT_LINKED"}.intersection(expected):
                     continue
                 checked.append(path)
                 with self.subTest(corpus=name, case=path.stem):
@@ -119,10 +133,29 @@ class LinkageHashCoverageTests(unittest.TestCase):
         post["execution"]["effective_request_hash"] = "invalid"
         self.assertIsNotNone(hash_match_problem(case, admission, post))
 
-    def test_runner_full_check_still_compares_the_hash(self):
+    def test_shipped_case_must_select_the_admission_digest(self):
+        case, admission, post = self.al2_pair()
+        check = next(c for c in case["linkage_checks"] if c["kind"] == "admission_digest")
+        for fields in ({"post_execution_path": "result.output_hash"}, {"artifact": "post_execution_receipt"},
+                       {"expect_match": False}):
+            with self.subTest(fields=fields):
+                edited = deepcopy(case)
+                edited["linkage_checks"][case["linkage_checks"].index(check)].update(fields)
+                self.assertIn("admission_digest", hash_match_problem(edited, admission, post))
+        case["linkage_checks"].remove(check)
+        self.assertIn("admission_digest", hash_match_problem(case, admission, post))
+
+    def test_internal_full_check_still_compares_the_hash(self):
         case, admission, post = self.al2_pair()
         del case["linkage_checks"]
-        self.check_pair(case, admission, post)
+        for definition in (case, dict(case, linkage_checks=[])):
+            with self.subTest(definition=definition.get("linkage_checks")):
+                self.assertIsNotNone(hash_match_problem(definition, admission, post))
+                self.assertIn(MATCH, runner.actual_linkage_reason_codes(definition, admission, post))
+                changed = deepcopy(post)
+                changed["execution"]["effective_request_hash"] = admission["request"]["input_hash"]
+                self.assertEqual(runner.actual_linkage_reason_codes(definition, admission, changed),
+                                 ["POST_EXEC_LINKAGE_MISMATCH"])
 
 
 if __name__ == "__main__":

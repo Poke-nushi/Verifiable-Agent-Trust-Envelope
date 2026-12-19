@@ -26,39 +26,45 @@ Do not submit the template unchanged as independent implementation evidence.
 From the repository root:
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results examples/external-sut-template/starter-sut-result.template.json \
-  --report /tmp/vate-template-compare-report.json \
-  --implementation-report /tmp/vate-template-implementation-report.json \
-  --conformance-report-uri /tmp/vate-template-compare-report.json \
-  --implementation-report-uri /tmp/vate-template-implementation-report.json
+  --report "$reports/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --conformance-report-uri "$reports/compare.json" \
+  --implementation-report-uri "$reports/implementation.json"
 ```
 
-The command exits non-zero because the template covers only three cases from the
-76-case corpus. The expected landing is:
+Use a fresh output directory each time. Check the exit status and the new
+comparison report. For this template, expect a nonzero exit and the
+following counts in the `summary` of `$reports/compare.json`:
 
 ```text
 3 passed / 73 failed / 0 skipped / 76 total
 ```
 
-The 73 failures should be `sut result missing`.
+The 73 failures should be `sut result missing`. If no report was written
+or all counts are zero, [check the diagnostic](../../docs/conformance/external-sut-quickstart.md#primary-compare-flow)
+before continuing. An earlier report can remain in place.
 
 ## Verify The Local Bundle
 
-After generating the reports:
+Once this comparison has produced both reports, use the same shell:
 
 ```bash
 python3 scripts/vate_conformance.py verify-bundle \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results examples/external-sut-template/starter-sut-result.template.json \
-  --conformance-report /tmp/vate-template-compare-report.json \
-  --implementation-report /tmp/vate-template-implementation-report.json \
-  --report /tmp/vate-template-bundle-verification.json
+  --conformance-report "${reports:?Run compare first}/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --report "$reports/verification.json"
 ```
 
 `verify-bundle` checks the local digest chain among the corpus, SUT result,
-compare report, and implementation report. It does not prove production
+compare report, and implementation report. A bundle can pass this check
+even when 73 cases failed. It does not prove production
 provenance, signatures, JOSE, PKI, Sigstore, or controlled publication origin.
 
 ## Before Sharing A Real Result

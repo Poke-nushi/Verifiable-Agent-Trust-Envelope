@@ -25,8 +25,11 @@ basis for another.
 | Future production-oriented JSON profile | RFC 8785 / JCS, or exact media bytes, when explicitly selected by a future profile | Candidate future/profile basis | Production-oriented cross-runtime or signed-object stability |
 | Adjacent protocol-native digest | Adjacent protocol-defined values such as PEF `receipt_hash`, PEF `frame_id`, AP2 mandate hashes, or A2A artifact identifiers | Adjacent metadata by default | Adjacent evidence integrity or correlation |
 
-Corpus manifest paths are repository-relative paths serialized with POSIX `/`
-separators, independent of the operating system running the reference runner.
+Corpus manifest paths use POSIX `/` separators. Files inside the checkout use
+checkout-relative paths; external files in custom corpora use resolved absolute
+paths. The bundled corpora use internal files. See the
+[source-path and migration rules](corpus-format.md#reference-runner-source-paths)
+before moving a custom corpus or sharing its local path information.
 
 ## Select the Preimage and Basis
 

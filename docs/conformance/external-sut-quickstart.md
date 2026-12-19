@@ -35,6 +35,10 @@ or partial SUT result attempts.
 
 ## Inputs
 
+Run the commands from a complete checkout or source archive. Keep
+`scripts/vate_conformance.py` and its sibling `scripts/vate_inputs.py`
+together, along with the selected corpus and reference helpers.
+
 Use these files as the contract surface:
 
 - `conformance/al2-vate-v0.3/corpus.json`
@@ -47,6 +51,10 @@ Use these files as the contract surface:
 
 The corpus digest in `corpus.json` identifies the exact snapshot. If the corpus
 changes, publish a new SUT result rather than editing an old one in place.
+
+For custom corpora, use regular artifact paths or JSON aliases. See
+[linked-artifact migration](corpus-format.md#migrating-a-linked-artifact) before
+using a corpus that selects individual files through filesystem links.
 
 ## Primary Compare Flow
 
@@ -63,18 +71,68 @@ legacy cases retain their case-derived artifact references. Digest
 matching does not establish that an external SUT evaluated the bytes, and none
 of these references are claimed as SUT-generated receipts.
 
-Compare your SUT result against the same corpus snapshot:
+Use a fresh output directory outside the corpus and the submission
+directory for each comparison. Give the two reports distinct names.
+On macOS, avoid names that differ only by case or Unicode normalization.
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results /path/to/your-sut-results.json \
-  --report /tmp/vate-sut-compare-report.json
+  --report "$reports/compare.json"
 ```
 
-The command exits non-zero if cases are missing, duplicated, skipped, errored,
-or if expected outcomes, execution gates, reason codes, checks, artifact
-requirements, or digest bindings do not match the corpus.
+Check the exit status of `compare` before using the counts. On a nonzero
+exit, look for a new report. If present, check `fatal_errors` and the
+individual case failures. With `--report` alone, a stopped comparison
+can write its diagnosis to the report and leave standard error empty.
+If the runner refused the destination, read standard error and retry
+in a fresh directory. Any file already at the refused path belongs to
+an earlier attempt.
+
+An empty corpus, unreadable cases, duplicate IDs or unusable shared
+inputs stop comparison before the runner reads the submission. For
+example, a purchase request and its fixture receipt must name the same
+principal. After reading the submission, the runner checks which
+receipt each result uses. An unusable fixture selected by that mode
+stops comparison before scoring. A submitted order can also reveal a
+[contradiction in the purchase case](sut-adapter-contract.md#artifact-roles)
+when its content matches the hash fixed by the case.
+
+When comparison stops before scoring, all four counts are zero, `cases`
+is empty and `sut_results` is absent. A zero failure count in this report
+means no cases were scored. Use `fatal_errors` to decide what to check.
+
+- For `corpus.linkage.<case_id>` or `corpus.fixture.<case_id>`, check that
+  the original corpus files are still readable. Send unresolved fixture
+  errors to the case author. For example, the author must restore a
+  missing policy reference in a fixture before another team can compare
+  its own receipt against it.
+- For a version, profile or corpus digest mismatch, check which runner
+  and corpus the implementation used. To compare against a different
+  snapshot, run the implementation on that snapshot and submit new results.
+- For an invalid top-level `artifact_mode`, correct the default before
+  retrying. It determines which per-case overrides are allowed.
+- For a malformed `results` array, correct the submission. Each row must
+  be an object with a nonempty `case_id` from this corpus. A duplicate or
+  unknown ID stops the entire comparison, even if two rows agree.
+- For a permission or I/O error, restore local read access and retry
+  with the same files. This applies to the submission, generated receipts
+  and purchase files. For `runner input limit`, preserve the original files
+  and check the [nesting limit](report-integrity.md#json-nesting-in-the-reference-runner).
+
+Once scoring starts, an omitted result, an invalid per-case mode or
+a missing required receipt fails the affected case. An empty array
+leaves every case missing. A prohibited path, a difference in a submitted
+result or receipt, or a skipped or errored case also counts as a failure.
+
+A warning about an omitted comparison refers to a match between the
+fixture records. Check the submitted case separately. Keep standard
+error with the report.
+Send the warning to the case author. If you maintain the case, add the
+[explicit checks](corpus-format.md#linkage-checks) on the next revision.
 
 ## Optional Repository Fixture Sanity Check
 
@@ -82,13 +140,17 @@ If you want to confirm the committed repository fixtures and reference runner
 before comparing an external SUT result, run:
 
 ```bash
+reference_reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reference_reports" &&
 python3 scripts/vate_conformance.py run \
   --corpus-root conformance/al2-vate-v0.3 \
-  --report /tmp/vate-reference-run.json
+  --report "$reference_reports/run.json"
 ```
 
 This checks the repository's committed corpus fixtures and reference runner
-behavior. It is not an external SUT comparison result.
+behavior. It is not an external SUT comparison result. If a linkage
+fixture fails, inspect the case's `failures` and `actual_reason_codes`.
+A case that correctly detects an expected mismatch passes.
 
 ## SUT Result Requirements
 
@@ -112,10 +174,19 @@ references carry:
 - `digest.alg` set to `sha-256`
 - `digest.value` as lowercase 64-character SHA-256 hex
 
-For a case with `sut_inputs[]`, use `artifacts.input_artifacts[]` and copy the
-case's exact `artifact`, `role`, and `media_type` values. Set `uri` to the
-corpus-relative path referenced by the named case artifact. Do not include an
-unlisted expected receipt or any other sibling field under `artifacts`. Status
+For each `sut_inputs[]` entry, add one `artifacts.input_artifacts[]`
+reference. Copy `artifact` to `case_artifact` and copy `role` and
+`media_type` exactly. For `uri`, look up that name in the case's
+`artifacts` object and copy the path string exactly.
+
+For example, [the freshness boundary case](../../conformance/al2-vate-v0.3/cases/allow-status-fresh-at-boundary.json)
+names `status_context`. Its `artifacts.status_context` value supplies the
+full `uri`, `conformance/al2-vate-v0.3/fixtures/status-boundary-context.json`.
+Shortening it to `fixtures/status-boundary-context.json` fails comparison.
+A custom case can also use a different spelling from the resolved
+manifest path. Keep the spelling from the case.
+
+Omit unlisted expected receipts and other sibling fields under `artifacts`. Status
 input references and their digest descriptors do not accept extension fields.
 Status inputs contain observed facts only; expected VATE reason codes stay in
 the case expectation and SUT output. A status case without `sut_inputs[]` is
@@ -208,21 +279,35 @@ where reviewers can inspect the submitted artifacts.
 
 ## Implementation Report
 
-To also write an implementation report:
+To write both reports in a single comparison, use a new directory.
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results /path/to/your-sut-results.json \
-  --report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json \
-  --conformance-report-uri /tmp/vate-sut-compare-report.json \
-  --implementation-report-uri /tmp/vate-sut-implementation-report.json
+  --report "$reports/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --conformance-report-uri "$reports/compare.json" \
+  --implementation-report-uri "$reports/implementation.json"
 ```
+
+When scoring stops, the runner writes only a diagnostic.
+If it cannot safely create a new report, read the last line of standard
+error for the current diagnostic. This includes conflicting output names
+and destinations inside the submission directory, even when the
+SUT result file is missing. Keep any previous implementation report with
+its original comparison.
+
+A scored comparison can replace existing reports even when a case fails.
+If an input file list is unreadable, choose new destinations outside the
+input directories. See [saving reports](report-integrity.md#saving-reports)
+for how to handle a write error.
 
 When `compare` writes an implementation report, it copies implementation
 identity from the SUT result file. If the report is published, use stable URIs
-controlled by the implementer instead of `/tmp/` paths.
+controlled by the implementer. Keep temporary paths local.
 
 ## Bundle Verification
 
@@ -232,17 +317,15 @@ After generating both reports, verify the local digest chain:
 python3 scripts/vate_conformance.py verify-bundle \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results /path/to/your-sut-results.json \
-  --conformance-report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json \
-  --report /tmp/vate-report-bundle-verification.json
+  --conformance-report "${reports:?Run compare first}/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --report "$reports/verification.json"
 ```
 
-`verify-bundle` checks that the local corpus, SUT result, conformance report,
-and implementation report digests still line up. It is not a production
-signature profile and does not replace JOSE, PKI, Sigstore, signed git tags, or
-other external proofs. For `generated-receipts` results it also rereads the
-local `generated_artifacts` and reruns their raw-digest, bounded-semantic, and
-linkage checks.
+`verify-bundle` checks the local digest chain and reopens generated
+receipts. See [report integrity](report-integrity.md#rechecking-a-saved-comparison)
+for the checks available when a fixture fails under the current runner.
+External signatures and publication origin require separate verification.
 
 ## Optional TypeScript Helpers
 
@@ -264,6 +347,7 @@ Before sharing an implementation report, confirm:
 - skipped or unsupported cases are not hidden;
 - artifact references are digest-bound where the corpus requires them;
 - publication URIs are stable and controlled by the implementer;
+- absolute paths in the manifest and reports are intentional and safe to share;
 - limitations are explicit;
 - the report text does not imply certification, endorsement, production
   readiness, or compatibility with future corpus snapshots.
@@ -274,16 +358,17 @@ Do not paste secrets, credentials, or sensitive production data into the issue.
 
 ## Troubleshooting
 
-If comparison fails, check in this order:
+For a scored comparison, start with any `sut_results` errors in
+`fatal_errors`. Then check the submission in this order.
 
 1. The SUT result `version`, `profile`, and `corpus.digest`.
-2. Missing, duplicate, skipped, or errored case ids.
+2. Missing, skipped or errored cases.
 3. `outcome`, `should_execute`, and ordered `reason_codes`.
 4. Case-specific `checks[]`.
 5. Required artifact reference presence and digest values.
 6. AL2 `verification_context[]` bindings.
 7. JOSE fixture `proof_artifacts[]` references.
 
-The comparison report records the failing case and check surface. Fix the SUT
-result or implementation behavior, then rerun `compare` against the same corpus
-snapshot.
+For a case failure, inspect that case's `failures` in the report. Fix the
+SUT result or implementation behavior, then rerun `compare` against the
+same corpus snapshot.

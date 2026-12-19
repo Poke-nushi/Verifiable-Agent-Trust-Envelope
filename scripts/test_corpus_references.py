@@ -57,6 +57,9 @@ class CorpusReferenceTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="vate-corpus-references-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        internal = tempfile.TemporaryDirectory(prefix="vate-corpus-references-", dir=ROOT)
+        self.addCleanup(internal.cleanup)
+        self.internal = Path(internal.name)
         self.corpus = self.root / "corpus"
         (self.corpus / "cases").mkdir(parents=True)
         shutil.copyfile(CORPUS / "conformance-case.schema.json",
@@ -71,8 +74,8 @@ class CorpusReferenceTests(unittest.TestCase):
         write(self.case_path, case)
         return case
 
-    def fixture_copy(self, case, reference, *, name="input.fixture"):
-        target = self.root / "inputs" / name
+    def fixture_copy(self, case, reference, *, name="input.fixture", internal=False):
+        target = (self.internal if internal else self.root) / "inputs" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(runner.resolve_artifact_path(case, reference), target)
         return target
@@ -88,23 +91,24 @@ class CorpusReferenceTests(unittest.TestCase):
 
     def assert_evaluator_reads_manifested_files(self, manifest):
         observed = set()
-        read_json = runner.read_json
+        opener = Path.open
         adapter = runner.request_binding_support()
         read_raw = adapter.read_raw
 
-        def observe_json(path):
+        def observe_file(path, *args, **kwargs):
             observed.add(path.resolve())
-            return read_json(path)
+            return opener(path, *args, **kwargs)
 
         def observe_raw(path):
             observed.add(path.resolve())
             return read_raw(path)
 
-        with mock.patch.object(runner, "read_json", side_effect=observe_json), \
+        with mock.patch.object(Path, "open", observe_file), \
                 mock.patch.object(adapter, "read_raw", side_effect=observe_raw):
             evaluated = runner.evaluate_case(self.case_path)
         self.assertTrue(evaluated["pass"], evaluated)
         manifest_paths = {(ROOT / row["path"]).resolve() for row in manifest}
+        self.assertIn(self.case_path.resolve(), observed)
         self.assertFalse(observed - manifest_paths, sorted(observed - manifest_paths))
 
     def save_passing_bundle(self):
@@ -152,7 +156,7 @@ class CorpusReferenceTests(unittest.TestCase):
                 with self.subTest(collection=collection, field=field, case=case_id, mode=mode):
                     case = read(CORPUS / "cases" / f"{case_id}.json")
                     selected = case[collection][0]
-                    target = self.fixture_copy(case, selected[field])
+                    target = self.fixture_copy(case, selected[field], internal=mode == "relative")
                     selected[field] = self.selected_reference(case, target, mode)
                     self.install_case(case)
                     self.assert_byte_change_invalidates_bundle(target)
@@ -229,10 +233,9 @@ class CorpusReferenceTests(unittest.TestCase):
     def test_manifest_deduplicates_resolved_files_and_preserves_raw_digest_basis(self):
         case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
         target = self.fixture_copy(case, "bad_attenuation")
-        alias = self.root / "input-link.json"
-        alias.symlink_to(target)
-        case["artifacts"].update(first=str(target), second=str(alias))
-        case["attenuation_checks"][0]["artifact"] = os.path.relpath(alias, ROOT)
+        alternate = target.parent / ".." / target.parent.name / target.name
+        case["artifacts"].update(first=str(target), second=str(alternate))
+        case["attenuation_checks"][0]["artifact"] = str(alternate)
         self.install_case(case)
         manifest, digest, failures = runner.corpus_manifest(self.corpus)
         self.assertEqual(failures, [])
@@ -241,6 +244,256 @@ class CorpusReferenceTests(unittest.TestCase):
                                      "sha256": runner.sha256_file(target)}])
         self.assertEqual(manifest, sorted(manifest, key=lambda row: row["path"]))
         self.assertEqual(digest, runner.digest_descriptor(manifest))
+        self.assert_byte_change_invalidates_bundle(target)
+
+    def test_parent_link_with_another_listed_selection_stops_before_grading(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        raw = runner.resolve_artifact_path(case, "bad_attenuation").read_bytes()
+        for name, value in (("a", raw), ("b", raw + b"\n ")):
+            target = self.corpus / "objects" / name / "input.json"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(value)
+        alias = self.corpus / "selected"
+        alias.symlink_to("objects/a", target_is_directory=True)
+        case["artifacts"]["bad_attenuation"] = str(alias / "input.json")
+        self.install_case(case)
+        manifest, digest, failures = runner.corpus_manifest(self.corpus)
+        self.assertTrue(any("case artifact uses a symbolic link" in item for item in failures), failures)
+        with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+            runner.make_corpus_index(self.corpus)
+        report = runner.run_corpus(self.corpus)
+        self.assertTrue(any("case artifact uses a symbolic link" in item for item in report["fatal_errors"]), report)
+        self.assertEqual(report["summary"]["total"], 0)
+        alias.unlink()
+        alias.symlink_to("objects/b", target_is_directory=True)
+        after, after_digest, after_failures = runner.corpus_manifest(self.corpus)
+        self.assertEqual((manifest, digest), (after, after_digest))
+        self.assertTrue(any("case artifact uses a symbolic link" in item for item in after_failures), after_failures)
+
+    def test_parent_link_with_identical_targets_still_requires_direct_selection(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        raw = runner.resolve_artifact_path(case, "bad_attenuation").read_bytes()
+        for name in ("a", "b"):
+            target = self.corpus / "objects" / name / "input.json"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(raw)
+        alias = self.corpus / "selected"
+        alias.symlink_to("objects/a", target_is_directory=True)
+        case["artifacts"]["bad_attenuation"] = str(alias / "input.json")
+        self.install_case(case)
+        with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+            runner.make_corpus_index(self.corpus)
+        case["artifacts"]["bad_attenuation"] = str(alias.resolve() / "input.json")
+        self.install_case(case)
+        self.assertEqual(runner.corpus_manifest(self.corpus)[2], [])
+        self.assertEqual(runner.make_corpus_index(self.corpus)["summary"]["case_count"], 1)
+
+    def test_artifact_link_detour_is_not_a_common_corpus_parent(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        raw = runner.resolve_artifact_path(case, "bad_attenuation").read_bytes()
+        for name in ("a", "b"):
+            target = self.corpus / "objects" / name / "input.json"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(raw)
+        alias = self.corpus / "selected"
+        case["artifacts"]["bad_attenuation"] = str(alias / "input.json")
+        self.install_case(case)
+        spelled_root = alias / ".." / ".."
+        for name in ("a", "b"):
+            with self.subTest(target=name):
+                alias.symlink_to("objects/" + name, target_is_directory=True)
+                self.assertEqual(spelled_root.resolve(), self.corpus.resolve())
+                with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+                    runner.make_corpus_index(spelled_root)
+                report = runner.run_corpus(spelled_root)
+                self.assertEqual(report["summary"]["total"], 0)
+                self.assertIn(case["case_id"], str(report["fatal_errors"]))
+                self.assertIn(str(alias), str(report["fatal_errors"]))
+                alias.unlink()
+
+    def test_root_alias_in_a_case_is_rejected_but_placement_aliases_remain_supported(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        raw = runner.resolve_artifact_path(case, "bad_attenuation").read_bytes()
+        objects = self.corpus / "objects"
+        objects.mkdir()
+        (objects / "input.json").write_bytes(raw)
+        alias = self.root / "shared"
+        for whole_root in (self.corpus, self.root):
+            with self.subTest(whole_root=whole_root):
+                alias.symlink_to(whole_root, target_is_directory=True)
+                spelled_root = alias / self.corpus.relative_to(whole_root)
+                case["artifacts"]["bad_attenuation"] = str(spelled_root / "objects/../objects/input.json")
+                self.install_case(case)
+                # A common alias written into a case is a source selector,
+                # regardless of whether the invocation also uses that alias.
+                for root in (spelled_root, self.corpus):
+                    with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+                        runner.make_corpus_index(root)
+                    self.assertEqual(runner.run_corpus(root)["summary"]["total"], 0)
+                # External ordinary absolute paths, including ../ and JSON
+                # artifact names, remain independent of the placement.
+                for selected in (str(objects / "input.json"), str(objects / "../objects/input.json")):
+                    case["artifacts"]["bad_attenuation"] = selected
+                    self.install_case(case)
+                    write(self.corpus / "corpus.json", runner.make_corpus_index(spelled_root))
+                    self.assertEqual(runner.run_corpus(spelled_root)["summary"]["passed"], 1)
+                alias.unlink()
+
+    def test_each_selector_rejects_file_and_directory_links(self):
+        for collection, field, case_id in CHECK_REFERENCES:
+            for mode in ("alias", "absolute", "relative"):
+                for kind in ("file", "directory"):
+                    with self.subTest(collection=collection, field=field, mode=mode, kind=kind):
+                        case = read(CORPUS / "cases" / f"{case_id}.json")
+                        selected = case[collection][0]
+                        target = self.fixture_copy(case, selected[field], internal=mode == "relative")
+                        link = (self.internal if mode == "relative" else self.root) / "selected-link"
+                        link.symlink_to(target if kind == "file" else target.parent,
+                                        target_is_directory=kind == "directory")
+                        self.addCleanup(lambda: link.unlink(missing_ok=True))
+                        path = link if kind == "file" else link / target.name
+                        selected[field] = self.selected_reference(case, path, mode)
+                        self.install_case(case)
+                        with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+                            runner.make_corpus_index(self.corpus)
+                        self.assertFalse(any("case artifact origin is invalid" in failure
+                                             for failure in runner.corpus_manifest(self.corpus)[2]))
+                        link.unlink()
+
+    def test_each_check_selector_uses_the_manifest_origin(self):
+        for collection, field, case_id in CHECK_REFERENCES:
+            for kind in ("relative-external", "absolute-internal"):
+                with self.subTest(collection=collection, field=field, kind=kind):
+                    case = read(CORPUS / "cases" / f"{case_id}.json")
+                    selected = case[collection][0]
+                    target = self.fixture_copy(case, selected[field], internal=kind == "absolute-internal")
+                    selected[field] = (str(target) if kind == "absolute-internal"
+                                       else os.path.relpath(target, ROOT))
+                    self.install_case(case)
+                    with self.assertRaisesRegex(RuntimeError, "case artifact origin is invalid"):
+                        runner.make_corpus_index(self.corpus)
+                    report = runner.run_corpus(self.corpus)
+                    self.assertEqual(report["summary"]["total"], 0)
+                    messages = str(report["fatal_errors"])
+                    self.assertIn(f"{collection}[0].{field}", messages)
+                    self.assertIn(case_id, messages)
+
+    def test_internal_parent_paths_deduplicate_but_leaving_and_returning_is_rejected(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        target = self.fixture_copy(case, "bad_attenuation", internal=True)
+        relative = target.relative_to(ROOT)
+        alternate = relative.parent / ".." / relative.parent.name / relative.name
+        case["artifacts"].update(first=str(relative), second=str(alternate))
+        case["attenuation_checks"][0]["artifact"] = "second"
+        self.install_case(case)
+        self.assert_byte_change_invalidates_bundle(target)
+        manifest, _, failures = runner.corpus_manifest(self.corpus)
+        self.assertEqual(failures, [])
+        self.assertEqual(sum(row["path"] == str(relative) for row in manifest), 1)
+        # The final file is inside ROOT, but the path depends on ROOT's name
+        # and its external parent. A final relative_to(ROOT) test is insufficient.
+        case["artifacts"]["second"] = str(Path("..") / ROOT.name / relative)
+        self.install_case(case)
+        self.assertEqual(runner.resolve_artifact_path(case, "second").resolve(), target)
+        with self.assertRaisesRegex(RuntimeError, "relative selector leaves checkout ROOT"):
+            runner.make_corpus_index(self.corpus)
+
+    def test_origin_validation_uses_the_selected_alias_value_not_its_name(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        target = self.fixture_copy(case, "bad_attenuation", internal=True)
+        name = str(target)  # A JSON logical name can itself look like a path.
+        case["artifacts"][name] = str(target.relative_to(ROOT))
+        case["attenuation_checks"][0]["artifact"] = name
+        self.install_case(case)
+        self.assert_byte_change_invalidates_bundle(target)
+
+    def test_purchase_source_slots_use_root_origin_while_members_stay_manifest_relative(self):
+        case = read(BINDING_CORPUS / "cases/allow.json")
+        directory = self.internal / "binding-inputs"
+        shutil.copytree(BINDING_CORPUS / "fixtures/allow", directory)
+        case["artifacts"] = {name: str((directory / Path(path).name).relative_to(ROOT))
+                             for name, path in case["artifacts"].items()}
+        normal = self.install_case(case)
+        self.save_passing_bundle()
+        for slot in ("admission_request", "admission_receipt", "request_binding_manifest"):
+            with self.subTest(slot=slot):
+                invalid = copy.deepcopy(normal)
+                invalid["artifacts"][slot] = str(ROOT / normal["artifacts"][slot])
+                self.install_case(invalid)
+                with self.assertRaisesRegex(RuntimeError, f"artifacts.{slot}=.*absolute selector"):
+                    runner.make_corpus_index(self.corpus)
+                self.assertEqual(runner.run_corpus(self.corpus)["summary"]["total"], 0)
+        self.install_case(normal)
+        self.assert_byte_change_invalidates_bundle(directory / "original.json", fresh_passes=False)
+
+    def test_link_below_corpus_is_not_a_whole_tree_alias_even_if_it_targets_the_source_root(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        target = runner.resolve_artifact_path(case, "bad_attenuation")
+        link = self.corpus / "selected-root"
+        link.symlink_to(ROOT, target_is_directory=True)
+        case["artifacts"]["bad_attenuation"] = str(link / target.relative_to(ROOT))
+        self.install_case(case)
+        with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+            runner.make_corpus_index(self.corpus)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS system parent alias")
+    def test_mac_tmp_artifact_keeps_system_parent_alias_outside_the_corpus(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        temporary = tempfile.TemporaryDirectory(prefix="vate-artifact-parent-", dir="/tmp")
+        self.addCleanup(temporary.cleanup)
+        target = Path(temporary.name) / "input.fixture"
+        shutil.copyfile(runner.resolve_artifact_path(case, "bad_attenuation"), target)
+        case["artifacts"]["bad_attenuation"] = str(target)
+        self.install_case(case)
+        self.assertEqual(runner.corpus_manifest(self.corpus)[2], [])
+        self.assertEqual(runner.make_corpus_index(self.corpus)["summary"]["case_count"], 1)
+
+    def test_outer_artifact_alias_to_source_root_is_not_an_invocation_parent(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        target = runner.resolve_artifact_path(case, "bad_attenuation")
+        link = self.root / "artifact-only-root"
+        link.symlink_to(ROOT, target_is_directory=True)
+        case["artifacts"]["bad_attenuation"] = str(link / target.relative_to(ROOT))
+        self.install_case(case)
+        with self.assertRaisesRegex(RuntimeError, "case artifact uses a symbolic link"):
+            runner.make_corpus_index(self.corpus)
+
+    def test_link_diagnostic_keeps_local_selector_and_link_relative(self):
+        case = read(CORPUS / "cases/deny-attenuation-approval-string.json")
+        target = self.fixture_copy(case, "bad_attenuation")
+        link = self.corpus / "selected.json"
+        link.symlink_to(target)
+        case["artifacts"] = {"bad_attenuation": "corpus/selected.json"}
+        self.install_case(case)
+        with mock.patch.object(runner, "ROOT", self.root):
+            failures = runner.corpus_manifest(self.corpus)[2]
+        diagnostic = next(item for item in failures if "case artifact uses a symbolic link" in item)
+        self.assertIn("corpus/selected.json (link: corpus/selected.json)", diagnostic)
+        self.assertNotIn(str(self.root), diagnostic)
+
+    def test_unregistered_authority_is_a_case_error_without_a_path_lookup(self):
+        case = read(CORPUS / "cases/deny-ap2-hnp-replay.json")
+        context = self.fixture_copy(case, "replay_context")
+        case["artifacts"]["replay_context"] = str(context)
+        self.install_case(case)
+        report, implementation, _ = self.save_passing_bundle()
+        item = next(row for row in case["sut_inputs"] if row["role"] == "normalized_payment_authority")
+        item["artifact"] = "missing-alias"
+        value = read(context)
+        value["consume_key_basis"]["artifact"] = "missing-alias"
+        write(context, value)
+        write(self.case_path, case)
+        original = runner._read_case_source
+        def registered_only(case, name):
+            self.assertNotEqual(name, "missing-alias", "unregistered name treated as a path")
+            return original(case, name)
+        with mock.patch.object(runner, "_read_case_source", registered_only):
+            compared = runner.compare_sut_results(self.corpus, self.root / "no-submission.json")
+            self.assertEqual(compared["summary"]["total"], 0)
+            self.assertIn("missing string artifact path", str(compared["fatal_errors"]))
+            verified = runner.verify_report_bundle(self.corpus, report, implementation, None)
+        self.assertGreater(verified["summary"]["failed"], 0)
+        self.assertIn("missing string artifact path", str(verified["checks"]))
 
     def test_unconsumed_metadata_is_not_treated_as_a_file_reference(self):
         case = read(CORPUS / "cases/post-execution-linkage-success.json")

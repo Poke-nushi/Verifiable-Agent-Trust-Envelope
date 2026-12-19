@@ -70,9 +70,11 @@ Report publication and integrity guidance is published separately:
 ## Reference Runner Command
 
 ```bash
+reference_reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reference_reports" &&
 python3 scripts/vate_conformance.py run \
   --corpus-root conformance/al2-vate-v0.3 \
-  --report /tmp/vate-conformance-report.json
+  --report "$reference_reports/run.json"
 ```
 
 The runner writes a conformance report using
@@ -87,20 +89,40 @@ An implementation report includes a digest of the conformance report and a diges
 The runner records `conformance_report.digest_basis=json-sorted-no-whitespace`
 for its canonical JSON digest.
 The corpus digest is computed over the sorted `corpus.manifest` array.
-Each manifest entry records a repository-relative POSIX `/` path and the artifact's raw file SHA-256 digest.
+Each manifest entry records a POSIX `/` path and the artifact's raw file SHA-256 digest.
+Paths are checkout-relative for internal files, as in the bundled corpora,
+and resolved absolute for external files in custom corpora. See the
+[source-path rules](corpus-format.md#reference-runner-source-paths) for migration
+and the local path information included in shared records.
 The committed `corpus.json` uses the same manifest and digest basis.
-For external SUT comparisons, the conformance report also records
+When the runner scores a submission, the conformance report also records
 `sut_results.digest` using the same `json-sorted-no-whitespace` basis.
+
+Check the exit status and the conformance report's `fatal_errors` before
+collecting scores. If [comparison stops before scoring](external-sut-quickstart.md#primary-compare-flow),
+`compare` omits `sut_results` and issues no implementation report.
+Invalid submission timestamps or implementation metadata can still
+produce per-case results with an overall `fail`. The implementation
+report gives the status. The conformance report explains the error.
+Check the submission before sharing these reports. Invalid timestamps
+or implementation metadata also fail the
+[submission check in the saved bundle](report-integrity.md#rechecking-a-saved-comparison).
+
+Collect only the outputs of the current invocation. The
+[comparison guide](external-sut-quickstart.md#implementation-report)
+shows how to keep runs separate.
 
 To publish an implementation report for an external SUT comparison, use
 `compare` with `--implementation-report`:
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results examples/conformance/sut-results-pass.example.json \
-  --report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json \
+  --report "$reports/compare.json" \
+  --implementation-report "$reports/implementation.json" \
   --conformance-report-uri "https://example.invalid/vate/reports/vate-sut-compare-report.json" \
   --implementation-report-uri "https://example.invalid/vate/reports/vate-sut-implementation-report.json" \
   --publication-controlled-origin "https://example.invalid" \
@@ -133,9 +155,9 @@ To verify that the local report bundle is still tied together, run:
 python3 scripts/vate_conformance.py verify-bundle \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results examples/conformance/sut-results-pass.example.json \
-  --conformance-report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json \
-  --report /tmp/vate-report-bundle-verification.json
+  --conformance-report "${reports:?Run compare first}/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --report "$reports/verification.json"
 ```
 
 Do not put a self-digest of the implementation report inside the same JSON
@@ -153,8 +175,12 @@ For early interop review, a useful report should answer:
 - did it fail closed for stale, revoked, replayed, mismatched, or untrusted inputs
 - did it validate post-execution linkage
 
-Reports should not hide skipped or unsupported behavior.
-If an implementation does not support a case, record it as skipped or failed and explain the limitation.
+For an unsupported case, report `status: skipped` in the SUT result
+and explain the limitation. The runner includes skipped cases in
+`summary.failed` and reports their count in `summary.skipped`. For example,
+75 passes and one skip give 76 total, one failed and one skipped.
+The implementation report status is `fail`. To identify the skipped case,
+read its `failures` in the conformance report.
 
 ## Comparison Boundary
 
@@ -164,6 +190,9 @@ Two reports are comparable only when they use the same:
 - corpus digest
 - case set
 - expected reason code vocabulary and primary reason projection rules
-- publication package when comparing independently published implementation reports
+
+For independently published reports, check that each implementation
+provides its own [minimum publication package](report-integrity.md#minimum-publication-package).
+Verify each report against its own submitted results and artifacts.
 
 If the corpus changes, publish a new report rather than editing the old result in place.

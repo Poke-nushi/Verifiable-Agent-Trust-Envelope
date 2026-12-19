@@ -52,19 +52,21 @@ digest-bound commitment to that hidden material.
 - `EFFECTIVE_REQUEST_HASH_MATCH` - post-execution evidence matched the admitted effective request hash
 - `NO_POLICY_VIOLATIONS` - post-execution evidence reported no policy violations
 
-When `linkage_checks` is nonempty, the [reference runner](../scripts/vate_conformance.py)
-derives linkage reasons from the listed checks. If they pass without
-comparing the two effective request hashes, `run` can pass the case and
-report `EFFECTIVE_REQUEST_HASH_MATCH` even when the hashes differ.
+For `category: linkage`, the [reference runner](../scripts/vate_conformance.py)
+reports the first two linkage successes together. The admission must permit
+execution. Its receipt ID, decision and computed JSON digest must match the
+post-execution record. Both effective request hashes must be valid and equal.
+The [admission decision](../reference/vate-verifier-core/LINKAGE.md#decision-and-constraint-basis)
+selects the hash to compare with `execution.effective_request_hash`. An
+`allow` uses `request.input_hash`. An `attenuate` uses
+`attenuation.effective_request_hash`, even if the original request would
+also cover the reported amount.
 
-For a custom case that expects this reason, use an `effective_request_hash`
-check with `expect_match: true`. Compare `execution.effective_request_hash`
-with the [field selected by the admission decision](../reference/vate-verifier-core/LINKAGE.md#decision-and-constraint-basis).
-Use `request.input_hash` for `allow` and `attenuation.effective_request_hash`
-for `attenuate`. Check that each value consists of `sha-256:` followed
-by 64 lowercase hexadecimal digits.
-
-The repository checks hash coverage in `al2-vate-v0.3` and `request-binding-v1`.
+The runner adds `NO_POLICY_VIOLATIONS` only for an explicit empty
+`result.policy_violations` array. Read the [case checks](conformance/corpus-format.md#linkage-checks)
+to see whether the case also tested transaction, runtime, time window or
+amount limits. These reasons describe the supplied records. They cannot
+establish what an external system checked or executed.
 
 ### Attenuation
 

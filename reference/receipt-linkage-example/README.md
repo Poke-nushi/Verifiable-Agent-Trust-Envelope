@@ -140,13 +140,18 @@ Five originals are copied byte-for-byte from the published
 member paths, original hashes and the synthetic change. The original operation
 and external SUT are not rerun by this example.
 
-[SOURCE-PINS.json](SOURCE-PINS.json) fixes the five core, runner, schema and
+[SOURCE-PINS.json](SOURCE-PINS.json) fixes the six core, runner, input, schema and
 registry dependencies by raw-file SHA-256. The example stops if one differs;
 `source_files` in each result identifies the bytes used. These dependency pins
 are not a signature or a digest of the entire example directory. When updating
 a dependency, review its effect before updating the pins and expected results.
 [expected-results.json](expected-results.json) contains the complete four-case
 output, reproduced byte-for-byte by the tests.
+
+Keep `scripts/vate_inputs.py` beside `scripts/vate_conformance.py` when
+copying the selected sources. Saved assessments retain the source identities
+under which they were issued; replay fixed historical inputs with their
+[recorded runtime](../historical-runtime/README.md).
 
 Run the tests:
 

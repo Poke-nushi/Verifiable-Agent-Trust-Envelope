@@ -2,6 +2,67 @@
 
 This file records dated public changes to the discussion draft.
 
+## Unreleased
+
+### Reference runner
+
+- The runner checks the admission receipt and effective request against
+  the post-execution record before reporting linkage success. A linkage
+  case needs at least one [check](docs/conformance/corpus-format.md#linkage-checks).
+  If a custom success case lists checks but omits the admission digest
+  or request hash comparison, the runner performs it and warns on a match.
+- For custom corpora, `index` now rejects linkage fixtures that do
+  not reproduce the [expected outcome and reasons](docs/conformance/corpus-format.md#linkage-checks).
+  When the protocol is unknown, [omit `protocol_hint`](docs/conformance/corpus-format.md#runner-boundary)
+  from evidence. An explicit `null` fails `run`. The general JSON input
+  [nesting limit](docs/conformance/report-integrity.md#json-nesting-in-the-reference-runner)
+  is 800 levels.
+- `compare` can stop before scoring. Examples include unusable fixtures,
+  a different corpus snapshot, an invalid default artifact mode, or
+  duplicate or unknown result IDs. A stopped comparison can leave earlier
+  reports untouched. Use a fresh directory and [check the exit status](docs/conformance/external-sut-quickstart.md#primary-compare-flow).
+  Zero cases scored does not mean the submission passed.
+- For custom cases, name internal files relative to the checkout root
+  and external files by their real absolute paths. A symbolic link in a
+  case's source path stops scoring. Links used only to open the checkout
+  or corpus still work, as do the standard macOS `/tmp` and `/var`
+  mappings. [Migrate on a separate copy](docs/conformance/corpus-format.md#migrating-a-linked-artifact)
+  and check the rebuilt manifest for old paths before sharing it.
+  For `sut_inputs[]`, copy each [input URI](docs/conformance/external-sut-quickstart.md#sut-result-requirements)
+  exactly from the case.
+- The index and both reports use the resolved corpus directory name.
+  This fixes empty names with `--corpus-root .` and verification failures
+  when opening the same directory through a link. If an older index
+  recorded an alias, [preserve the original and rebuild on a copy](docs/conformance/corpus-format.md#opening-a-corpus-by-another-name).
+- The [`2026-09` formats](docs/conformance/artifact-versioning.md#comparing-results-across-runner-revisions)
+  and bundled corpus digests are unchanged. Older runners could report a
+  match without comparing both hashes. Keep the original runner and inputs
+  to reproduce that result. A [new bundle check](docs/conformance/report-integrity.md#rechecking-a-saved-comparison)
+  can reject the old fixture or confirm an intact record of a failed comparison.
+- When packaging `scripts/vate_conformance.py`, include its new sibling
+  `scripts/vate_inputs.py` in addition to the corpus, registries and
+  reference helpers. A purchase fixture read failure retains its original
+  diagnostic when the same file also appears in the manifest.
+
+### Runtime handoff sample
+
+The [validation instructions](reference/runtime-handoff-sample/VALIDATION.md)
+explain how to identify your copy. The updated package has
+`SOURCE-MANIFEST.json` SHA-256
+`57f7ec4046fd2f793bb07f2fa5dc3623b354777223573853d896c9fb10c1592b`.
+On macOS with Python 3.14, the source inventory check, 118 tests across
+four suites, six synthetic histories and replay after moving the saved
+evidence passed for this package. The November 18 results below apply
+to the earlier package.
+
+To identify your copy, compare the manifest hash from the validation
+instructions with the value above. From the matching checkout, run
+`.venv/bin/python scripts/check_runtime_handoff_sample.py` in an environment
+with the sample's locked dependencies. For a file inventory and hash check
+alone, add `--integrity-only`. With just the extracted sample, run
+`python3 -E -s -B check_environment.py --sources-only` in its directory.
+These two shorter checks establish internal consistency only.
+
 ## v0.7.0
 
 Released November 18, 2026 as a discussion-draft pre-release. The

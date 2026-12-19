@@ -122,14 +122,25 @@ Choose the test cases for the question you want to answer.
 
 For the AL2 comparison, save your verifier’s decisions and artifact references in the
 [SUT result format](schemas/sut-result.schema.json). From the repository root, replace
-`my-results.json` with your result file.
+`my-results.json` with your result file. Use a fresh directory for each
+attempt so you can tell which report belongs to this comparison.
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results my-results.json \
-  --report /tmp/vate-compare.json
+  --report "$reports/compare.json"
 ```
+
+Check the exit status of `compare`. On a nonzero exit, check any messages
+on standard error and look for a new report. Read its `fatal_errors` and
+case failures. If scoring stopped, all counts are zero. Zero failures in
+an empty report do not mean the submission passed.
+If the runner could not write the report, check the
+[output guidance](docs/conformance/external-sut-quickstart.md#primary-compare-flow)
+before retrying.
 
 The report compares submitted results with one corpus snapshot. In the default mode it
 checks the submitted references against fixture bytes. An implementation that produces its

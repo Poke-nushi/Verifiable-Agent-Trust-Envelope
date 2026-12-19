@@ -11,9 +11,7 @@ For a shorter command-first path, start with
 `docs/conformance/external-sut-quickstart.md`, then return to this contract for
 field-level requirements.
 
-Digest-basis terminology is defined in `docs/conformance/digest-basis.md`.
-This contract uses that terminology rather than relying on an unnamed
-"canonical JSON" scheme.
+See [Digest Basis](digest-basis.md) for the bytes covered by each digest.
 
 ## Goal
 
@@ -74,6 +72,16 @@ Each result entry represents one corpus case:
   `request_binding.required_contract`
 - optional `limitations`
 
+Use the result version, profile and corpus digest for the comparison.
+A mismatch stops scoring for the entire submission. An invalid top-level
+`artifact_mode` also stops scoring, even if every row specifies a mode.
+With a valid default, an invalid override fails only its own case.
+
+Emit one object per corpus case. An entry without a valid case ID,
+an unknown ID or a repeated ID stops `compare` before scoring. Changing
+the order of two answers cannot select one. An omitted answer counts
+as missing when the other rows can be assigned.
+
 The example file is:
 
 - `examples/conformance/sut-results-pass.example.json`
@@ -94,8 +102,8 @@ The result contract separates three artifact roles that must not be conflated:
 1. A case-level `sut_inputs[]` array, when present, is the authoritative list of
    corpus artifacts supplied to the external SUT. The result records them in
    `results[].artifacts.input_artifacts[]` with matching `case_artifact`, `role`,
-   corpus-relative `uri`, declared `media_type`, and raw SHA-256 digest. An
-   unlisted expected receipt is not an evaluated input.
+   `uri` copied from the case artifact, declared `media_type`, and raw SHA-256
+   digest. An unlisted expected receipt is not an evaluated input.
 2. A case with a `kind: status` context check must declare `sut_inputs[]` and
    include its status context with `role: status_evidence`. Non-status cases
    without `sut_inputs[]` retain the legacy receipt, context, and proof
@@ -115,8 +123,53 @@ For a case that requires the [request-binding v1 contract](../../reference/reque
 digest. The manifest identifies the original operation, the admission request
 and, when present, the effective operation. Both modes check
 those bytes against the case-selected admission request. Generated mode uses
-the submitted admission receipt; fixture mode uses the corpus receipt. An
-unmet binding requirement fails the case, even if its reported decision matches.
+the submitted admission receipt. Fixture mode uses the corpus receipt.
+
+For purchase admission cases, the runner asks two questions before scoring.
+
+1. Are the requirements shared by both modes consistent? The admission
+   request must meet the purchase contract. The fixture must agree with it
+   on the fields a generated receipt must reproduce. A required numeric
+   value of `1.5` cannot be reproduced under the integer-only purchase
+   contract. A generated receipt can use `1` for `1.0` in that comparison.
+2. If the result selects the fixture receipt, can its own binding
+   declaration hold? An allowed or attenuated purchase needs an
+   `effective_ref`. An attenuated purchase cannot use the same file
+   for the original and effective orders. An unchanged purchase can.
+   A generated receipt supplies its own references. A duplicate result
+   or an invalid mode cannot select a fixture on the submitter's behalf.
+
+The admission request fixes the original order by its canonical content
+hash. Either the case's `request_binding_manifest` or the manifest in
+`request_binding_artifacts` can supply the matching order. The runner
+checks the member's local name, reference and raw file digest before
+using it.
+For every decision the original order must agree with the request on
+the target, constraints and other shared fields. A denied order may
+exceed the cap. For an allowed or attenuated purchase, both the original
+and effective orders must satisfy their respective limits. After a
+reduction the reconstructed order must also match the effective hash.
+
+A contradiction established this way stops comparison in both modes.
+A stale digest on another member cannot erase it. An order with a
+different content hash cannot establish it. A case manifest can omit
+the original order if the submission supplies it. Once the case lists
+a file, the runner must be able to read it. If that read fails,
+`compare` stops before assigning scores.
+
+`index` checks the shared requirements using the corpus files alone.
+For example, a mismatch between the request's principal and the
+fixture's subject prevents indexing. When an executable purchase
+includes a post-execution receipt, the runner also checks which
+[order the fixture identifies](corpus-format.md#linkage-checks).
+`compare` repeats these checks and can use additional evidence from
+the submission.
+
+Passing the binding check still requires a complete, valid submitted
+manifest in both modes. A mismatch confined to the submitted purchase
+files fails the case. If the runner encounters a local permission or
+I/O error reading the manifest or its members, it stops scoring. Restore
+read access and retry the comparison with the original files.
 See the [runner example](../../reference/request-binding/README.md#use-the-ordinary-runner)
 for the manifest format, sample results and bundle verification.
 
@@ -126,6 +179,17 @@ cases do not follow from the overall pass count. The original 76-case corpus
 has no request-binding requirement. Historical reports without coverage fields
 establish no preimage-check coverage. `verify-bundle` validates supplied
 coverage against the corpus and recomputed binding assessments.
+
+Both commands use the same admission source for each binding assessment.
+A missing result, an invalid mode or a broken reference to the required
+admission prevents that case from counting as satisfied. Duplicate rows
+prevent a new comparison from reporting any coverage. When checking a
+saved report, `verify-bundle` still checks the other cases independently.
+An unrelated post-execution reference failure can fail the case while
+leaving the verified purchase binding intact. If the case lists the
+post-execution receipt or a policy snapshot in `sut_inputs`, the runner
+must first match that input reference. A digest mismatch then prevents
+the purchase from counting as satisfied.
 
 ## Evaluated Corpus Artifact References
 
@@ -137,8 +201,10 @@ When a case defines `sut_inputs[]`, each listed entry requires one
 `artifacts.input_artifacts[]` reference with:
 
 - matching `case_artifact` and `role` values;
-- `uri` equal to the case artifact path and `media_type` equal to the value
-  declared by `sut_inputs[]`;
+- `uri` equal to the exact string in the case's `artifacts` object under
+  the name given by `sut_inputs[].artifact`, even if the manifest records
+  a different spelling for the same file;
+- `media_type` equal to the value declared by `sut_inputs[]`;
 - `digest.alg` set to `sha-256`; and
 - `digest.value` equal to the raw corpus artifact SHA-256.
 
@@ -179,8 +245,10 @@ explicit `sut_inputs`. Matching artifact digests alone does not satisfy these
 relationships. The check does not add expected receipts to the SUT's inputs or
 establish that the SUT performed the recorded observations.
 
-When the corpus case includes `al2_context_checks`, the result entry must
-include `artifacts.verification_context[]` entries with:
+For a case with explicit `sut_inputs[]`, submit only the listed
+`artifacts.input_artifacts[]` references. For a case with
+`al2_context_checks` and no `sut_inputs[]`, the result entry must
+include `artifacts.verification_context[]` entries with these fields.
 
 - `kind` - the context check kind, such as `binding`, `freshness`, or `replay`
 - `case_artifact` - the corpus artifact key used for the context check
@@ -220,9 +288,12 @@ from the artifacts present in each case:
 - bind every matching evidence object from admission receipt `evidence[]` and
   admission request `evidence_refs[]` with its source path and digest.
 
-`compare` requires every binding derived by these rules. Additional
-schema-valid bindings are allowed only when they use a distinct logical key;
-they do not replace a missing required binding. A binding's logical key is the
+`compare` requires every binding derived by these rules. If the runner
+cannot read a corpus file needed to derive them, it stops before scoring.
+If the submission omits a required binding, the affected case fails.
+
+Additional schema-valid bindings must use distinct logical keys. They
+cannot replace a missing required binding. A binding's logical key is the
 tuple (`role`, `source_artifact`, `path`, `evidence_type`), with omitted fields
 represented as absent. Two entries with the same logical key are rejected even
 when their digest or value differs, so array order never selects a winning
@@ -304,9 +375,11 @@ or per-result `artifact_mode` to `generated-receipts` and add:
 }
 ```
 
-`uri` is the publication identifier. `local_path` is required when `uri` is
-remote and must be a relative path contained by the directory holding the SUT
-result. Absolute paths, parent traversal, symlink escapes, and files over 8 MiB
+`uri` is the publication identifier. For a remote `uri`, supply
+`local_path` relative to the directory holding the SUT result. If `uri`
+itself names a local file relative to that directory, you can omit
+`local_path`. When present, `local_path` takes precedence, even if invalid.
+Absolute paths, parent traversal, symlink escapes, and files over 8 MiB
 are rejected. `compare` does not fetch the network. It reads the bounded local
 bytes, verifies their raw SHA-256 digest, parses the JSON object, and checks a
 selected schema-aligned shape plus bounded semantic projection against the case.
@@ -317,15 +390,24 @@ must use `application/vate-admission-receipt+json` and
 For admission receipts, `receipt_id`, verifier identity, proof packaging, and
 human-readable summary may differ. The fixed case clock, request, subject,
 evidence, policy, ordered reason codes, decision visibility fields, decision,
-and attenuation remain part of the semantic comparison. For post-execution
-receipts, receipt id, issuer, proof packaging, and the concrete admission
+and attenuation remain part of the semantic comparison. Keep evidence
+entries in the same order as in the fixture receipt. The
+[purchase binding check](../../reference/request-binding/CONTRACT.md#evidence-reference-correspondence)
+allows the order to differ between a request and its receipt. The
+generated-receipt comparison checks the two receipts position by position.
+
+For post-execution receipts, receipt id, issuer, proof packaging, and the concrete admission
 URI/id/digest may differ, but the relationship between the generated admission
 and post-execution pair must preserve the case's intended match or mismatch.
 The post-execution `admission.uri` must equal the generated admission artifact
 reference `uri`.
-The case's linkage checks are then rerun against that pair. This permits
-independent identifiers without weakening transaction, runtime,
-effective-request, decision, expiry, or side-effect linkage checks.
+The runner resolves admission digest selectors against the fixture first.
+When an alias or a path identifies the selected admission object, the
+runner uses the submitted admission for that check on the generated pair.
+A selector pointing at a different admission invalidates the fixture
+in any case that selects this check. The
+[case checks](corpus-format.md#linkage-checks) determine which additional
+relations to test.
 
 Semantic comparison distinguishes JSON booleans from numbers: `false` is not
 `0`, and `true` is not `1`. Integer and fractional representations of the same
@@ -359,13 +441,19 @@ enforce case-dependent artifact requirements and digest matches.
 ## Compare Command
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results examples/conformance/sut-results-pass.example.json \
-  --report /tmp/vate-sut-compare-report.json
+  --report "$reports/compare.json"
 ```
 
-The command writes a normal VATE conformance report shape:
+Use a fresh output directory each time. Check the exit status and
+[read the current diagnostic](external-sut-quickstart.md#primary-compare-flow)
+before using the counts. A report with zero cases scored is not a pass.
+
+The conformance report follows:
 
 - `schemas/conformance-report.schema.json`
 

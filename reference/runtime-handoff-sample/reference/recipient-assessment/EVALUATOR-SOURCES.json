@@ -2,24 +2,25 @@
   "receipt_pair": {
     "id": "receipt-linkage-example",
     "source_files": {
-      "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+      "reference/receipt-linkage-example/SOURCE-PINS.json": "e4efdafe6c9ad871393877e0e64f1faa255b3cea035441124ca8a8ce80140780",
       "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
       "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
       "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
       "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
       "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
-      "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+      "scripts/vate_conformance.py": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431",
+      "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
     }
   },
   "s3_observation": {
     "id": "vate-local-s3-observation-v1",
     "source_files": {
-      "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+      "reference/receipt-linkage-example/SOURCE-PINS.json": "e4efdafe6c9ad871393877e0e64f1faa255b3cea035441124ca8a8ce80140780",
       "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
       "reference/s3-observation-example/SEAWEEDFS-PIN.json": "816b2c85f129d06afbf66249ba5943e33a67200af65ee7877e92fea30b4f24c9",
       "reference/s3-observation-example/assess_observation.py": "8c46963e62c2fa4eb390b846b6b0208e4c5f3c6eb501e5834a722f08e5058120",
       "reference/s3-observation-example/capture_s3.py": "96386f1ebd734eb163005004536cd553590f6bad79a273d0d2a6fe256f8389c1",
-      "reference/s3-observation-example/contract.py": "021d4229edcdc55493bd6a87544bd8dcf5e206062331ef0d6f08a7cf6985b225",
+      "reference/s3-observation-example/contract.py": "3385370299a7478b024883e551f4811443d19b47f228ca1763027b45f3de1654",
       "reference/s3-observation-example/native_fixture.py": "23f9a93d7c3799db5f2d616fa3a36fccef36106693d30c079ebb8132d48596d2",
       "reference/s3-observation-example/run_trial.py": "44a13ea835ddaaa18f4e9c1a1a68632880977164eb7b046cd093f3ab1408fa2e",
       "reference/s3-observation-example/sandbox_macos.py": "f45a46632cab83fe0b30e65f7b9665e0135ade7c904be3eb9b3a5e5f455ccb4a",
@@ -28,7 +29,8 @@
       "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
       "schemas/admission-request.schema.json": "87de454f4160e4c7f40ad23254e54619072173ae0c05e53fb645a1fffa31b182",
       "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
-      "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+      "scripts/vate_conformance.py": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431",
+      "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
     }
   }
 }

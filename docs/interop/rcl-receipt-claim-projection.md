@@ -163,11 +163,13 @@ perform those checks and must not be cited as having done so.
 The VATE projection command is:
 
 ```bash
+reference_reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reference_reports" &&
 python3 scripts/vate_conformance.py run \
   --corpus-root conformance/al2-vate-v0.3 \
-  --report /tmp/vate-conformance-report.json
+  --report "$reference_reports/run.json"
 ```
 
-That command validates the committed VATE projection relations and corpus
-fixtures only. `compare` remains the separate command for an external SUT
-result.
+Check the exit status and the new report. This command validates only
+the committed VATE projection relations and corpus fixtures. Use
+`compare` to check an external SUT result.

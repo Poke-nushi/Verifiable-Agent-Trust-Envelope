@@ -400,6 +400,61 @@ class ContextCorrespondenceTests(unittest.TestCase):
         del self.artifacts["admission_request"]
         self.assert_rejected("admission_request")
 
+    def test_required_context_references_survive_acquisition_failure(self):
+        # Judgment uses captured bytes. A failure to acquire them is sticky
+        # for this invocation; restoring access does not supply a missing ref.
+        self.select("deny-runtime-proof-stale")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = root / "corpus"
+            write(corpus / "cases/stale.json", self.case)
+            sut = read(ROOT / "examples/conformance/sut-results-pass.example.json")
+            row = next(x for x in sut["results"] if x["case_id"] == self.case["case_id"])
+            sut["results"] = [row]
+            sut["corpus"]["digest"] = runner.corpus_manifest(corpus)[1]
+            bindings = row["artifacts"]["verification_context"][0]["context_bindings"]
+            path = root / "result.json"
+            write(path, sut)
+            self.assertEqual(runner.compare_sut_results(corpus, path)["summary"]["passed"], 1)
+            collect = runner.case_expectations
+            opener = Path.open
+            for source, missing in (("admission_receipt", "admission_receipt"),
+                                    ("admission_request", "admission_request"),
+                                    (self.context_key, "admission_request")):
+                removed = next(b for b in bindings if b["source_artifact"] == missing and b["role"] == "evidence")
+                bindings.remove(removed)
+                write(path, sut)
+                target = runner.resolve_artifact_path(self.case, source)
+                attempts = []
+
+                def interrupt_once(file, *args, **kwargs):
+                    if file == target:
+                        attempts.append(file)
+                        if len(attempts) == 1:
+                            raise OSError("interrupted read")
+                    return opener(file, *args, **kwargs)
+
+                def interrupted_collection(*args, **kwargs):
+                    with patch.object(Path, "open", interrupt_once):
+                        return collect(*args, **kwargs)
+
+                with self.subTest(source=source):
+                    with patch.object(runner, "case_expectations", interrupted_collection):
+                        report = runner.compare_sut_results(corpus, path)
+                    self.assertEqual(attempts, [])
+                    self.assertEqual(report["summary"]["failed"], 1)
+                    self.assertIn("missing role=evidence", str(report["cases"][0]["failures"]))
+                    with patch.object(Path, "open", interrupt_once):
+                        report = runner.compare_sut_results(corpus, path)
+                    self.assertEqual(report["cases"], [])
+                    self.assertNotIn("sut_results", report)
+                    self.assertIn(runner.display_path(target), str(report["fatal_errors"]))
+                    self.assertEqual(attempts, [target])
+                    retry = runner.compare_sut_results(corpus, path)
+                    self.assertEqual(retry["summary"]["failed"], 1)
+                    self.assertIn("missing role=evidence", str(retry["cases"][0]["failures"]))
+                bindings.append(removed)
+
     def test_run_compare_and_bundle_reject_digest_consistent_context_mismatch(self):
         self.select("allow-valid-admission")
         with tempfile.TemporaryDirectory(prefix="vate-context-binding-") as directory:
@@ -429,32 +484,40 @@ class ContextCorrespondenceTests(unittest.TestCase):
 
             sut_path = fixture_result()
             self.assertTrue(runner.run_corpus(corpus)["cases"][0]["pass"])
-            self.assertTrue(runner.compare_sut_results(corpus, sut_path)["cases"][0]["pass"])
+            saved = runner.compare_sut_results(corpus, sut_path)
+            self.assertTrue(saved["cases"][0]["pass"])
             self.context.update(expected="urn:unrelated", actual="urn:unrelated")
             write(Path(self.case["artifacts"][self.context_key]), self.context)
-            write(corpus / "corpus.json", runner.make_corpus_index(corpus))
+            with self.assertRaisesRegex(RuntimeError, "subject.runtime"):
+                runner.make_corpus_index(corpus)
             sut_path = fixture_result()
             run_report = runner.run_corpus(corpus)
             compared = runner.compare_sut_results(corpus, sut_path)
-            for mode, report in (("run", run_report), ("compare", compared)):
-                with self.subTest(mode=mode):
-                    self.assertFalse(report["cases"][0]["pass"])
-                    self.assertNotIn("fatal_errors", report)
-                    self.assertIn("subject.runtime", " ".join(report["cases"][0]["failures"]))
+            self.assertFalse(run_report["cases"][0]["pass"])
+            self.assertNotIn("fatal_errors", run_report)
+            self.assertIn("subject.runtime", " ".join(run_report["cases"][0]["failures"]))
+            self.assertNotIn("sut_results", compared)
+            self.assertEqual(compared["cases"], [])
+            self.assertIn("subject.runtime", " ".join(compared["fatal_errors"]))
 
             # Even a saved success with matching outer digests needs the live
             # context/receipt correspondence check during bundle verification.
-            compared["cases"][0]["pass"] = True
-            compared["cases"][0]["failures"] = []
-            compared["summary"].update(passed=1, failed=0)
+            index = read(corpus / "corpus.json")
+            index["manifest"], index["digest"], errors = runner.corpus_manifest(corpus)
+            self.assertEqual(errors, [])
+            write(corpus / "corpus.json", index)
+            saved["corpus"]["digest"] = index["digest"]
+            saved["sut_results"]["digest"] = runner.digest_descriptor(read(sut_path))
             report_path, implementation_path = root / "report.json", root / "implementation.json"
-            write(report_path, compared)
+            write(report_path, saved)
             args = argparse.Namespace(corpus_root=str(corpus), conformance_report_uri=str(report_path), report=str(report_path))
-            write(implementation_path, runner.make_implementation_report(args, compared))
+            write(implementation_path, runner.make_implementation_report(args, saved))
             bundle = runner.verify_report_bundle(corpus, report_path, implementation_path, sut_path)
             with self.subTest(mode="verify-bundle"):
                 self.assertEqual(bundle["status"], "fail")
-                self.assertTrue(any(c["name"].startswith("al2_context.") and c["pass"] is False for c in bundle["checks"]))
+                self.assertEqual({c["name"] for c in bundle["checks"] if not c["pass"]}, {
+                    "al2_context.allow-valid-admission.correspondence", "corpus.fixture.allow-valid-admission",
+                })
 
 
 if __name__ == "__main__":
