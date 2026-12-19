@@ -65,7 +65,8 @@ class TrialTests(unittest.TestCase):
         current = deepcopy(result["receipt_assessment"])
         for field in ("wrapper", "evaluator", "native_result"):
             observed_sources = current[field].pop("source_files")
-            self.assertEqual(set(observed_sources), set(before[field]["source_files"]))
+            additions = set() if field == "wrapper" else {"scripts/vate_inputs.py"}
+            self.assertEqual(set(observed_sources), set(before[field]["source_files"]) | additions)
             self.assertEqual(observed_sources, {name: trial.sha((trial.ROOT / name).read_bytes()) for name in observed_sources})
             before[field].pop("source_files")
         self.assertEqual(trial.encoded(current), trial.encoded(before))
@@ -98,6 +99,20 @@ class TrialTests(unittest.TestCase):
         current["native_result"]["record_linkage"] = "mismatch"
         with self.assertRaisesRegex(AssertionError, "changed beyond verified source identities"):
             run_trial.check_current_response(current, baseline)
+
+    def test_current_source_extension_is_required_and_does_not_accept_unrelated_files(self):
+        current = self.assess()["receipt_assessment"]
+        baseline = json.loads((trial.HERE / "BASELINE.json").read_bytes())["receipt_pair"]
+        for field in ("evaluator", "native_result"):
+            for change in ("missing-helper", "extra-file"):
+                altered = deepcopy(current)
+                if change == "missing-helper":
+                    del altered[field]["source_files"]["scripts/vate_inputs.py"]
+                else:
+                    name = "scripts/check_repo.py"
+                    altered[field]["source_files"][name] = trial.sha((trial.ROOT / name).read_bytes())
+                with self.subTest(field=field, change=change), self.assertRaisesRegex(AssertionError, "current source set changed"):
+                    run_trial.check_current_response(altered, baseline)
 
     def test_shipped_policy_matches_generated_fixture_policy(self):
         shipped = (trial.HERE / "receiver-policy.example.json").read_bytes()

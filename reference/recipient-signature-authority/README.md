@@ -53,6 +53,11 @@ behavior separately, including the current code hashes. `RUN.json` identifies
 the historical replay report and the separate check that the current matching
 response differs only in its verified source identities.
 
+The current evaluator and native-result source inventories include
+`scripts/vate_inputs.py` in addition to the historical inventory. The comparison
+requires that specific addition and checks its bytes; other source-set changes
+and changes to assessment fields fail the comparison.
+
 ## Read the three results
 
 The following columns describe the post-execution receipt:

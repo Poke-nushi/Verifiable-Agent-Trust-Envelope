@@ -122,12 +122,23 @@ class DigestIdentityTests(unittest.TestCase):
                     report = copy.deepcopy(baseline)
                     if document == "conformance":
                         report[field]["digest"].update(mutation)
-                    # Recompute the outer digest after changing the inner report.
-                    implementation = self.implementation(report)
+                    if document == "conformance" and field == "corpus" and not valid:
+                        with self.assertRaisesRegex(ValueError, "manifest"):
+                            self.implementation(report)
+                        # A different producer could still reseal the altered report.
+                        # Exercise the verifier independently of the writer's guard.
+                        implementation = self.implementation(baseline)
+                        implementation["conformance_report"]["digest"] = runner.digest_descriptor(report)
+                    else:
+                        implementation = self.implementation(report)
                     if document == "implementation":
                         implementation[field]["digest"].update(mutation)
                     bundle = self.bundle(report, implementation)
                     self.assertEqual(bundle["summary"]["failed"] == 0, valid, bundle)
+                    if document == "conformance" and field == "corpus" and not valid:
+                        failed = {c["name"] for c in bundle["checks"] if not c["pass"]}
+                        self.assertIn("conformance_report.corpus.digest", failed)
+                        self.assertNotIn("implementation_report.conformance_report.digest", failed)
 
     def test_corpus_index_digest_uses_the_same_identity_rule(self):
         corpus = self.folder / "corpus"

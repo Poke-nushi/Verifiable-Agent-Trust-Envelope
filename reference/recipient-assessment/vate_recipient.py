@@ -16,7 +16,7 @@ import tempfile
 API_CONTRACT = "vate-recipient-assessment-api-v1"
 WRAPPER_VERSION = "0.1.0"
 _HERE = Path(__file__).resolve().parent
-_MANIFEST_SHA256 = "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6"
+_MANIFEST_SHA256 = "0893a85d30ca782a5eb6b2aab9b5c0b746c4239310b01d57c96daf9cecf55dd0"
 _WRAPPER_FILES = ("vate_recipient.py", "_worker.py", "EVALUATOR-SOURCES.json")
 _LOADED_MODULE_CODE = sys._getframe().f_code
 _RECEIPT_LIMIT = 1024 * 1024

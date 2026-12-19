@@ -30,7 +30,7 @@ RECIPIENT = 'reference/receipt-linkage-example/recipient_example.py'
 SOURCE_PATHS = [str((HERE / n).relative_to(ROOT)) for n in
                 ('contract.py', 'capture_s3.py', 'assess_observation.py', 'native_fixture.py', 'sandbox_macos.py', 'run_trial.py', 'SEAWEEDFS-PIN.json')]
 SOURCE_PATHS += [RECIPIENT, 'reference/receipt-linkage-example/SOURCE-PINS.json',
-                 'reference/vate-verifier-core/vate_verifier_core.py', 'scripts/vate_conformance.py',
+                 'reference/vate-verifier-core/vate_verifier_core.py', 'scripts/vate_conformance.py', 'scripts/vate_inputs.py',
                  'schemas/admission-request.schema.json', 'schemas/admission-receipt.schema.json',
                  'schemas/post-execution-receipt.schema.json', 'registries/evidence-vocabulary.v0.3.json']
 

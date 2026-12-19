@@ -142,11 +142,15 @@ class BundleIntegrityTests(unittest.TestCase):
     def test_reference_run_failed_expectation_with_valid_binding(self):
         path = self.corpus / "cases/allow.json"
         case = read(path)
-        case["expected"]["should_execute"] = False
+        # This is a possible expectation, but the fixture also reports
+        # EVIDENCE_VERIFIED. A failed reference run remains reproducible.
+        case["expected"]["reason_codes"] = ["POLICY_MATCH"]
         write(path, case)
         write(self.corpus / "corpus.json", runner.make_corpus_index(self.corpus))
         report = runner.run_corpus(self.corpus)
         self.assertEqual(report["summary"]["failed"], 1)
+        self.assertEqual(report["request_binding_coverage"]["satisfied_cases"], 1)
+        self.assertEqual(report["cases"][0]["actual_reason_codes"], ["EVIDENCE_VERIFIED", "POLICY_MATCH"])
         implementation = runner.make_implementation_report(self.args, report)
         self.assert_bundle(report, implementation, reference=True)
 
@@ -305,7 +309,7 @@ class BundleIntegrityTests(unittest.TestCase):
         reference = self.load_sut("generated")["results"][0]["generated_artifacts"]["admission_receipt"]
         for error in (OSError("inspection unavailable"), ValueError("invalid path"),
                       RuntimeError("symlink loop on older Python")):
-            for method in ("resolve", "is_symlink", "is_file"):
+            for method in ("resolve", "lstat", "stat"):
                 with self.subTest(error=type(error).__name__, method=method):
                     effect = [self.folder, error] if method == "resolve" else error
                     with patch.object(Path, method, side_effect=effect):
@@ -315,6 +319,162 @@ class BundleIntegrityTests(unittest.TestCase):
                     self.assertIsNone(path)
                     self.assertTrue(any(f"unable to inspect generated artifact path ({type(error).__name__})"
                                         in failure for failure in failures), failures)
+
+    def test_old_alias_named_index_requires_explicit_rebuild(self):
+        alias = self.folder / "historic-alias"
+        alias.symlink_to(self.corpus, target_is_directory=True)
+        old_index = copy.deepcopy(self.index)
+        old_index["name"] = alias.name
+        index_path = self.corpus / "corpus.json"
+        write(index_path, old_index)
+        old_bytes = index_path.read_bytes()
+        write(self.sut_path, self.sut)
+        report = runner.compare_sut_results(alias, self.sut_path)
+        args = copy.copy(self.args)
+        args.corpus_root = str(alias)
+        implementation = runner.make_implementation_report(args, report)
+        write(self.conf_path, report)
+        write(self.impl_path, implementation)
+        for root in (self.corpus, alias):
+            with self.subTest(root=root):
+                verified = runner.verify_report_bundle(root, self.conf_path, self.impl_path, self.sut_path)
+                self.assertEqual([c["name"] for c in verified["checks"] if not c["pass"]],
+                                 ["corpus_index.identity"])
+                self.assertEqual(index_path.read_bytes(), old_bytes)
+        # Rebuilding this temporary copy changes the index name only. Saved
+        # reports and the originals owned by the caller are never rewritten.
+        rebuilt = runner.make_corpus_index(alias)
+        self.assertEqual(rebuilt, self.index)
+        write(index_path, rebuilt)
+        self.assertEqual(runner.verify_report_bundle(alias, self.conf_path, self.impl_path,
+                                                    self.sut_path)["status"], "pass")
+
+
+class CorpusPlacementTests(unittest.TestCase):
+    def test_corpus_route_must_be_traversable_before_using_its_resolved_name(self):
+        with tempfile.TemporaryDirectory(prefix="vate-route-", dir=ROOT) as temporary:
+            folder = Path(temporary)
+            (folder / "directory").mkdir()
+            (folder / "regular-file").write_text("not a directory")
+            sut = ROOT / "examples/conformance/sut-results-pass.example.json"
+            corpus = ROOT / "conformance/al2-vate-v0.3"
+            report_path, impl_path = folder / "baseline.json", folder / "baseline-impl.json"
+            base = [sys.executable, "-B", str(ROOT / "scripts/vate_conformance.py")]
+
+            def invoke(verb, root, *arguments):
+                return subprocess.run(base + [verb, "--corpus-root", str(root), *map(str, arguments)],
+                                      cwd=ROOT, capture_output=True, text=True, timeout=30)
+
+            baseline = invoke("compare", corpus, "--sut-results", sut, "--report", report_path,
+                              "--implementation-report", impl_path)
+            self.assertEqual(baseline.returncode, 0, baseline.stderr)
+            saved = {p: p.read_bytes() for p in (report_path, impl_path)}
+            for component, valid in (("directory", True), ("missing", False), ("regular-file", False)):
+                route = folder / component / ".." / ".." / "conformance/al2-vate-v0.3"
+                self.assertEqual(route.is_dir(), valid)
+                for verb in ("index", "run", "compare", "verify-bundle"):
+                    with self.subTest(route=component, command=verb):
+                        output = folder / f"{component}-{verb}.json"
+                        implementation = folder / f"{component}-{verb}-impl.json"
+                        arguments = ["--out" if verb == "index" else "--report", output]
+                        if verb in ("run", "compare"):
+                            arguments += ["--implementation-report", implementation]
+                        if verb in ("compare", "verify-bundle"):
+                            arguments += ["--sut-results", sut]
+                        if verb == "verify-bundle":
+                            arguments += ["--conformance-report", report_path, "--implementation-report", impl_path]
+                        result = invoke(verb, route, *arguments)
+                        self.assertEqual(result.returncode, 0 if valid else 1, result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                        if verb == "index":
+                            if valid:
+                                self.assertEqual(read(output), read(corpus / "corpus.json"))
+                            else:
+                                self.assertFalse(output.exists())
+                        elif verb in ("run", "compare"):
+                            report = read(output)
+                            self.assertEqual(report["summary"]["total"], 76 if valid else 0)
+                            self.assertEqual(report["summary"]["passed"], 76 if valid else 0)
+                            self.assertEqual(implementation.exists(), valid)
+                            if not valid:
+                                self.assertTrue(report["fatal_errors"])
+                                self.assertIn("corpus cases could not be listed", str(report["fatal_errors"]))
+                        else:
+                            verified = read(output)
+                            self.assertEqual(verified["status"], "pass" if valid else "fail")
+                            if not valid:
+                                self.assertIn("corpus.cases.directory",
+                                              [c["name"] for c in verified["checks"] if not c["pass"]])
+                        self.assertEqual({p: p.read_bytes() for p in saved}, saved)
+
+    def test_distributed_corpora_share_indexes_and_bundles_across_placements(self):
+        with tempfile.TemporaryDirectory(prefix="vate-placement-") as temporary:
+            folder = Path(temporary).resolve()
+            sequence = 0
+
+            def cli(location, verb, *arguments):
+                nonlocal sequence
+                sequence += 1
+                output = folder / f"output-{sequence}.json"
+                command = [sys.executable, "-B", str(ROOT / "scripts/vate_conformance.py"),
+                           verb, "--corpus-root", str(location[1]),
+                           "--out" if verb == "index" else "--report", str(output),
+                           *map(str, arguments)]
+                completed = subprocess.run(command, cwd=location[0], capture_output=True,
+                                           text=True, timeout=30)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual(completed.stderr, "")
+                return output, read(output)
+
+            for family, example in (("al2-vate-v0.3", "sut-results-pass.example.json"),
+                                    ("request-binding-v1", "request-binding/sut-results-generated.json")):
+                corpus = ROOT / "conformance" / family
+                index_path = corpus / "corpus.json"
+                original = index_path.read_bytes()
+                index = json.loads(original)
+                sut = ROOT / "examples/conformance" / example
+                links = folder / family
+                links.mkdir()
+                (links / "parent").symlink_to(ROOT, target_is_directory=True)
+                (links / "current").symlink_to(corpus, target_is_directory=True)
+                (links / "chain").symlink_to("current", target_is_directory=True)
+                locations = {
+                    "normal": (ROOT, "conformance/" + family),
+                    "parent": (ROOT, links / "parent/conformance" / family),
+                    "alias": (ROOT, links / "current"),
+                    "chain": (ROOT, links / "chain"),
+                    "dot": (corpus, "."),
+                    "up": (corpus / "cases", ".."),
+                }
+                normal_pairs = {}
+                for name, location in locations.items():
+                    with self.subTest(corpus=family, placement=name):
+                        self.assertEqual(cli(location, "index")[1], index)
+                        for verb in ("run", "compare"):
+                            arguments = ["--sut-results", sut] if verb == "compare" else []
+                            impl_path = links / f"{name}-{verb}-implementation.json"
+                            report_path, report = cli(location, verb, *arguments,
+                                                      "--implementation-report", impl_path)
+                            implementation = read(impl_path)
+                            self.assertEqual(report["summary"], {"total": index["summary"]["case_count"],
+                                "passed": index["summary"]["case_count"], "failed": 0, "skipped": 0})
+                            for kind, document in (("conformance", report), ("implementation", implementation)):
+                                self.assertEqual(document["corpus"]["name"], corpus.name)
+                                self.assertEqual(document["corpus"]["root"], index["root"])
+                                self.assertEqual(document["corpus"]["digest"], index["digest"])
+                                if jsonschema is not None:
+                                    jsonschema.Draft202012Validator(read(ROOT / f"schemas/{kind}-report.schema.json"),
+                                        format_checker=jsonschema.FormatChecker()).validate(document)
+                            if name == "normal":
+                                normal_pairs[verb] = report_path, impl_path
+                            for reader, pair in ((locations["normal"], (report_path, impl_path)),
+                                                 (location, normal_pairs[verb]),
+                                                 (location, (report_path, impl_path))):
+                                verified = cli(reader, "verify-bundle", *arguments,
+                                    "--conformance-report", pair[0], "--implementation-report", pair[1])[1]
+                                self.assertEqual(verified["status"], "pass", verified)
+                                self.assertEqual(verified["summary"]["failed"], 0)
+                self.assertEqual(index_path.read_bytes(), original)
 
 
 if __name__ == "__main__":

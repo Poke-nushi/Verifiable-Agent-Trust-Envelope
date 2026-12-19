@@ -31,9 +31,9 @@ HEX = re.compile(r"[0-9a-f]{64}\Z")
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 API_PINS = {
-    "vate_recipient.py": "d5bc65fb9a23862b8a3dd0215a1f326e265876efa968c5730b806e38c549a3c3",
+    "vate_recipient.py": "25268a645bc30b851f966d1afb08b00118470f063ac735ce918474d730790cea",
     "_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
-    "EVALUATOR-SOURCES.json": "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6"
+    "EVALUATOR-SOURCES.json": "0893a85d30ca782a5eb6b2aab9b5c0b746c4239310b01d57c96daf9cecf55dd0"
 }
 
 

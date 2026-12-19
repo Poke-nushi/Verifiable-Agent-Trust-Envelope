@@ -164,12 +164,21 @@ identifies unchanged, updated, and added helpers relative to commit
 `a872ef1de6c75ba1820d0589ab7baa5e38be4fc2`. Shared helpers are complete copies of
 the current repository files, including their selected source pins. The
 repository checker rejects differences between those sources and this package.
+The runner and its sibling `scripts/vate_inputs.py` are both required and
+covered by the distribution inventory. Extract the complete package into a
+fresh directory before running it.
 The shared file set and historical source hashes are fixed in
 [runtime_handoff_inventory.json](scripts/runtime_handoff_inventory.json), which
 the repository checker also compares with its repository-owned original.
 The file-set adapter validates its operation and permit before using the
 core's policy primitive; the generic bound-admission API remains specific to
 the purchase-cap profile.
+
+For the current package's validation record, match these inventories to the
+`Unreleased` entry, or the release entry for your copy, in the
+[repository changelog](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/blob/main/CHANGELOG.md).
+The dated results in [VALIDATION.md](VALIDATION.md) describe the packages tested
+at those dates; that page also gives the manifest comparison command.
 
 The selected source identity changes when helpers change. Start new work
 with a fresh source folder and store; recover an existing job with its original

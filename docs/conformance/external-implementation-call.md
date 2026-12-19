@@ -61,7 +61,7 @@ which artifacts were produced by the SUT.
 
 Do not paste secrets, private credentials, or sensitive production data into
 the issue. When publishing review material, use stable URIs controlled by the
-implementer instead of local `/tmp/` paths.
+implementer. Keep temporary paths local.
 
 ## Minimum Package
 
@@ -91,27 +91,32 @@ At minimum, include:
 Prepare a SUT result file and run:
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results /path/to/your-sut-results.json \
-  --report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json \
-  --conformance-report-uri /tmp/vate-sut-compare-report.json \
-  --implementation-report-uri /tmp/vate-sut-implementation-report.json
+  --report "$reports/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --conformance-report-uri "$reports/compare.json" \
+  --implementation-report-uri "$reports/implementation.json"
 ```
 
-Then verify the local report bundle:
+Start each comparison in a fresh output directory. Check the exit status
+and [any new report](external-sut-quickstart.md#primary-compare-flow).
+A stopped comparison can leave earlier reports untouched. Once this
+comparison produces both reports, verify them in the same shell:
 
 ```bash
 python3 scripts/vate_conformance.py verify-bundle \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results /path/to/your-sut-results.json \
-  --conformance-report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json \
-  --report /tmp/vate-report-bundle-verification.json
+  --conformance-report "${reports:?Run compare first}/compare.json" \
+  --implementation-report "$reports/implementation.json" \
+  --report "$reports/verification.json"
 ```
 
-Use maintainer-controlled, stable URIs instead of `/tmp/` paths when publishing
+Use stable URIs controlled by the maintainer when publishing
 reports for external review.
 
 ## Review Questions

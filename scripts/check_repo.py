@@ -10,6 +10,7 @@ scripts/check_repo_strict.py when jsonschema is available locally.
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import hashlib
 import importlib.util
@@ -874,7 +875,7 @@ def check_linkage_missing_artifacts_fail_closed() -> None:
                         expected_artifact_failure = "artifact must be a JSON object"
                     else:
                         malformed_artifact.mkdir()
-                        expected_artifact_failure = "artifact missing"
+                        expected_artifact_failure = "artifact must be a regular file"
                     missing_case["artifacts"][missing_artifact] = str(malformed_artifact)
                 (case_dir / "post-execution-linkage-success.json").write_text(
                     json.dumps(missing_case, indent=2, sort_keys=True) + "\n",
@@ -1144,7 +1145,7 @@ def check_case_artifact_readers_fail_closed() -> None:
                         expected_reason = "artifact must be a JSON object"
                     else:
                         invalid_artifact.mkdir()
-                        expected_reason = "artifact missing"
+                        expected_reason = "artifact must be a regular file"
                     variant["artifacts"][artifact_name] = str(invalid_artifact)
 
                 (temp_case_dir / case_filename).write_text(
@@ -1399,7 +1400,8 @@ def check_corpus_manifest_non_file_fails_closed() -> None:
             json.dumps(variant, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        sut_results_path = tmp_path / "sut-results.json"
+        sut_results_path = tmp_path / "submission" / "sut-results.json"
+        sut_results_path.parent.mkdir()
         sut_results_path.write_text("{}\n", encoding="utf-8")
 
         report_paths = {
@@ -3509,7 +3511,8 @@ def check_sut_result_envelope_fail_closed() -> None:
                 malformed_results.pop("results", None)
             else:
                 malformed_results["results"] = invalid_results
-            malformed_results_path = temp_root / f"sut-results-malformed-{index}.json"
+            malformed_results_path = temp_root / "input" / f"sut-results-malformed-{index}.json"
+            malformed_results_path.parent.mkdir(exist_ok=True)
             malformed_results_report_path = temp_root / f"compare-malformed-{index}.json"
             malformed_results_implementation_path = (
                 temp_root / f"implementation-malformed-{index}.json"
@@ -3542,13 +3545,13 @@ def check_sut_result_envelope_fail_closed() -> None:
             malformed_results_report = assert_strict_json_file(
                 malformed_results_report_path
             )
-            malformed_results_implementation = assert_strict_json_file(
-                malformed_results_implementation_path
-            )
             if conformance.conformance_report_status(malformed_results_report) != "fail":
                 raise RuntimeError("malformed results shape must fail the conformance report")
-            if malformed_results_implementation.get("status") != "fail":
-                raise RuntimeError("malformed results shape must fail the implementation report")
+            if (malformed_results_implementation_path.exists() or "sut_results" in malformed_results_report
+                    or malformed_results_report.get("cases") != []
+                    or malformed_results_report.get("summary") != dict(total=0, passed=0, failed=0, skipped=0)
+                    or conformance.conformance_report_contract_failures(malformed_results_report)):
+                raise RuntimeError("malformed results shape must stop before scoring")
             assert_report_error_contains(
                 malformed_results_report_path,
                 "sut_results.results",
@@ -3560,7 +3563,8 @@ def check_sut_result_envelope_fail_closed() -> None:
         empty_submission = json.loads(json.dumps(passing))
         empty_submission.pop("results", None)
         empty_submission["corpus"]["digest"] = empty_digest
-        empty_submission_path = temp_root / "empty-corpus-sut-results.json"
+        empty_submission_path = temp_root / "empty-submission" / "sut-results.json"
+        empty_submission_path.parent.mkdir()
         empty_report_path = temp_root / "empty-corpus-compare.json"
         empty_implementation_path = temp_root / "empty-corpus-implementation.json"
         empty_submission_path.write_text(
@@ -3589,7 +3593,6 @@ def check_sut_result_envelope_fail_closed() -> None:
         if "Traceback" in empty_process.stderr:
             raise RuntimeError("empty corpus compare caused traceback")
         empty_report = assert_strict_json_file(empty_report_path)
-        empty_implementation = assert_strict_json_file(empty_implementation_path)
         if empty_report.get("summary") != {
             "total": 0,
             "passed": 0,
@@ -3599,10 +3602,14 @@ def check_sut_result_envelope_fail_closed() -> None:
             raise RuntimeError("empty corpus compare must retain an explicit 0/0 summary")
         if conformance.conformance_report_status(empty_report) != "fail":
             raise RuntimeError("empty corpus compare must fail despite its 0/0 summary")
-        if empty_implementation.get("status") != "fail":
-            raise RuntimeError("empty corpus compare must fail the implementation report")
+        if empty_implementation_path.exists() or "--implementation-report" not in empty_process.stderr:
+            raise RuntimeError("empty corpus must stop before issuing an implementation report")
+        if ("sut_results" in empty_report or empty_report.get("cases") != []
+                or empty_report.get("request_binding_coverage") != conformance.request_binding_coverage([])
+                or "sut_results.results" in str(empty_report.get("fatal_errors"))
+                or conformance.conformance_report_contract_failures(empty_report)):
+            raise RuntimeError("empty corpus must produce a diagnostic without reading the submission")
         assert_report_error_contains(empty_report_path, "no conformance case files found")
-        assert_report_error_contains(empty_report_path, "sut_results.results")
 
 
 def check_case_json_fail_closed() -> None:
@@ -4002,11 +4009,7 @@ def check_case_artifact_reference_fail_closed() -> None:
         malformed_corpus = temp_root / "corpus"
         shutil.copytree(canonical_corpus, malformed_corpus)
 
-        def assert_corpus_rejected(
-            label: str,
-            *,
-            require_index_failure: bool = True,
-        ) -> None:
+        def assert_corpus_rejected(label: str) -> None:
             run_report = temp_root / f"{label}-run.json"
             compare_report = temp_root / f"{label}-compare.json"
             bundle_report = temp_root / f"{label}-bundle.json"
@@ -4071,6 +4074,8 @@ def check_case_artifact_reference_fail_closed() -> None:
                         raise RuntimeError(
                             f"verify-bundle passed {label} artifact contract"
                         )
+                elif command_name == "compare" and ("sut_results" in report or report.get("cases") != []):
+                    raise RuntimeError(f"compare graded a submission against {label}")
                 elif report.get("summary", {}).get("failed", 0) == 0 and not report.get(
                     "fatal_errors"
                 ):
@@ -4086,12 +4091,8 @@ def check_case_artifact_reference_fail_closed() -> None:
                 "--out",
                 str(temp_root / f"{label}-index.json"),
             ]
-            if require_index_failure:
-                index_process = run_expect_failure(index_command)
-            else:
-                run(index_command)
-                index_process = None
-            if index_process is not None and "Traceback" in index_process.stderr:
+            index_process = run_expect_failure(index_command)
+            if "Traceback" in index_process.stderr:
                 raise RuntimeError(f"index traceback for {label} artifact contract")
 
         base_artifact_case_path = (
@@ -4230,10 +4231,7 @@ def check_case_artifact_reference_fail_closed() -> None:
             json.dumps(malformed_status_case, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        assert_corpus_rejected(
-            "status-availability-object",
-            require_index_failure=False,
-        )
+        assert_corpus_rejected("status-availability-object")
 
 
 def check_unhashable_validator_inputs_fail_closed() -> None:
@@ -6647,8 +6645,28 @@ def check_rcl_projection_package() -> None:
         raise RuntimeError(f"RCL projection documentation lost required boundaries: {missing_doc_phrases}")
 
 
+def check_jcs_authority_source_pin() -> None:
+    """Check the current consumer pin without executing its optional runtime."""
+    path = ROOT / "reference/recipient-jcs-signature-authority/jcs_recipient_trial.py"
+    constants = {}
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in {"LEGACY_PATH", "LEGACY_SHA"}:
+                    if target.id in constants:
+                        raise RuntimeError("JCS authority source pin must have one declaration")
+                    constants[target.id] = ast.literal_eval(node.value)
+    if set(constants) != {"LEGACY_PATH", "LEGACY_SHA"}:
+        raise RuntimeError("JCS authority source identity is missing")
+    actual = hashlib.sha256((ROOT / constants["LEGACY_PATH"]).read_bytes()).hexdigest()
+    if actual != constants["LEGACY_SHA"]:
+        raise RuntimeError("current JCS authority source pin is stale; review the authority adapter, "
+                           "update LEGACY_SHA, and rerun the JCS and mock-store issuer examples")
+
+
 def main() -> int:
     args = parse_args()
+    check_jcs_authority_source_pin()
     validate_examples()
     check_evidence_vocabulary_registry()
     check_artifact_versioning_docs()
@@ -6667,6 +6685,8 @@ def main() -> int:
     run([sys.executable, str(ROOT / "scripts/test_bundle_integrity.py")])
     run([sys.executable, str(ROOT / "scripts/test_attenuation_constraints.py")])
     run([sys.executable, str(ROOT / "scripts/test_linkage_hash_coverage.py")])
+    run([sys.executable, str(ROOT / "scripts/test_linkage_evidence.py")])
+    run([sys.executable, str(ROOT / "scripts/test_prepared_inputs.py")])
     run([sys.executable, str(ROOT / "scripts/test_corpus_references.py")])
     run([sys.executable, "-m", "unittest", "discover", "-s",
          str(ROOT / "reference/a2a-metadata-adapter-demo"), "-p", "test_*.py"])
@@ -7080,7 +7100,10 @@ def main() -> int:
         ):
             non_finite_sut_dir = tmp_dir / f"non-finite-sut-json-{non_finite_label}"
             non_finite_sut_dir.mkdir()
-            non_finite_sut_path = non_finite_sut_dir / "sut-results.json"
+            # Strict JSON failure leaves the submission's file names unknown.
+            # Keep all diagnostic outputs outside that input directory.
+            non_finite_sut_path = non_finite_sut_dir / "input" / "sut-results.json"
+            non_finite_sut_path.parent.mkdir()
             non_finite_report_path = non_finite_sut_dir / "compare-report.json"
             non_finite_implementation_path = non_finite_sut_dir / "implementation-report.json"
             non_finite_bundle_path = non_finite_sut_dir / "bundle-report.json"
@@ -7120,9 +7143,13 @@ def main() -> int:
                 raise AssertionError(
                     f"{non_finite_label} SUT JSON caused compare traceback"
                 )
-            assert_strict_json_file(non_finite_report_path)
-            assert_strict_json_file(non_finite_implementation_path)
+            diagnostic = assert_strict_json_file(non_finite_report_path)
+            if (non_finite_implementation_path.exists() or "sut_results" in diagnostic
+                    or diagnostic.get("cases") != []
+                    or diagnostic.get("summary") != dict(total=0, passed=0, failed=0, skipped=0)):
+                raise AssertionError("unreadable SUT JSON must not produce scores or a substitute digest")
             assert_report_error_contains(non_finite_report_path, "invalid strict JSON input")
+            # Verify the saved good reports with only the submitted file changed.
             non_finite_bundle = run_expect_failure(
                 [
                     sys.executable,
@@ -7133,9 +7160,9 @@ def main() -> int:
                     "--sut-results",
                     str(non_finite_sut_path),
                     "--conformance-report",
-                    str(non_finite_report_path),
+                    str(tmp_dir / "vate-sut-compare-report.json"),
                     "--implementation-report",
-                    str(non_finite_implementation_path),
+                    str(tmp_dir / "vate-sut-implementation-report.json"),
                     "--report",
                     str(non_finite_bundle_path),
                 ]
@@ -7144,12 +7171,15 @@ def main() -> int:
                 raise AssertionError(
                     f"{non_finite_label} SUT JSON caused verify-bundle traceback"
                 )
-            assert_strict_json_file(non_finite_bundle_path)
+            verification = assert_strict_json_file(non_finite_bundle_path)
+            if "sut_results" in verification["artifacts"]:
+                raise AssertionError("unreadable SUT JSON cannot supply a digest for verification")
             assert_bundle_check(non_finite_bundle_path, "sut_results.json", False)
 
         malformed_mode_dir = tmp_dir / "malformed-artifact-mode"
         malformed_mode_dir.mkdir()
-        malformed_mode_sut_path = malformed_mode_dir / "sut-results.json"
+        malformed_mode_sut_path = malformed_mode_dir / "input" / "sut-results.json"
+        malformed_mode_sut_path.parent.mkdir()
         malformed_mode_report_path = malformed_mode_dir / "compare-report.json"
         malformed_mode_implementation_path = malformed_mode_dir / "implementation-report.json"
         malformed_mode_bundle_path = malformed_mode_dir / "bundle-report.json"
@@ -7183,6 +7213,12 @@ def main() -> int:
         if "Traceback" in malformed_mode_compare.stderr:
             raise AssertionError("malformed artifact_mode caused compare traceback")
         assert_report_error_contains(malformed_mode_report_path, "sut_results.artifact_mode")
+        stopped = assert_strict_json_file(malformed_mode_report_path)
+        if (stopped["summary"] != {"total": 0, "passed": 0, "failed": 0, "skipped": 0}
+                or stopped["cases"] or "sut_results" in stopped or malformed_mode_implementation_path.exists()):
+            raise AssertionError("invalid default artifact mode must stop comparison before scoring")
+        # Recheck a saved pair independently, even when a new comparison
+        # cannot issue reports for the supplied result.
         malformed_mode_bundle = run_expect_failure(
             [
                 sys.executable,
@@ -7193,9 +7229,9 @@ def main() -> int:
                 "--sut-results",
                 str(malformed_mode_sut_path),
                 "--conformance-report",
-                str(malformed_mode_report_path),
+                str(tmp_dir / "vate-sut-compare-report.json"),
                 "--implementation-report",
-                str(malformed_mode_implementation_path),
+                str(tmp_dir / "vate-sut-implementation-report.json"),
                 "--report",
                 str(malformed_mode_bundle_path),
             ]
@@ -7435,25 +7471,24 @@ def main() -> int:
         downgrade_results["artifact_mode"] = "generated-receipts"
         for result in downgrade_results["results"]:
             result["artifact_mode"] = "corpus-fixture-validation"
-        downgrade_sut = tmp_dir / "sut-results-generated-default-downgrade.json"
+        downgrade_sut = tmp_dir / "downgrade" / "sut-results.json"
+        downgrade_sut.parent.mkdir()
         downgrade_sut.write_text(
             json.dumps(downgrade_results, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
         downgrade_report = tmp_dir / "compare-report-generated-default-downgrade.json"
-        run_expect_failure(
-            [
-                sys.executable,
-                str(VATE_CONFORMANCE),
-                "compare",
-                "--corpus-root",
-                str(ROOT / "conformance" / "al2-vate-v0.3"),
-                "--sut-results",
-                str(downgrade_sut),
-                "--report",
-                str(downgrade_report),
-            ]
-        )
+        downgrade_cmd = [
+            sys.executable, str(VATE_CONFORMANCE), "compare",
+            "--corpus-root", str(ROOT / "conformance" / "al2-vate-v0.3"),
+            "--sut-results", str(downgrade_sut),
+        ]
+        # The invalid override cannot release the unnamed receipt paths.
+        inside = downgrade_sut.parent / "compare.json"
+        refused = run_expect_failure([*downgrade_cmd, "--report", str(inside)])
+        if inside.exists() or "cannot identify all files in the input directory" not in refused.stderr:
+            raise AssertionError("a generated default without receipt names must protect the submission directory")
+        run_expect_failure([*downgrade_cmd, "--report", str(downgrade_report)])
         assert_report_error_contains(
             downgrade_report,
             "a generated-receipts default cannot be downgraded per case",
@@ -7486,23 +7521,24 @@ def main() -> int:
             json.dumps(traversal_results, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        traversal_report = traversal_sut_dir / "compare-report.json"
-        run_expect_failure(
-            [
-                sys.executable,
-                str(VATE_CONFORMANCE),
-                "compare",
-                "--corpus-root",
-                str(ROOT / "conformance" / "al2-vate-v0.3"),
-                "--sut-results",
-                str(traversal_sut),
-                "--report",
-                str(traversal_report),
-            ]
-        )
+        traversal_cmd = [
+            sys.executable, str(VATE_CONFORMANCE), "compare",
+            "--corpus-root", str(ROOT / "conformance" / "al2-vate-v0.3"),
+            "--sut-results", str(traversal_sut),
+        ]
+        # The remaining publication URI gives no local name to protect.
+        inside = traversal_sut_dir / "compare-report.json"
+        refused = run_expect_failure([*traversal_cmd, "--report", str(inside)])
+        if inside.exists() or "cannot identify all files in the input directory" not in refused.stderr:
+            raise AssertionError("an unresolved receipt requires a report outside the submission directory")
+
+        traversal_report = traversal_root / "compare-report.json"
+        diagnosed = run_expect_failure([*traversal_cmd, "--report", str(traversal_report)])
         assert_report_error_contains(traversal_report, "parent traversal is not allowed")
-        if "SENSITIVE-CANARY-MUST-NOT-BE-READ" in traversal_report.read_text(encoding="utf-8"):
-            raise AssertionError("generated artifact path rejection leaked data from outside the submission root")
+        for output in (refused.stdout, refused.stderr, diagnosed.stdout, diagnosed.stderr,
+                       traversal_report.read_text(encoding="utf-8")):
+            if "SENSITIVE-CANARY-MUST-NOT-BE-READ" in output:
+                raise AssertionError("generated artifact path rejection leaked data from outside the submission root")
 
         wrong_media_results = json.loads(generated_sut_results.read_text(encoding="utf-8"))
         wrong_media_entry = next(

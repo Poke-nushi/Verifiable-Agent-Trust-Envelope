@@ -35,7 +35,8 @@
     "reference/request-binding/request_binding.py",
     "reference/request-binding/runner_binding.py",
     "reference/required-records/test_native_bridge.py",
-    "scripts/runtime_handoff_inventory.json"
+    "scripts/runtime_handoff_inventory.json",
+    "scripts/vate_inputs.py"
   ],
   "package_files": [
     "CONTRACT.md",

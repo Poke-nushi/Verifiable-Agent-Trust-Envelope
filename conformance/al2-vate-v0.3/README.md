@@ -125,9 +125,11 @@ the source Ed25519 claim profile.
 ## Run
 
 ```bash
+reference_reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reference_reports" &&
 python3 scripts/vate_conformance.py run \
   --corpus-root conformance/al2-vate-v0.3 \
-  --report /tmp/vate-conformance-report.json
+  --report "$reference_reports/run.json"
 ```
 
 The report is machine-readable JSON and follows:
@@ -140,12 +142,18 @@ an external SUT comparison result.
 For external SUT implementation reports, use `compare` with a SUT result file:
 
 ```bash
+reports=$(mktemp -d) &&
+printf 'Report directory: %s\n' "$reports" &&
 python3 scripts/vate_conformance.py compare \
   --corpus-root conformance/al2-vate-v0.3 \
   --sut-results examples/conformance/sut-results-pass.example.json \
-  --report /tmp/vate-sut-compare-report.json \
-  --implementation-report /tmp/vate-sut-implementation-report.json
+  --report "$reports/compare.json" \
+  --implementation-report "$reports/implementation.json"
 ```
+
+Check the exit status and the [current report](../../docs/conformance/external-sut-quickstart.md#primary-compare-flow)
+before using the counts. Start each comparison in a fresh output directory.
+If scoring stops, earlier reports can remain untouched.
 
 The implementation report follows:
 
@@ -195,8 +203,11 @@ against the same corpus snapshot. Independent implementation review should use
 Within a SUT result, `artifacts` records references whose digests must match the
 exact corpus fixture bytes submitted as evaluated inputs. For cases with
 `sut_inputs[]`, that case-level list is authoritative and the result uses
-`artifacts.input_artifacts[]`; each reference also matches the declared role,
-corpus-relative URI, and media type. No sibling artifact fields are allowed, and
+`artifacts.input_artifacts[]`. Match each declared role and media type.
+Copy the exact path from the case's `artifacts` entry into `uri`, including
+the `conformance/al2-vate-v0.3/` prefix when present. See the
+[worked example](../../docs/conformance/external-sut-quickstart.md#sut-result-requirements).
+No sibling artifact fields are allowed, and
 unlisted expected receipt fixtures are not SUT inputs. Status inputs contain
 observed facts rather than expected VATE reason codes. Status context checks
 require this explicit input lane and cannot be downgraded by deleting

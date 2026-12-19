@@ -648,12 +648,13 @@ class RecipientAssessorTests(unittest.TestCase):
                         self.assertEqual(error["error"]["code"], "SOURCE_UNAVAILABLE")
                         self.assertNotIn("native_result", error)
 
-    def test_all_fifteen_native_sources_are_pinned_before_invocation(self):
+    def test_all_sixteen_native_sources_are_pinned_before_invocation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sources = copy_tree(root)
             assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
-            self.assertEqual(len(sources), 15)
+            self.assertEqual(len(sources), 16)
+            self.assertIn("scripts/vate_inputs.py", sources)
             with patch.object(api.subprocess, "run") as run:
                 for relative in sources:
                     path = root / relative
@@ -673,7 +674,7 @@ class RecipientAssessorTests(unittest.TestCase):
             root = Path(directory)
             copy_tree(root)
             assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
-            for relative in ("reference/receipt-linkage-example/recipient_example.py", "reference/receipt-linkage-example/SOURCE-PINS.json"):
+            for relative in ("reference/receipt-linkage-example/recipient_example.py", "reference/receipt-linkage-example/SOURCE-PINS.json", "scripts/vate_inputs.py"):
                 path = root / relative
                 original = path.read_bytes()
                 path.write_bytes(original + b"\n")
@@ -694,12 +695,23 @@ class RecipientAssessorTests(unittest.TestCase):
             with patch.object(api.subprocess, "run", side_effect=changing_run):
                 self.assert_error("SOURCE_MISMATCH", assessor.assess_receipts, self.admission, self.post)
 
+    def test_missing_acquisition_module_stops_before_native_invocation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            copy_tree(root)
+            (root / "scripts/vate_inputs.py").unlink()
+            assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
+            with patch.object(api.subprocess, "run") as run:
+                self.assert_error("SOURCE_UNAVAILABLE", assessor.assess_receipts, self.admission, self.post)
+                self.assert_error("SOURCE_UNAVAILABLE", assessor.assess_s3, INSTANCE / "bundles/supported", self.policy)
+                run.assert_not_called()
+
     def test_cached_bytecode_cannot_replace_matching_native_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             copy_tree(root)
             paths = ("reference/receipt-linkage-example/recipient_example.py",
-                     "reference/vate-verifier-core/vate_verifier_core.py")
+                     "reference/vate-verifier-core/vate_verifier_core.py", "scripts/vate_inputs.py")
             for relative in paths:
                 path = root / relative
                 raw, original_stat = path.read_bytes(), path.stat()
@@ -898,7 +910,8 @@ print(json.dumps({"calls": len(results), "caller_state": "unchanged"}))
         first["wrapper"]["source_files"].clear()
         second = self.assessor.assess_s3(INSTANCE / "bundles/supported", self.policy)
         self.assertEqual(second["native_result"], self.expected_s3)
-        self.assertEqual(len(second["evaluator"]["source_files"]), 15)
+        self.assertEqual(len(second["evaluator"]["source_files"]), 16)
+        self.assertIn("scripts/vate_inputs.py", second["evaluator"]["source_files"])
         self.assertEqual(second["wrapper"], self.assessor.capabilities()["wrapper"])
 
     def test_cli_exit_codes_distinguish_native_and_invocation_failures(self):

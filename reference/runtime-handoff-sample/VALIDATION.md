@@ -1,5 +1,22 @@
 # Validation
 
+## Identify the package
+
+[SOURCE-MANIFEST.json](SOURCE-MANIFEST.json) identifies the complete current
+package; [UPSTREAM-SOURCES.json](UPSTREAM-SOURCES.json) identifies its shared
+helpers. Compare the complete manifest's hash with the `Unreleased` entry in the
+[repository changelog](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/blob/main/CHANGELOG.md),
+or with the release entry corresponding to your copy. Run this command from
+the distribution directory:
+
+```sh
+python3 -c 'from pathlib import Path; import hashlib; print(hashlib.sha256(Path("SOURCE-MANIFEST.json").read_bytes()).hexdigest())'
+```
+
+The repository's full handoff check also reports this value in
+`source_sha256["SOURCE-MANIFEST.json"]`. The dated results below apply to the
+packages identified in those records, not to a later copy with updated helpers.
+
 ## 2026-11-18 validation
 
 On 2026-11-18 (Japan time), a fresh copy outside the repository passed
@@ -22,19 +39,11 @@ identity, the canonical shared-source inventory, mandatory export membership,
 replay from verified file snapshots, and structured rejection of malformed
 reference and report containers.
 
-The run used [the shared-source inventory](UPSTREAM-SOURCES.json) with SHA-256
+The run used a shared-source inventory (`UPSTREAM-SOURCES.json`) with SHA-256
 `8bf7d2c60ef50a98b378323c477610d955799fbd952484ee5bfcbb04a5d20664`.
-For the complete tested package, run this command in the distribution
-directory. Compare its output with the 2026-11-18 handoff entry in the
-[repository changelog](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/blob/main/CHANGELOG.md).
-
-```sh
-python3 -c 'from pathlib import Path; import hashlib; print(hashlib.sha256(Path("SOURCE-MANIFEST.json").read_bytes()).hexdigest())'
-```
-
-The repository's full handoff check also reports this value in
-`source_sha256["SOURCE-MANIFEST.json"]`. The table below records other
-environments exercised on the earlier package.
+The complete package manifest's hash is recorded in the 2026-11-18 handoff
+entry in the repository changelog. Use the package from that entry to reproduce
+this run. The table below records environments exercised on an earlier package.
 
 ## Historical source
 

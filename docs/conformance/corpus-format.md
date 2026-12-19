@@ -45,6 +45,146 @@ The index contains:
 - a manifest of case files and referenced artifacts with raw SHA-256 digests
 - runner commands for reproducing the index and a conformance report
 
+## Reference Runner Source Paths
+
+A case selects files inside the checkout with paths relative to the checkout
+root (`ROOT`), and files outside it with their real absolute paths. This uses
+the same origin as each file's manifest entry. An internal path may contain
+`../` provided it never leaves `ROOT`. A relative path that leaves the checkout
+and then returns through its directory name is not accepted. An absolute path
+to an internal file must be changed to its `ROOT`-relative form.
+
+This rule applies to string file selectors in `artifacts` and direct file
+references in check fields, including purchase source files. JSON artifact
+names still select their registered values. Purchase manifest members retain
+their separate manifest-relative path rules.
+
+A path written in a case definition to select an artifact must be free of
+filesystem symbolic links. This includes the file itself and its parent
+directories, in both absolute and relative paths. A shared parent link in
+that path also selects a case input; using it to start the runner or locate
+the corpus does not make the selection acceptable.
+`index`, `run`, `compare`, and `verify-bundle` report the case, selector and
+origin or link that must be changed. `index` leaves the existing index untouched;
+`run` and `compare` stop before evaluating cases. A saved bundle using this selection
+cannot pass the current bundle check.
+
+Links used only to locate the checkout or the `--corpus-root` directory remain
+supported, including a chain of placement links. Case-relative paths start
+from the resolved checkout root. Multiple cases can name the same regular
+file using the source-path rules above. The runner also retains the standard
+macOS `/tmp` and `/var` system-parent mappings.
+Submission paths and report destinations retain their own existing rules.
+
+### Opening a Corpus by Another Name
+
+The reference runner uses the resolved corpus directory name in the index
+and both reports. For example, if `current` links to `al2-vate-v0.3`,
+`--corpus-root current` records `al2-vate-v0.3`. Running from that directory
+with `--corpus-root .` records the same name. You can use either spelling
+to verify the same bundle. Keep the directory layout and case sources intact.
+
+An older runner could record `current`, `..` or an empty name.
+If the saved index uses that name, `verify-bundle` can now fail
+`corpus_index.identity` even through the original link. Compare the
+index's `name` and `root` with the expected values. An empty name also
+makes a report invalid. Preserve the original index, reports, inputs,
+links and runner together. Use the original command and layout to
+reproduce the old result.
+
+If your index already uses the resolved directory name and root, opening
+the same corpus through a link does not require a new index.
+
+To migrate an index that recorded an alias, `..` or an empty name,
+copy the entire checkout. Keep the corpus and its inputs at the same
+paths relative to the checkout root, including letter case. Use the new
+runner in that copy. Moving only the corpus can change the manifest.
+Paths outside the checkout are absolute, so moving those files can also
+change the digest.
+
+[Rebuild the index](#freshness-rule) in the copy and compare its manifest
+and digest with the original. Changing only the index's `name` field
+leaves the digest intact. Use the digest to identify the snapshot.
+The names in saved reports are labels. Rebuilding the index cannot repair
+an empty name in an old report.
+
+If the digest changes, rerun the implementation against the new snapshot.
+Save new reports separately and verify them. Leave the archive unchanged.
+
+### Migrating a Linked Artifact
+
+The same steps apply to a selector with an invalid origin.
+
+Preserve the complete old checkout in its original layout, including the
+corpus, submission, reports, and runner that produced them. Also preserve
+referenced sources outside the corpus directory, including external files,
+links, and their targets. Keep historical bundles with that version and layout.
+
+Create a separate working copy for the new runner. Before editing, verify that
+the actual corpus directory and case files to be edited, as well as the index
+and report destinations, are independent of the old layout. If they still
+point to the old version, copy the actual directories and files into the new
+location instead of copying only their links, and choose new output paths.
+Preserve links and external files shared with the old version. Copy each
+source being migrated into the new checkout and point the case to that
+copy with a `ROOT`-relative
+path. For example, change `artifacts.admission_receipt` from a linked
+`custom/current/admission.json` or an old absolute path to
+`custom/objects/revision-1/admission.json` in the new checkout. Update direct
+paths in check fields too; checks using the JSON name `admission_receipt`
+need no rename. A link used only to open the new checkout can remain.
+
+Check absolute selectors even when no error is reported. After copying a
+checkout, a path into the old checkout is a valid external path from the new
+one and still reads the old source. Editing the copy does not change that
+selection. Match the actual directory and file names, including letter case,
+even on case-insensitive systems: a different spelling can remain as an
+absolute manifest entry.
+
+Check the rest of the new corpus directory for leftover JSON links.
+For example, `fixtures/old.json` may still point into the old checkout
+after every case has moved to a new file. The [manifest scan](#digest-basis)
+includes that link's target even when no case selects it. Its absolute
+path can appear in the index and implementation report, and changing
+the target's contents can change the corpus digest. Remove obsolete links
+only from the independent new copy. Leave their targets intact.
+
+Rebuild the index for the migrated corpus.
+
+```bash
+python3 scripts/vate_conformance.py index \
+  --corpus-root custom/corpus \
+  --out custom/corpus/corpus.json
+```
+
+Inspect absolute-path rows in the rebuilt manifest. Keep only intended
+external sources; remove unintended references to the old layout by updating
+the selectors and rebuilding again. Compare the selected source bytes with
+the raw digest in the corresponding old manifest entry. If the manifest alone
+does not identify the intended source, have the case author confirm it before
+proceeding.
+
+For sharing or moving the new corpus, prefer internal copies with
+`ROOT`-relative selectors. Intentional external selectors require those exact
+locations, and their local paths appear in the manifest and reports. Review
+those paths before sharing the records.
+
+Check its reference fixtures:
+
+```bash
+python3 scripts/vate_conformance.py run \
+  --corpus-root custom/corpus \
+  --report custom/migrated-reference-report.json
+```
+
+Compare the new index digest with the saved one. Changing a case path changes
+the case bytes; replacing a link can also change manifest paths. If the digest
+changes, run the SUT against the new index and produce a new submission. Do not
+replace the digest in an old submission or report to make it match. Use the
+[new comparison and bundle flow](external-sut-quickstart.md#primary-compare-flow)
+to save and verify new reports at separate paths. The JSON formats and digest
+calculation remain unchanged.
+
 ## Digest Basis
 
 For the digest-basis vocabulary used by the corpus, SUT result contract, and
@@ -64,14 +204,40 @@ the local members read through `request_binding_manifest`, using the adapter's
 member validation rules. An invalid member reference is a manifest error.
 
 The manifest intentionally excludes `corpus.json` to avoid a self-referential digest.
-Cases and request-binding manifests MUST NOT select that index as an evaluated
-input, including through an alias or symlink. The runner rejects such a reference
-instead of silently excluding an input it evaluates.
+Keep the index at a regular file path. The runner rejects a symbolic link
+at that path and reports any directory it cannot list. The scan does not
+descend into linked directories.
+
+Every case definition the runner reads must appear in the manifest under
+its resolved path with the digest of the bytes read. A link from
+`cases/` to an external directory can leave those files out of the scan.
+If a definition is missing, `index` and `compare` stop. Put the files in
+a regular `cases/` directory or link individual files there, then rebuild
+the index. A directory link can work when the scan already covers the
+files at their resolved paths.
+
+For a linked case, keep only one definition of its `case_id` in the
+manifest. If two case files with that ID differ in raw bytes, switching
+the link can change a grade while both files stay in the manifest. The
+runner stops with `ambiguous linked case`. Move the alternative outside
+the manifest or give a distinct test its own ID. Then rebuild the index
+and compare again. Identical copies and annotations that only mention
+the ID do not create a conflict.
+
+Cases and request-binding manifests MUST NOT select the index as an
+evaluated input. A hard link, symbolic link or alternate spelling that
+resolves to the same file also creates a self-reference. The runner rejects
+a JSON link to the index anywhere in the scan, even if no case names the
+link or the index has yet to be written. An independent copy contributes
+its own path and digest to the manifest.
 
 Each manifest entry records:
 
-- `path` - repository-relative path
+- `path` - checkout-relative for files inside `ROOT`, resolved absolute for external files, with POSIX `/` separators
 - `sha256` - raw file SHA-256 digest in lowercase hexadecimal
+
+The bundled corpora use internal files and checkout-relative manifest paths.
+Custom corpora can also include external files under the source-path rules above.
 
 The digest value is the SHA-256 of canonical JSON bytes for the manifest array.
 The current reference canonicalization sorts object keys and removes insignificant whitespace.
@@ -128,16 +294,32 @@ including integrity, trust, JOSE, policy snapshot, artifact reference, linkage,
 attenuation, and AL2 context checks. A malformed optional collection is a corpus
 contract failure; it is not treated as an absent collection.
 
+When a case declares `artifacts.admission_request`, `run` reads that JSON
+object to check the evidence types and protocol hints in `evidence_refs`.
+Omit `protocol_hint` when the source protocol is unspecified. An explicit
+`null` fails the vocabulary check in both request and receipt evidence.
+If the reader cannot load the object, the case fails with an
+`admission_request` diagnostic. For a legacy admission case, an index
+or a comparison can succeed without this vocabulary check. Run the
+fixture check before sharing a custom corpus.
+
 `compare` keeps submitted fixed-vector references and SUT-produced outputs
 separate. A case-level `sut_inputs[]` array is authoritative when present: only
 the listed corpus artifacts are external-SUT inputs, and their result references
 belong in `results[].artifacts.input_artifacts[]`. Each reference binds the
-declared role, corpus-relative artifact path, media type, and raw digest. Other
-case artifacts remain reference-run or expected-comparison fixtures. A case with
+declared role, artifact path, media type, and raw digest. The `uri` is the
+exact path string from the named entry in the case's `artifacts` object.
+The manifest records the resolved file and can use a different spelling.
+Other case artifacts remain reference-run or expected-comparison fixtures. A case with
 a `kind: status` context check must declare its status context in `sut_inputs[]` with
 `role: status_evidence`; removing that key is invalid rather than a legacy
 downgrade. Other cases without `sut_inputs[]` retain the legacy case-derived
-artifact requirements. Digest matching alone does
+artifact requirements. If a legacy case lacks its `artifacts` object,
+`run` reports the error and continues diagnosing the other cases.
+An invalid explicit input list or a missing required status input
+stops the run. In either situation `index` and `compare` stop.
+
+Digest matching alone does
 not establish runtime evaluation. A result that also
 claims receipt generation uses `artifact_mode: generated-receipts` and puts its
 own locally readable receipt files under `results[].generated_artifacts`.
@@ -228,6 +410,19 @@ Entries in `expected.checks[]` project selected fixture observations into the
 SUT result. For boolean named checks, `pass` and `present` require the named
 observation to be true; `fail` and `absent` require it to be false.
 
+The runner checks these expectations against the fixtures before it issues
+an index or scores a submission. For example, an empty violation list
+satisfies `result.policy_violations`. If the case expects `fail`, correct
+the case or supply a fixture with the intended violation. Changing a
+submitter's `pass` flag cannot resolve the contradiction.
+
+For example, `a2a_metadata.sample` with expected `absent` can match
+an empty JSON object. If the case names a metadata file, the runner
+must be able to read it as a JSON object to check that field. A broken
+file or an array leaves the question unanswered and stops scoring.
+The same input requirement applies to files selected by `sut_inputs`
+and to the proof inputs named in `jose_checks`.
+
 For the v0.3.x corpus line, the following table is the complete registry of
 named checks with special semantics. The reference runner and this table must
 remain aligned; a new semantic check requires an entry here.
@@ -238,7 +433,7 @@ remain aligned; a new semantic check requires an entry here.
 | `jose.detached_payload_digest` | The detached payload base64url value and SHA-256 descriptor match the canonical fixture payload. |
 | `jose.signing_input` | The declared SHA-256 digest matches the bytes of `<protected_b64u>.<payload_b64u>`. |
 | `decision.outcome` | An admission receipt exists and its decision is `allow` or `attenuate`. |
-| `evidence.verification.result` | An admission receipt exists and every item in its `evidence[]` array has `verification.result: verified`; this check does not itself require a non-empty array. |
+| `evidence.verification.result` | The admission receipt contains at least one evidence item and every item has `verification.result: verified`. An empty array gives a false result. |
 | `evidence.verification.failure_reason` | At least one admission receipt evidence item contains `verification.failure_reason`. |
 | `admission_receipt.evidence.verification.inferred_resource_authority` | At least one admission receipt evidence item contains `verification.inferred_resource_authority`. |
 | `admission_receipt.evidence.verification.inferred_tool_authority` | At least one admission receipt evidence item contains `verification.inferred_tool_authority`. |
@@ -247,12 +442,36 @@ remain aligned; a new semantic check requires an entry here.
 | `request.audience` or `target.audience` | An admission receipt exists and `request.audience` equals `request.target_audience`. |
 | `result.policy_violations` | A post-execution receipt exists and `result.policy_violations` is exactly an empty array. |
 
-The three listed `jose.*` names are the only registered JOSE named checks;
-other `jose.*` names evaluate false. These checks validate the documented
-fixture byte relationships and do not claim production signature or PKI
-verification.
+The runner measures the three listed `jose.*` relationships independently.
+For example, appending `*` to the protected header string makes its
+encoding incorrect. The runner can still compute the signing input
+digest from the two supplied nonempty ASCII strings joined by a period.
+That digest can match while the overall proof check reports the header
+failure. Omitting the header string leaves both observations unknown.
 
-All names not listed above use path-presence semantics. Names beginning with
+Each named observation requires a detached JWS fixture using
+`json-sorted-no-whitespace` and the relevant values in every selected
+`jose_checks` entry. The observation is true if all entries match.
+A missing entry, unsupported format or unavailable operand leaves it
+unknown and stops scoring, even for `fail` or `absent`. A fixture digest
+with `alg` set to `sha-256` and a nonempty string in `value` can be
+compared. For example, `"0"` is an observable mismatch. Annotations
+still affect the digest of the proof file that contains them. Other
+`jose.*` names evaluate false.
+
+The overall proof check reports the first failure in profile order.
+When it reaches a missing or unusable digest, the reason is
+`SCHEMA_INVALID`. A measured mismatch gives `DIGEST_MISMATCH` for the
+detached payload or `SIGNATURE_INVALID` for the signing input.
+`index` and `compare` check each proof's declared outcome and failure
+reason even when the case requests no named observations. If any
+selected proof file is unreadable, the runner cannot report a named
+observation across the set.
+
+These checks cover fixture bytes only. Signature and PKI verification
+remain outside their scope.
+
+Outside `jose.*`, unlisted names use path-presence semantics. Names beginning with
 `admission_receipt.`, `post_execution.`, or `a2a_metadata.` select that artifact
 and remove the prefix before checking the path. Any other unqualified name uses
 the admission receipt as its artifact. Consequently,
@@ -379,8 +598,13 @@ consume-once execution. Other evidence payloads remain outside this check.
 The explicit SUT input contract is unchanged: expected receipts used to check
 corpus consistency do not become authoritative SUT inputs.
 
-`linkage_checks[]` is intentionally kind-specific. A check is not complete just
-because it names a `kind` and `reason_code`:
+## Linkage Checks
+
+A `category: linkage` case needs at least one check. Each check specifies
+the expected observation and a reason code for a violation. An admission
+case can omit `linkage_checks`. If present, the array must contain at
+least one check and the same comparison rules apply. An admission case
+still reports the admission decision and its reasons.
 
 - `transaction_id`, `runtime`, `effective_request_hash`, and `path_match`
   require `admission_path`, `post_execution_path`, and `expect_match`
@@ -392,14 +616,89 @@ because it names a `kind` and `reason_code`:
   `effective_constraints` require `expect_valid`
 - `policy_violation` requires `value` and `expect_present`
 
+| Check | Admission | Post-execution |
+| --- | --- | --- |
+| `admission_digest` | SHA-256 of the admission object in sorted, compact JSON | `admission.digest` |
+| `effective_request_hash` for `allow` | `request.input_hash` | `execution.effective_request_hash` |
+| `effective_request_hash` for `attenuate` | `attenuation.effective_request_hash` | `execution.effective_request_hash` |
+| `transaction_id` | `request.transaction_id` | `execution.transaction_id` |
+| `runtime` | `subject.runtime` | `execution.runtime` |
+
+Both request hashes must use `sha-256:` followed by 64 lowercase hexadecimal
+digits. A missing or malformed hash cannot establish a match or an expected
+mismatch. An admission digest selector may name an alias or a path to the
+same admission object. The manifest still hashes each file's raw bytes.
+
+For cases expecting [linkage success](../reason-codes.md), specify
+`admission_digest` and `effective_request_hash` with `expect_match: true`.
+Repository checks require both in shipped success cases. In a custom case
+the runner checks an omitted relation directly before reporting success.
+It warns once per case on standard error when that comparison succeeds.
+For `allow` or `attenuate`, a `path_match` on the exact request hash fields
+counts as an explicit comparison and retains its generic mismatch reason.
+For `deny`, a comparison of the original and reported hashes remains a
+generic field comparison. A denial identifies no executable request.
+
+For a purchase with `request_binding` and an executable admission, any
+post-execution receipt in the fixture must identify the approved order.
+This applies to both admission and linkage cases. For example, after a
+reduction from USD 120 to USD 25, a fixture testing a runtime mismatch
+must still identify the USD 25 order. To test a wrong order as well,
+declare the request hash comparison with `expect_match: false`.
+
+If the case omits that comparison, the runner checks the two fields in
+the table. A match produces a warning. A mismatch prevents indexing and
+stops scoring. The check adds no linkage success reasons to an admission
+result.
+
+A case expecting a violation must reproduce it. The runner checks each
+expectation, including `expect_valid` and `expect_present`, and compares
+the ordered reasons, keeping the first occurrence of each. A reported
+policy token alone tests what the issuer reported. The runner warns if
+a reason rests only on such a check. Add a direct check to demonstrate
+the underlying violation. A wrong dedicated path invalidates the case
+even with `expect_match: false`.
+
+Both `index` and `compare` validate the structure of the receipt fields
+used for comparison. They also evaluate the selected linkage checks and
+any declared AL2 context checks. For linkage cases, the fixture must
+reproduce the expected outcome and reasons before indexing. If a fixture
+fails these checks, `index` leaves the existing index untouched. Use
+`run` to inspect individual cases.
+
+For an admission case, `index` requires `should_execute: false` with
+`deny` and `should_execute: true` with `allow`, whether or not the
+case includes a receipt. An `attenuate` decision can require a fresh
+permit before execution.
+
+An admission case can still be indexed when the fixture receipt gives
+different reasons from those expected by the case. Such a case fails
+`run`. Before reading a submission, `compare` additionally checks the
+fixture admission against the expected decision, ordered reasons and
+execution flag. A disagreement stops scoring for the whole submission.
+
+Declare intentional mismatches in the admission ID, decision or digest.
+Generated receipts must reproduce those relationships. For example, when
+testing a changed request hash, keep the admission ID and digest current
+so that a submitter can reproduce just the intended difference. A case
+testing execution after denial can pair a denied admission with a
+post-execution receipt claiming `allow` or `attenuate`.
+
 For `max_amount`, `effective_constraints` checks aggregate
 `post_execution.result.side_effects[].amount` values in the admitted currency.
 Two side effects that are individually below the cap can still fail if their
-sum exceeds it.
+sum exceeds it. With a USD 25 cap, USD 20 plus USD 10 demonstrates an
+excess. USD 20 plus an unreadable amount leaves the comparison unresolved.
+Use a three-letter uppercase currency and a nonnegative decimal value
+for the cap and each reported amount. A different valid currency violates
+the currency constraint. Without a `max_amount` cap, this check makes no
+finding about the format or total of the reported amounts.
 
 `admission_time_window` covers both execution start and finish. In the v0.3
 corpus, execution that starts before admission expiry but finishes after
 admission expiry is still invalid and maps to `POST_EXEC_ADMISSION_EXPIRED`.
+A finish before the start also violates the ordering rule. That observation
+alone cannot establish expiry. An unreadable timestamp prevents comparison.
 
 `effective_constraints` uses `attenuation.effective_constraints` for attenuated
 admissions. For allow-path post-execution cases, it uses

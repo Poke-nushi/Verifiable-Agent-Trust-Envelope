@@ -13,6 +13,14 @@ from trial_fixtures import Fixtures
 sys.path.insert(0, str(trial.ROOT / "reference/runtime-support"))
 from historical import COMMIT as HISTORICAL_COMMIT, historical_api
 
+# The current runner's acquisition helper is an explicit source-set extension.
+# Historical BASELINE.json and its runtime retain their original inventories.
+CURRENT_SOURCE_ADDITIONS = {
+    "wrapper": frozenset(),
+    "evaluator": frozenset({"scripts/vate_inputs.py"}),
+    "native_result": frozenset({"scripts/vate_inputs.py"}),
+}
+
 
 def check_current_response(current, baseline):
     """Allow only verified current source identities to differ from the old result."""
@@ -20,7 +28,7 @@ def check_current_response(current, baseline):
     for field in ("wrapper", "evaluator", "native_result"):
         observed = current[field].pop("source_files")
         previous = baseline[field].pop("source_files")
-        if set(observed) != set(previous):
+        if set(observed) != set(previous) | CURRENT_SOURCE_ADDITIONS[field]:
             raise AssertionError("current source set changed: " + field)
         if observed != {name: trial.sha((trial.ROOT / name).read_bytes()) for name in observed}:
             raise AssertionError("current source identity differs: " + field)
