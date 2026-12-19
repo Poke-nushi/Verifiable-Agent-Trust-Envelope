@@ -1,6 +1,6 @@
 """Separate invalid linkage fixtures, submitted differences and saved evidence."""
 import argparse
-from contextlib import redirect_stderr
+from contextlib import ExitStack, redirect_stderr
 from copy import deepcopy
 import errno
 import hashlib
@@ -2034,9 +2034,19 @@ class LinkageEvidenceTests(unittest.TestCase):
                 self.assertEqual(hits, [])
                 before = [path.read_bytes() for path in (self.report, self.impl)]
                 acquire = runner._CorpusSnapshot.__init__
+                original_resolve, original_stat = Path.resolve, Path.stat
+
+                def resolve_normally(path, *args, **kwargs):
+                    # Python 3.12 can probe stat() inside resolve() and suppress
+                    # EACCES. Reserve the one-shot fault for manifest inspection.
+                    with patch.object(Path, "stat", original_stat):
+                        return original_resolve(path, *args, **kwargs)
 
                 def interrupted_acquisition(*args, **kwargs):
-                    with patch.object(Path, method, fail_once):
+                    with ExitStack() as patches:
+                        if method == "stat":
+                            patches.enter_context(patch.object(Path, "resolve", resolve_normally))
+                        patches.enter_context(patch.object(Path, method, fail_once))
                         return acquire(*args, **kwargs)
 
                 with patch.object(runner._CorpusSnapshot, "__init__", interrupted_acquisition):
@@ -2050,7 +2060,14 @@ class LinkageEvidenceTests(unittest.TestCase):
                     self.assertEqual(self.run_main(diagnostic)[0], 1)
                     self.assertEqual(hits, [target])
                     report = read(diagnostic)
-                    self.assertIn(runner.display_path(target), str(report["fatal_errors"]))
+                    errors = report["fatal_errors"]
+                    self.assertIn(runner.display_path(target), str(errors))
+                    if method == "stat":
+                        self.assertEqual(report["summary"]["passed"], 0)
+                        self.assertTrue(any(
+                            runner.display_path(target) in error and "cannot inspect corpus file" in error
+                            and errno.errorcode[code] in error for error in errors
+                        ), errors)
                     self.assertEqual(runner.conformance_report_contract_failures(report), [])
                     self.assertEqual(before, [path.read_bytes() for path in (self.report, self.impl)])
                 self.assertEqual(runner.verify_report_bundle(
