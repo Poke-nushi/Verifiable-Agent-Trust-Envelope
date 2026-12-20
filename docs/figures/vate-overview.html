@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where VATE Fits — Local Admission, Attenuation, and Linked Outcome Evidence</title>
+  <!-- Export desktop at 1600×720 (800 CSS px @ 2×) and mobile at 900×1240 (360 CSS px @ 2.5×). Sharp corners and torn-top receipt edge. -->
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050507;
+      --surface: #0b0b12;
+      --surface-strong: #10101a;
+      --text: #f6f2ff;
+      --muted: #c8c1d6;
+      --fine: #948ca6;
+      --line: #322c42;
+      --purple: #b892ff;
+      --paper: #dacbff;
+      --paper-ink: #130d22;
+      --paper-muted: #473a66;
+      --allow: #7fd8a4;
+      --attenuate: #e8c36a;
+      --deny: #ff8fa0;
+      --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+    }
+
+    figure {
+      margin: 0;
+      width: 100%;
+      background: var(--bg);
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: var(--bg);
+    }
+
+    .mobile-board { display: none; }
+
+    @media (max-width: 680px) {
+      .desktop-board { display: none; }
+      .mobile-board { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <figure>
+    <!-- ================= DESKTOP BOARD (1600 × 720, SHARP CORNERS) ================= -->
+    <svg class="desktop-board" viewBox="0 0 1600 720" role="img" aria-labelledby="desktop-title desktop-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="desktop-title">Where VATE fits</title>
+      <desc id="desktop-desc">
+        Three areas of responsibility: Supplied basis, Consequence-owning relying party, and Implementation plus outcome. Stage 01 takes one concrete request and digest-addressed evidence references. Stage 02 runs local VATE admission (integrity, authority, policy) and emits Stage 03, a portable admission receipt with allow, attenuate, or deny; an attenuate receipt binds the original and effective request hashes, narrowed bounds, and whether a fresh permit is required. Stage 04 is the implementation-owned handoff gate: allow makes the original request a candidate for further checks, attenuate makes the narrowed request a candidate if no fresh permit is required, and deny, failed checks, or a required fresh permit stop handoff. After handoff, the target may attempt the operation. Stage 05, when available, links later outcome evidence back to the admission receipt ID and digest, transaction and runtime, and effective request hash.
+      </desc>
+
+      <defs>
+        <linearGradient id="bg-glow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#0b0811"/>
+          <stop offset="0.5" stop-color="#050507"/>
+          <stop offset="1" stop-color="#090610"/>
+        </linearGradient>
+        <radialGradient id="admission-glow" cx="48%" cy="54%" r="48%">
+          <stop offset="0" stop-color="#7540db" stop-opacity="0.22"/>
+          <stop offset="1" stop-color="#7540db" stop-opacity="0"/>
+        </radialGradient>
+        <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+          <path d="M48 0H0V48" fill="none" stroke="#191523" stroke-width="1"/>
+        </pattern>
+        <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="9" refX="10" refY="4.5" orient="auto">
+          <path d="M0 0.5L11 4.5L0 8.5Z" fill="#9b93a9"/>
+        </marker>
+        <marker id="arrow-purple" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="9.5" refX="10.5" refY="4.75" orient="auto">
+          <path d="M0 0.5L11.5 4.75L0 9Z" fill="#b892ff"/>
+        </marker>
+        <marker id="target-arrow" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="8.5" refX="9.5" refY="4.25" orient="auto">
+          <path d="M0 0.5L10.5 4.25L0 8Z" fill="#c8c1d6"/>
+        </marker>
+      </defs>
+
+      <rect width="1600" height="720" fill="url(#bg-glow)"/>
+      <rect width="1600" height="720" fill="url(#grid)" opacity="0.58"/>
+      <ellipse cx="765" cy="390" rx="460" ry="320" fill="url(#admission-glow)"/>
+
+      <!-- 3 Vertical Responsibility Boundary Lines -->
+      <line x1="456" y1="52" x2="456" y2="676" stroke="#302a3f" stroke-width="2"/>
+      <line x1="1054" y1="52" x2="1054" y2="676" stroke="#302a3f" stroke-width="2"/>
+
+      <!-- Column Region Labels -->
+      <text x="58" y="64" fill="#948ca6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="2.2">SUPPLIED BASIS</text>
+      <text x="499" y="64" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="2.2">CONSEQUENCE-OWNING RELYING PARTY</text>
+      <text x="1094" y="64" fill="#948ca6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="2.2">IMPLEMENTATION + OUTCOME</text>
+
+      <!-- Directional Connectors (refined stroke + proportional userSpaceOnUse arrowheads) -->
+      <path d="M414 216H496" fill="none" stroke="#9b93a9" stroke-width="2.2" marker-end="url(#arrow)"/>
+      <path d="M755 292V343" fill="none" stroke="#b892ff" stroke-width="2.6" marker-end="url(#arrow-purple)"/>
+      <path d="M1011 468H1054V244H1091" fill="none" stroke="#b892ff" stroke-width="2.6" marker-end="url(#arrow-purple)"/>
+      <path d="M1321 406V435" fill="none" stroke="#c8c1d6" stroke-width="2.2" marker-end="url(#target-arrow)"/>
+      <path d="M1321 488V517" fill="none" stroke="#c8c1d6" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#target-arrow)"/>
+      <path d="M1094 590H1014" fill="none" stroke="#b892ff" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#arrow-purple)"/>
+
+      <!-- 01 · Supplied Basis -->
+      <rect x="58" y="108" width="356" height="268" fill="#0b0b12" stroke="#5a5368" stroke-width="2"/>
+      <text x="88" y="150" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="1.8">01</text>
+      <text x="88" y="196" fill="#f6f2ff" font-size="28" font-weight="730" letter-spacing="-0.5">One concrete request</text>
+      <text x="88" y="230" fill="#f6f2ff" font-size="28" font-weight="730" letter-spacing="-0.5">+ evidence references</text>
+      <line x1="88" y1="258" x2="384" y2="258" stroke="#302a3f" stroke-width="2"/>
+      <text x="88" y="300" fill="#c8c1d6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">declared input hash</text>
+      <text x="88" y="336" fill="#c8c1d6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">digest-addressed refs</text>
+
+      <!-- 02 · Local VATE Admission -->
+      <rect x="499" y="108" width="512" height="184" fill="#10101a" stroke="#b892ff" stroke-width="2.5"/>
+      <text x="532" y="150" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="1.8">02</text>
+      <text x="532" y="202" fill="#f6f2ff" font-size="34" font-weight="760" letter-spacing="-0.7">Local VATE admission</text>
+      <text x="532" y="250" fill="#c8c1d6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">Integrity  →  authority  →  policy</text>
+
+      <!-- 03 · Portable Admission Receipt (Lavender Paper Ticket with Torn Sawtooth Top Edge) -->
+      <path d="M499.0 346.0 L507.0 353.5 L515.0 346.0 L523.0 353.5 L531.0 346.0 L539.0 353.5 L547.0 346.0 L555.0 353.5 L563.0 346.0 L571.0 353.5 L579.0 346.0 L587.0 353.5 L595.0 346.0 L603.0 353.5 L611.0 346.0 L619.0 353.5 L627.0 346.0 L635.0 353.5 L643.0 346.0 L651.0 353.5 L659.0 346.0 L667.0 353.5 L675.0 346.0 L683.0 353.5 L691.0 346.0 L699.0 353.5 L707.0 346.0 L715.0 353.5 L723.0 346.0 L731.0 353.5 L739.0 346.0 L747.0 353.5 L755.0 346.0 L763.0 353.5 L771.0 346.0 L779.0 353.5 L787.0 346.0 L795.0 353.5 L803.0 346.0 L811.0 353.5 L819.0 346.0 L827.0 353.5 L835.0 346.0 L843.0 353.5 L851.0 346.0 L859.0 353.5 L867.0 346.0 L875.0 353.5 L883.0 346.0 L891.0 353.5 L899.0 346.0 L907.0 353.5 L915.0 346.0 L923.0 353.5 L931.0 346.0 L939.0 353.5 L947.0 346.0 L955.0 353.5 L963.0 346.0 L971.0 353.5 L979.0 346.0 L987.0 353.5 L995.0 346.0 L1003.0 353.5 L1011.0 346.0 L1011.0 644.0 L499.0 644.0Z" fill="#dacbff"/>
+      <text x="532" y="394" fill="#473a66" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="800" letter-spacing="1.8">03 · PORTABLE RECORD</text>
+      <text x="532" y="440" fill="#130d22" font-size="36" font-weight="800" letter-spacing="-0.9">Admission receipt</text>
+
+      <!-- Sharp-cornered Decision Badges on Lavender Paper -->
+      <rect x="532" y="466" width="116" height="46" fill="#11261c" stroke="#11261c" stroke-width="2"/>
+      <text x="590" y="496" text-anchor="middle" fill="#82e3ab" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="750">allow</text>
+
+      <rect x="664" y="466" width="174" height="46" fill="#281d08" stroke="#673208" stroke-width="2"/>
+      <text x="751" y="496" text-anchor="middle" fill="#f4cb69" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="800">attenuate</text>
+
+      <rect x="854" y="466" width="108" height="46" fill="#2a1017" stroke="#2a1017" stroke-width="2"/>
+      <text x="908" y="496" text-anchor="middle" fill="#ff98a7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="750">deny</text>
+
+      <!-- Perforated receipt divider -->
+      <line x1="499" y1="538" x2="1011" y2="538" stroke="#8575a3" stroke-width="1.8" stroke-dasharray="5 5"/>
+      <text x="530" y="577" fill="#130d22" font-size="20.5" font-weight="680">attenuate binds original &amp; effective hashes,</text>
+      <text x="530" y="610" fill="#2f224d" font-size="20.5" font-weight="620">narrowed bounds, and fresh-permit flag</text>
+
+      <!-- 04 · Implementation-Owned Handoff Gate -->
+      <rect x="1094" y="108" width="454" height="298" fill="#0b0b12" stroke="#5a5368" stroke-width="2"/>
+      <text x="1124" y="146" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="700" letter-spacing="1.8">04</text>
+      <text x="1124" y="186" fill="#f6f2ff" font-size="27" font-weight="730" letter-spacing="-0.5">Implementation-owned</text>
+      <text x="1124" y="218" fill="#f6f2ff" font-size="27" font-weight="730" letter-spacing="-0.5">handoff gate</text>
+      <line x1="1124" y1="236" x2="1518" y2="236" stroke="#302a3f" stroke-width="2"/>
+      <text x="1124" y="268" fill="#b892ff" font-size="20" font-weight="650">Candidates for further checks</text>
+      <text x="1124" y="298" fill="#f6f2ff" font-size="20.5" font-weight="580">allow → original request</text>
+      <text x="1124" y="326" fill="#e8c36a" font-size="20.5" font-weight="620">attenuate → narrowed request</text>
+      <text x="1144" y="352" fill="#c8c1d6" font-size="19.2">if no fresh permit is required</text>
+      <text x="1124" y="387" fill="#ff8fa0" font-size="19.2" font-weight="650">Stop on deny, failed check, or required permit</text>
+
+      <!-- Target Attempt Pill (Sharp Corners) -->
+      <rect x="1114" y="438" width="414" height="50" fill="#16141f" stroke="#797184" stroke-width="2"/>
+      <text x="1321" y="470" text-anchor="middle" fill="#f6f2ff" font-size="21" font-weight="600">Target may attempt the operation</text>
+
+      <!-- 05 · When Available: Linked Outcome Evidence -->
+      <rect x="1094" y="520" width="454" height="154" fill="#0b0b12" stroke="#b892ff" stroke-width="2.5"/>
+      <text x="1122" y="554" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17.5" font-weight="700" letter-spacing="1.8">05 · WHEN AVAILABLE</text>
+      <text x="1122" y="590" fill="#f6f2ff" font-size="26.5" font-weight="730" letter-spacing="-0.4">Linked outcome evidence</text>
+      <text x="1122" y="623" fill="#c8c1d6" font-size="20" font-weight="550">receipt ID + digest · transaction + runtime</text>
+      <text x="1122" y="653" fill="#c8c1d6" font-size="20" font-weight="550">effective request hash · selected fields</text>
+    </svg>
+
+    <!-- ================= MOBILE BOARD (900 × 1240, SHARP CORNERS) ================= -->
+    <svg class="mobile-board" viewBox="0 0 900 1240" role="img" aria-labelledby="mobile-title mobile-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="mobile-title">Where VATE fits, mobile overview</title>
+      <desc id="mobile-desc">
+        Three stacked areas of responsibility: 01 Supplied basis (one concrete request and digest-addressed evidence references); 02 Consequence-owning relying party (local VATE admission across integrity, authority, and policy, emitting an admission receipt with allow, attenuate, or deny, where attenuate binds original and effective request hashes, narrowed bounds, and whether a fresh permit is required); and 03 Implementation-owned handoff gate (stopping on deny, failed checks, or a required fresh permit), target operation attempt, and when available, linked outcome evidence matching receipt ID and digest, transaction, runtime, and effective request hash.
+      </desc>
+
+      <defs>
+        <linearGradient id="mobile-bg-glow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#0b0811"/>
+          <stop offset="0.5" stop-color="#050507"/>
+          <stop offset="1" stop-color="#090610"/>
+        </linearGradient>
+        <radialGradient id="mobile-admission-glow" cx="50%" cy="42%" r="52%">
+          <stop offset="0" stop-color="#7540db" stop-opacity="0.22"/>
+          <stop offset="1" stop-color="#7540db" stop-opacity="0"/>
+        </radialGradient>
+        <pattern id="mobile-grid" width="48" height="48" patternUnits="userSpaceOnUse">
+          <path d="M48 0H0V48" fill="none" stroke="#191523" stroke-width="1"/>
+        </pattern>
+        <marker id="mobile-arrow-purple" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="10.5" refX="11.5" refY="5.25" orient="auto">
+          <path d="M0 0.5L13 5.25L0 10Z" fill="#b892ff"/>
+        </marker>
+      </defs>
+
+      <rect width="900" height="1240" fill="url(#mobile-bg-glow)"/>
+      <rect width="900" height="1240" fill="url(#mobile-grid)" opacity="0.58"/>
+      <ellipse cx="450" cy="490" rx="420" ry="300" fill="url(#mobile-admission-glow)"/>
+
+      <!-- Connectors (refined stroke + proportional arrowheads) -->
+      <path d="M450 232V274" fill="none" stroke="#b892ff" stroke-width="3" marker-end="url(#mobile-arrow-purple)"/>
+      <path d="M450 700V740" fill="none" stroke="#b892ff" stroke-width="3" marker-end="url(#mobile-arrow-purple)"/>
+
+      <!-- Band 01: Supplied Basis -->
+      <rect x="52" y="36" width="796" height="196" fill="#0b0b12" stroke="#5a5368" stroke-width="3"/>
+      <text x="92" y="80" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="23" font-weight="750" letter-spacing="2.0">01 · SUPPLIED BASIS</text>
+      <text x="92" y="132" fill="#f6f2ff" font-size="38" font-weight="760" letter-spacing="-0.6">One concrete request + evidence refs</text>
+      <text x="92" y="182" fill="#c8c1d6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="26">declared input hash · digest-addressed refs</text>
+
+      <!-- Band 02: Consequence-Owning Relying Party + Torn-Top Lavender Receipt -->
+      <rect x="52" y="278" width="796" height="422" fill="#10101a" stroke="#b892ff" stroke-width="3.5"/>
+      <text x="92" y="324" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="23" font-weight="750" letter-spacing="2.0">02 · CONSEQUENCE-OWNING RELYING PARTY</text>
+      <text x="92" y="376" fill="#f6f2ff" font-size="38" font-weight="760">Local VATE admission</text>
+      <text x="92" y="420" fill="#c8c1d6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="25">Integrity → authority → policy</text>
+
+      <!-- Embedded Torn-Top Lavender Admission Receipt -->
+      <path d="M82.0 446.0 L93.5 455.5 L105.0 446.0 L116.5 455.5 L128.0 446.0 L139.5 455.5 L151.0 446.0 L162.5 455.5 L174.0 446.0 L185.5 455.5 L197.0 446.0 L208.5 455.5 L220.0 446.0 L231.5 455.5 L243.0 446.0 L254.5 455.5 L266.0 446.0 L277.5 455.5 L289.0 446.0 L300.5 455.5 L312.0 446.0 L323.5 455.5 L335.0 446.0 L346.5 455.5 L358.0 446.0 L369.5 455.5 L381.0 446.0 L392.5 455.5 L404.0 446.0 L415.5 455.5 L427.0 446.0 L438.5 455.5 L450.0 446.0 L461.5 455.5 L473.0 446.0 L484.5 455.5 L496.0 446.0 L507.5 455.5 L519.0 446.0 L530.5 455.5 L542.0 446.0 L553.5 455.5 L565.0 446.0 L576.5 455.5 L588.0 446.0 L599.5 455.5 L611.0 446.0 L622.5 455.5 L634.0 446.0 L645.5 455.5 L657.0 446.0 L668.5 455.5 L680.0 446.0 L691.5 455.5 L703.0 446.0 L714.5 455.5 L726.0 446.0 L737.5 455.5 L749.0 446.0 L760.5 455.5 L772.0 446.0 L783.5 455.5 L795.0 446.0 L806.5 455.5 L818.0 446.0 L818.0 672.0 L82.0 672.0Z" fill="#dacbff"/>
+      <text x="116" y="504" fill="#130d22" font-size="36" font-weight="800" letter-spacing="-0.7">Admission receipt</text>
+
+      <rect x="116" y="524" width="164" height="54" fill="#11261c"/>
+      <text x="198" y="559" text-anchor="middle" fill="#82e3ab" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="26" font-weight="750">allow</text>
+
+      <rect x="298" y="524" width="242" height="54" fill="#281d08" stroke="#673208" stroke-width="2"/>
+      <text x="419" y="559" text-anchor="middle" fill="#f4cb69" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="26" font-weight="800">attenuate</text>
+
+      <rect x="558" y="524" width="154" height="54" fill="#2a1017"/>
+      <text x="635" y="559" text-anchor="middle" fill="#ff98a7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="26" font-weight="750">deny</text>
+
+      <line x1="82" y1="600" x2="818" y2="600" stroke="#8575a3" stroke-width="2" stroke-dasharray="5 5"/>
+      <text x="112" y="644" fill="#130d22" font-size="22.8" font-weight="700">attenuate binds original &amp; effective hashes, bounds, flag</text>
+
+      <!-- Band 03: Implementation Gate + Outcome Evidence -->
+      <rect x="52" y="744" width="796" height="466" fill="#0b0b12" stroke="#b892ff" stroke-width="3.5"/>
+      <text x="92" y="788" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="23" font-weight="750" letter-spacing="2.0">03 · IMPLEMENTATION + OUTCOME</text>
+      <text x="92" y="838" fill="#f6f2ff" font-size="36" font-weight="750">Implementation-owned handoff gate</text>
+      <text x="92" y="878" fill="#f6f2ff" font-size="26" font-weight="580">allow → original request</text>
+      <text x="92" y="914" fill="#e8c36a" font-size="25.5" font-weight="650">attenuate → narrowed (if no fresh permit is required)</text>
+      <text x="92" y="950" fill="#ff8fa0" font-size="25.5" font-weight="680">Stop on deny, failed check, or required fresh permit</text>
+
+      <rect x="92" y="972" width="716" height="52" fill="#16141f" stroke="#797184" stroke-width="2"/>
+      <text x="450" y="1006" text-anchor="middle" fill="#f6f2ff" font-size="26" font-weight="620">Target may attempt the operation</text>
+
+      <line x1="92" y1="1046" x2="808" y2="1046" stroke="#302a3f" stroke-width="2" stroke-dasharray="6 5"/>
+      <text x="92" y="1086" fill="#b892ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="750" letter-spacing="1.8">WHEN AVAILABLE · LINKED OUTCOME EVIDENCE</text>
+      <text x="92" y="1130" fill="#c8c1d6" font-size="26.5" font-weight="560">receipt ID + digest · transaction + runtime</text>
+      <text x="92" y="1172" fill="#c8c1d6" font-size="26.5" font-weight="560">effective request hash · selected fields</text>
+    </svg>
+  </figure>
+</body>
+</html>
