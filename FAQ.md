@@ -50,7 +50,7 @@ No.
 - `AP2 / VCs / workload identity` supply payment mandates, portable credentials, and runtime trust anchors.
 - `VATE` records what the consequence-owning receiver evaluated across those inputs (`allow`, `attenuate`, or `deny`) and links that decision to post-execution outcome evidence.
 
-Each adjacent protocol retains its own validation rules, and VATE never widens upstream authority. See [Protocol mappings](docs/README.md#crosswalks-and-boundary-notes).
+Each adjacent protocol retains its own validation rules, and VATE never widens upstream authority. See [Protocol mappings](docs/README.md#crosswalks-and-boundary-notes) and [External comparisons, reuse, and cross-format records](docs/interop/README.md).
 
 ## Why Not Just Use MCP Plus OAuth Or OpenID?
 
@@ -66,7 +66,7 @@ Close adjacent work exists across agent identity, delegation tokens, and executi
 
 - VATE does not claim to be the first work on agent identity or authorization.
 - Its focus is the receiver-side decision and linkage boundary across digest-addressed evidence inputs, structured attenuation, handoff gating, and post-execution outcome comparison.
-- Boundary notes and runnable cross-format comparisons are indexed in [close adjacent work (2026-04)](docs/close-adjacent-work-2026-04.md), [protocol mappings](docs/README.md#crosswalks-and-boundary-notes), and [external records and reviews](docs/README.md#external-records-and-reviews).
+- Boundary notes and runnable cross-format comparisons are indexed in [external comparisons, reuse, and cross-format records](docs/interop/README.md), [protocol mappings](docs/README.md#crosswalks-and-boundary-notes), and [close adjacent work (2026-04)](docs/close-adjacent-work-2026-04.md).
 
 <a name="why-this-draft-if-salesforce-already-has-headless-360-agent-fabric-or-trusted-agent-identity"></a>
 

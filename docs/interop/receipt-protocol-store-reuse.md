@@ -22,7 +22,8 @@ These pins reproduce the original run; the
 
 - [Contributor's report](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/issues/2#issuecomment-6097856240), following a [request for this round trip](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/issues/2#issuecomment-6097450251).
 - [VATE maintainer's reproduction and storage finding](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/issues/2#issuecomment-6100439962).
-- Receipt Protocol POC: [`35a5afbdf1fb299f283e4057bff25001275917ff`](https://github.com/hhh7666/receipt-protocol/tree/35a5afbdf1fb299f283e4057bff25001275917ff/reference/store-poc).
+- Receipt Protocol POC: [`35a5afbdf1fb299f283e4057bff25001275917ff`](https://github.com/hhh7666/receipt-protocol/tree/35a5afbdf1fb299f283e4057bff25001275917ff/reference/store-poc)
+  (as of December 2026, `hhh7666/receipt-protocol` is no longer publicly reachable on GitHub; the issue `#2` comments linked here and below retain the contributor's reports and reproduction outputs).
 - VATE example: [`b8bc649f7956989aa38f026882fcb5fc65d0411a`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/tree/b8bc649f7956989aa38f026882fcb5fc65d0411a/reference/receipt-linkage-example).
 
 The maintainer used macOS arm64, Node.js 22.16.0, Python 3.14.3 and the existing

@@ -15,7 +15,12 @@ digest, the corpus snapshot, the local comparison result, and the boundary under
 which the result was used.
 
 For a comparison of native execution, reached predicates, submitted checks, and
-unevaluated scope, see [External SUT Coverage](external-sut-coverage.md).
+unevaluated scope, see [External SUT Coverage](external-sut-coverage.md). This
+register covers conformance-corpus submissions evaluated through
+`scripts/vate_conformance.py compare`; for bilateral scenario comparisons,
+external reuse of VATE's checker, standards working-group vectors, and
+cross-format receiving packages, see
+[External Comparisons, Reuse, and Cross-Format Records](../interop/README.md).
 
 ## Snapshot Applicability
 

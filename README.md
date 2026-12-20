@@ -13,7 +13,7 @@ check whether it links to the exact operation that was approved.
 
 - [Try the 60-second demo](#try-it-in-60-seconds) to inspect `allow`, `attenuate`, and `deny` and verify the attenuated example below.
 - [Integrate or check receipts](#repository-map) using the JSON Schemas, verifier core, and recipient assessment CLI/API.
-- [Compare your verifier](#compare-an-implementation) against the published test corpora or [report a differing case](#reviewer-entry-points).
+- [Compare your verifier](#compare-an-implementation) against the published test corpora, [inspect external comparisons](#reviewer-entry-points), or report a differing case.
 
 <picture>
   <source media="(max-width: 680px)" srcset="docs/figures/vate-overview-mobile.png">
@@ -113,7 +113,7 @@ A2A can carry a task, MCP can carry a tool call, OAuth can authorize access, and
 payment or credential evidence. Each retains its own validation rules, and VATE never widens upstream
 authority. VATE records the admission decision of the system responsible for the change and links that
 decision to later outcome evidence. [Protocol mappings](docs/README.md#crosswalks-and-boundary-notes) ·
-[Threat model](docs/threat-model.md)
+[External comparisons](docs/interop/README.md) · [Threat model](docs/threat-model.md)
 
 <a name="choose-a-reference-path"></a>
 
@@ -182,17 +182,30 @@ or commit and the corpus digest with the result.
 <a name="review-questions"></a>
 
 <a name="reviewer-entry-points"></a>
+<a name="review-a-case"></a>
 
-## Review a case
+## External comparisons and case review
 
-In
-[Pulse's three-case comparison](docs/conformance/external-sut-run-records.md#pulse-three-case-bounded-external-sut-run)
-(the frozen native Pulse verifier on three AP2 human-not-present cases), two decisions matched; on the amount-overrun case, VATE
-expected `attenuate` while Pulse returned `deny`. Pinning exact versions, mappings, and divergences like
-that makes policy and boundary differences inspectable across implementations. Additional cross-verifier
-comparisons and intake examples are indexed under
-[external records and reviews](docs/README.md#external-records-and-reviews) and
-[receiving records from other systems](docs/README.md#records-from-other-systems).
+Pinned external records compare VATE's admission, handoff, and post-execution rules with other specifications and verifiers:
+
+- **Runtime handoff (`openid/authzen#795` with AMEP and ICAM)**: Using the file-write recovery and retry vectors contributed to
+  [`openid/authzen#795`](reference/authzen-receipt-vectors/README.md), pinned evaluations with
+  [AMEP](reference/amep/README.md) and [ICAM](docs/interop/icam-handoff-comparison.md) compare confirmed
+  nonexecution, prevented vs. hypothetical retries, and SQLite write-path fencing.
+- **Revocation-boundary and evidence suites (`Probity AI` / `Restoration Evidence -00`)**: Three post-revocation file-write captures for
+  [`draft-gilda-audit-restoration-evidence-00` §5.5](reference/restoration-rb-receiving/README.md), published as
+  `vate-rb-receiving-captures` in [`agent-evidence-vectors`](https://pypi.org/project/agent-evidence-vectors/), run in CI
+  against both VATE's reader and [`agent-evidence-verify`](https://pypi.org/project/agent-evidence-verify/)
+  ([PR `#141`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/pull/141)), alongside eight VATE-prompted
+  boundary vectors in the [AEE suite](docs/interop/aee-native-boundary-review.md).
+- **Attenuated request linkage and corpus `compare` (`ReceiptOS Verify #5` and external SUT runs)**: In
+  [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md), pre-committed output archives separated three
+  `$24.50` reports citing one narrowed `$25.00` receipt (`matched`, `not_assessed`, and `mismatch`); in bounded
+  [AL2 `compare` runs](docs/conformance/external-sut-run-records.md), frozen native verifiers agreed on tested refusal
+  decisions (while surfacing reason-code and check gaps) and, in Pulse's three-case run, showed where a binary `deny`
+  differs from `attenuate`.
+
+See [External Comparisons, Reuse, and Cross-Format Records](docs/interop/README.md) for the full catalog across file, SQLite, S3, datacenter, refund, OAuth, and purchase scenarios.
 
 A single counterexample or a partial run is useful. The
 [one-hour review](docs/conformance/external-sut-ask-1-hour.md) suggests three starting
@@ -239,12 +252,13 @@ the corpus, result, and reports.
   [attenuation semantics](docs/attenuation-semantics.md), [JSON Schemas](schemas/), and
   [evidence vocabulary](registries/evidence-vocabulary.v0.3.json) define the artifacts an
   implementer works with.
-- The dependency-free [verifier core](reference/vate-verifier-core/README.md) provides reference
-  admission and receipt-pair linkage checks (`VateVerifier.admit` defaults to the purchase-cap request
-  profile; other operation domains supply their own validated adapter).
+- The dependency-free [verifier core](reference/vate-verifier-core/README.md) provides domain-neutral
+  receipt-pair linkage checks and reference admission (`VateVerifier.admit` defaults to the purchase-cap
+  byte-binding profile; other operation domains supply their own validated adapter).
 - Use the [Recipient Assessment API](reference/recipient-assessment/README.md)
   from Python or the command line to check stored receipt pairs or S3 observation bundles.
-- The [documentation guide](docs/README.md) indexes examples, external run records,
+- The [documentation guide](docs/README.md) and
+  [external comparisons index](docs/interop/README.md) catalog runnable examples, bilateral comparisons,
   protocol mappings, and release history.
 
 ## Technical report
