@@ -1,57 +1,76 @@
 # Verifiable Agent Trust Envelope
 
 <a name="the-problem"></a>
-VATE is a protocol draft for systems that decide whether an AI agent may change a resource.
-Before updating a customer record or placing an order, the system checks the agent’s
-authority and applies its own policy. It issues a portable admission receipt identifying
-the request, the evidence it used, and its reasons for allowing, narrowing or denying the action.
+VATE is a domain-neutral protocol draft for systems that decide whether an AI agent may change a resource.
+Before updating a record, placing an order, writing storage, approving a work order, or allocating compute,
+the receiving system (the consequence-owning relying party) checks the agent’s authority against its own
+policy and issues a portable admission receipt with its decision: **`allow`**, **`attenuate`**, or **`deny`**.
 
-Another system can match the receipt to the request it expected. If a result arrives later,
-the receiver can check whether it refers to the operation that was approved.
+With **`attenuate`**, the receiver records a narrower boundary—the original and effective request hashes,
+the applied changes, and the effective constraints—and states whether execution may proceed under those
+bounds or must stop until a fresh permit arrives. When an outcome report arrives later, a receiver can
+check whether it links to the exact operation that was approved.
 
-- [Try the 60-second demo](#try-it-in-60-seconds) to see all three decisions.
-- [Compare your verifier](#compare-an-implementation) against the published test cases.
-- [Report a different decision](#reviewer-entry-points) or share a partial result.
-
-<a name="purchase-cap-example"></a>
-
-## How a store narrows a purchase limit
-
-An agent asks a store for a **$120 spending limit** on a **$24.50 purchase**. The
-[store’s policy](reference/request-binding/examples/purchase-cap/policy.json) caps the
-request at **$25**. The order amount stays $24.50. The store’s receipt records the change
-and identifies both versions of the instructions by hash.
+- [Try the 60-second demo](#try-it-in-60-seconds) to inspect `allow`, `attenuate`, and `deny` and verify the attenuated example below.
+- [Integrate or check receipts](#repository-map) using the JSON Schemas, verifier core, and recipient assessment CLI/API.
+- [Compare your verifier](#compare-an-implementation) against the published test corpora or [report a differing case](#reviewer-entry-points).
 
 <picture>
-  <source media="(max-width: 680px)" srcset="docs/figures/purchase-cap-mobile.png">
-  <img src="docs/figures/purchase-cap.png" alt="For a $24.50 purchase, the store narrows the spending limit from $120 to $25. Each set of instructions matches its own hash in the VATE admission receipt. Applying the recorded change to the original instructions reproduces the approved version.">
+  <source media="(max-width: 680px)" srcset="docs/figures/vate-overview-mobile.png">
+  <img src="docs/figures/vate-overview.png" alt="Three areas of responsibility show Supplied basis (one concrete request and digest-addressed evidence references), Consequence-owning relying party (local VATE admission across integrity, authority, and policy emitting a portable admission receipt with allow, attenuate, or deny, where attenuate binds original and effective request hashes, narrowed bounds, and whether a fresh permit is required), and Implementation plus outcome (an implementation-owned handoff gate that stops on deny, failed checks, or a required fresh permit, a target operation attempt, and when available, linked outcome evidence matching receipt ID and digest, transaction, runtime, and effective request hash).">
 </picture>
 
-A receiver starts with the request it expected. It checks that the receipt refers to that
-request, applies the recorded change to the original instructions, and compares the result
-with the approved instructions. Changing the purchase amount as well as the spending limit
-would fail this check.
+<a name="purchase-cap-example"></a>
+<a name="how-a-store-narrows-a-purchase-limit"></a>
 
-[Run the purchase check](reference/request-binding/README.md) or
-[inspect the request and receipt](reference/request-binding/examples/purchase-cap/).
-The example reads the expected request and unsigned receipt from the same bundle. The
-[receiver-selection cases](reference/request-binding/receiver-selection/README.md)
-use a separately saved request. Both check which instructions match. No purchase is sent.
-Trusting the issuer and confirming that the store filled an order each require separate evidence.
+## One concrete case: attenuating a limit and checking a later result
+
+In the [purchase-cap bundle](reference/request-binding/examples/purchase-cap/), an agent requests a
+**$120.00 spending limit** on a **$24.50 order** (`original_request_hash`: `c1a39c78…027b`). The
+[store’s policy](reference/request-binding/examples/purchase-cap/policy.json) caps single-order limits at
+**$25.00** and denies orders above $25.00. Keeping the $24.50 item unchanged, the store emits an
+`attenuate` receipt with `effective_request_hash` `702626db…d1e4` and `require_new_permit: false`
+(under `vate-request-binding-v1`, a receiver recomputes both hashes from the operation bytes and recorded
+change).
+
+When a **$24.50** execution report arrives later, the amount alone fits under both $120.00 and $25.00.
+Holding the admission receipt fixed,
+[recipient checks](reference/recipient-assessment/README.md#read-the-result-alongside-the-receipts)
+compare `execution.effective_request_hash` alongside the admission digest and execution context:
+
+| Reported `effective_request_hash` | Verdict | Next check |
+| --- | --- | --- |
+| `702626db…d1e4` ($25.00 approval) | `matched` | Receipts agree on the narrowed request; confirm fulfillment from the store’s records. |
+| `c1a39c78…027b` ($120.00 request) | `mismatch` | Preserve both receipts and investigate why the report cites the unapproved wider request. |
+| Missing or unreadable | `not_assessed` | Obtain the complete original report; never fill a missing hash from the admission receipt. |
+
+The [bundled check](reference/request-binding/README.md) reads the expected request, unsigned admission
+receipt, and synthetic post-execution receipt from the same directory without sending an order; in an
+integration, compare receipts against an independently saved request as shown in the
+[receiver-selection cases](reference/request-binding/receiver-selection/README.md).
+
+A separate [four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json) exercises
+`allow`, `attenuate` (`require_new_permit: false` and `true`), and `deny` under the same byte-binding
+contract, while the main [76-case AL2 corpus](conformance/al2-vate-v0.3/README.md) checks admission
+(evidence digests, trust anchors, freshness, replay, tool allowlists, target resources, approval gates,
+record updates, and storage writes)—including 14 post-execution linkage cases—without requiring
+operation-preimage reconstruction.
 
 ## Try it in 60 seconds
 
-Clone the repository and run the demo with Python 3.10 or later.
+Clone the repository and run the quickstart and byte-binding checks on macOS or Linux with Python 3.10 or later (standard library only):
 
 ```bash
 git clone https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope.git
 cd Verifiable-Agent-Trust-Envelope
 python3 reference/quickstart-demo/run_demo.py
+python3 reference/request-binding/example.py check \
+  --bundle reference/request-binding/examples/purchase-cap \
+  --expected-admission-request reference/request-binding/examples/purchase-cap/admission-request.json
 ```
 
-The demo reads three fixed receipts offline. It shows an allowed customer-record update, a
-narrowed purchase limit, and a denial when an evidence digest does not match. The second
-case prints these lines.
+`run_demo.py` prints three AL2 corpus fixtures (an allowed customer-record update, an attenuated limit,
+and an evidence-digest denial). Its attenuated fixture prints:
 
 ```text
 Decision      : ATTENUATE (narrowed, not rejected)
@@ -59,54 +78,62 @@ Decision      : ATTENUATE (narrowed, not rejected)
   effective   : USD 25.00 (PAYMENT_TOKEN_LIMIT)
 ```
 
-To follow an operation through execution,
-[run the file-write example](reference/execution-evidence-demo/README.md). A separate
-local provider writes the file. You can compare the bytes it received and the file it
-created with the approved request.
+`request-binding/example.py check` then verifies the purchase-cap bundle traced above—recomputing both
+request hashes from the preimage files, reproducing receipt generation, and checking its matching synthetic
+post-execution receipt—and prints the verification result as JSON.
+
+To trace a non-commerce write end to end through a live local provider process,
+[run the file-write execution demo](reference/execution-evidence-demo/README.md) and compare the bytes
+the provider received and wrote against the approved request.
 
 <a name="what-this-draft-adds"></a>
 
 ## What VATE records
 
-1. The [admission request](schemas/admission-request.schema.json) names the actor, the
-   principal it acts for, the runtime, the action and its target. It carries a declared
-   input hash and digest-addressed evidence references.
-2. The verifier issues an [admission receipt](schemas/admission-receipt.schema.json) with
-   its decision, policy, reasons and validity window. Narrowing (`attenuate`) records the
-   original and effective request hashes, the changes and the effective constraints. If a
-   fresh permit is required, the narrowed request cannot proceed on this receipt.
-3. A [post-execution receipt](schemas/post-execution-receipt.schema.json) reports the
-   outcome of an attempt. The receiver can match the admission receipt’s ID and digest,
-   the transaction, the runtime and the effective request hash. The profile defines the
+1. The [admission request](schemas/admission-request.schema.json) names the actor, the principal it acts
+   for, the runtime, the action, and its target. It carries a declared input hash and digest-addressed
+   evidence references.
+2. The verifier issues an [admission receipt](schemas/admission-receipt.schema.json) with its decision
+   (`allow`, `attenuate`, or `deny`), policy basis, reason codes, and validity window.
+   [Attenuation semantics](docs/attenuation-semantics.md) require `attenuate` receipts to bind the
+   original and effective request hashes, the structured changes, the canonical effective constraints,
+   and an explicit `require_new_permit` flag. When `require_new_permit` is `true`, the narrowed request
+   cannot proceed on this receipt.
+3. A [post-execution receipt](schemas/post-execution-receipt.schema.json) reports the outcome of an
+   attempt. The receiver matches the admission receipt’s ID and digest, the transaction, the runtime,
+   and the effective request hash under the profile’s
    [linkage conditions](docs/profiles/vate-al2-verifier-admission-profile-v0.3.md#post-execution-linkage-invariants).
-   To establish a change at the target, the receiver also needs evidence from a source it
-   trusts, such as the provider's order record.
 
 <a name="what-this-draft-does-not-replace"></a>
 <a name="close-adjacent-work"></a>
-A2A can carry a task, MCP can carry a tool call, OAuth can authorize access, and AP2 can
-supply payment evidence. Each retains its own validation rules. VATE records the decision
-of the system responsible for the change. That system controls whether and what to
-dispatch. [Protocol mappings](docs/README.md#crosswalks-and-boundary-notes) ·
+
+## How VATE fits alongside A2A, MCP, and OAuth
+
+A2A can carry a task, MCP can carry a tool call, OAuth can authorize access, and AP2 or VCs can supply
+payment or credential evidence. Each retains its own validation rules, and VATE never widens upstream
+authority. VATE records the admission decision of the system responsible for the change and links that
+decision to later outcome evidence. [Protocol mappings](docs/README.md#crosswalks-and-boundary-notes) ·
 [Threat model](docs/threat-model.md)
 
 <a name="choose-a-reference-path"></a>
 
 ## More examples
 
-- **Was the order recorded after the response was lost?**
-  [Check the mock merchant's order](reference/mock-store/README.md).
-- **Did a runtime key lose authority after approval?**
-  [Recheck a revocation before the provider accepts work](reference/post-admission-revocation-sample/README.md).
-- **Can a receiver still enforce revocations when status notices switch to post-quantum signatures?**
-  In the [ES256 to ML-DSA-65 migration sample](reference/post-admission-revocation-sample/README.md#run-the-status-signature-migration-scenarios),
-  the receiver continues to reject new requests from a runtime key it recorded as revoked before the switch.
-- **What changes when a missing result arrives later?**
-  [Reassess the saved records](reference/recipient-inbox/README.md).
-- **Who signed this record, and did the receiver authorize that signer to issue it?**
-  [Check the signature and issuer authority separately](reference/recipient-signature-authority/README.md).
+- **Authority revoked or rotated after approval**:
+  [Recheck runtime-key revocation before accepting work](reference/post-admission-revocation-sample/README.md),
+  keep earlier revocations enforced across the
+  [ES256 to ML-DSA-65 status-signature migration](reference/post-admission-revocation-sample/README.md#run-the-status-signature-migration-scenarios),
+  or [recover an agent with a replacement execution key](reference/runtime-key-recovery/README.md) while
+  keeping the revoked key blocked.
+- **Handoffs and lost responses**:
+  [Keep unknown outcomes unknown across a runtime handoff](reference/runtime-handoff-sample/README.md),
+  [stop a delayed request before the next runtime gets a ticket](reference/runtime-handoff-delayed-ticket/README.md),
+  or [reconcile a lost response against a mock merchant’s order](reference/mock-store/README.md).
+- **Late results and signer authority**:
+  [Reassess saved records when a missing result arrives later](reference/recipient-inbox/README.md), and
+  [check detached signatures and receiver-selected issuer authority separately](reference/recipient-signature-authority/README.md).
 
-[More runnable examples](docs/README.md#runnable-examples) ·
+[All runnable examples](docs/README.md#runnable-examples) ·
 [Browse samples by question](https://vate.rognalia.com/samples/)
 
 ## Compare an implementation
@@ -115,15 +142,16 @@ Choose the test cases for the question you want to answer.
 
 - For admission decisions and receipt linkage, use the
   [AL2 corpus](conformance/al2-vate-v0.3/corpus.json) (76 cases at `v0.7.0`).
-- To check the original and approved purchase instructions shown above, use the
-  [separate four-case corpus](conformance/request-binding-v1/corpus.json).
+- To test the same purchase-binding contract across four `allow`, `attenuate`, and `deny` cases (with case
+  IDs separate from the standalone bundle above), use the
+  [four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json).
   Its [comparison procedure](reference/request-binding/README.md#use-the-ordinary-runner)
   checks the receipt against request bytes supplied by your implementation.
 
-For the AL2 comparison, save your verifier’s decisions and artifact references in the
-[SUT result format](schemas/sut-result.schema.json). From the repository root, replace
-`my-results.json` with your result file. Use a fresh directory for each
-attempt so you can tell which report belongs to this comparison.
+For the AL2 comparison, evaluate your verifier on the cases listed in `corpus.json` (or start with the
+three-case [external SUT template](examples/external-sut-template/README.md)) and save its decisions and
+artifact references in the [SUT result format](schemas/sut-result.schema.json). From the repository root,
+replace `my-results.json` with your result file:
 
 ```bash
 reports=$(mktemp -d) &&
@@ -136,16 +164,18 @@ python3 scripts/vate_conformance.py compare \
 
 Check the exit status of `compare`. On a nonzero exit, check any messages
 on standard error and look for a new report. Read its `fatal_errors` and
-case failures. If scoring stopped, all counts are zero. Zero failures in
+case failures. If scoring stopped, all counts are zero; zero failures in
 an empty report do not mean the submission passed.
 If the runner could not write the report, check the
 [output guidance](docs/conformance/external-sut-quickstart.md#primary-compare-flow)
 before retrying.
 
-The report compares submitted results with one corpus snapshot. In the default mode it
-checks the submitted references against fixture bytes. An implementation that produces its
-own receipts can submit those bytes for additional checks. Record the tag or commit and
-the corpus digest with the result.
+The report compares submitted results with one corpus snapshot. In the default mode
+(`corpus-fixture-validation`), it checks submitted artifact references against committed fixture bytes.
+An implementation that emits its own receipts can also supply those receipt bytes (`generated-receipts`,
+selectable globally or per case) for additional digest, bounded-semantic, and linkage checks alongside
+required input references; the runner does not authenticate authorship or provenance. Record the git tag
+or commit and the corpus digest with the result.
 [External verifier quickstart](docs/conformance/external-sut-quickstart.md) ·
 [Comparison rules](docs/conformance/sut-adapter-contract.md)
 
@@ -156,14 +186,17 @@ the corpus digest with the result.
 ## Review a case
 
 In
-[Pulse's three-case comparison](docs/conformance/external-sut-run-records.md#pulse-three-case-bounded-external-sut-run),
-two decisions matched. On the amount-overrun case, VATE expected a narrower authorization.
-Pulse denied the request. The record includes the fixed versions, the mapping and the
-original results for all three cases.
+[Pulse's three-case comparison](docs/conformance/external-sut-run-records.md#pulse-three-case-bounded-external-sut-run)
+(the frozen native Pulse verifier on three AP2 human-not-present cases), two decisions matched; on the amount-overrun case, VATE
+expected `attenuate` while Pulse returned `deny`. Pinning exact versions, mappings, and divergences like
+that makes policy and boundary differences inspectable across implementations. Additional cross-verifier
+comparisons and intake examples are indexed under
+[external records and reviews](docs/README.md#external-records-and-reviews) and
+[receiving records from other systems](docs/README.md#records-from-other-systems).
 
 A single counterexample or a partial run is useful. The
 [one-hour review](docs/conformance/external-sut-ask-1-hour.md) suggests three starting
-cases. Share the case, the version you tested and where the decisions differ in
+cases. Share the case, the version you tested, and where the decisions differ in
 [issue #2](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/issues/2). For
 sensitive security reports, use the
 [private reporting instructions](SECURITY.md#reporting).
@@ -178,15 +211,18 @@ artifact line. The [release verification record](docs/release-gate-v0.7.0.md) pi
 test corpora and their digests. Later work on `main` can be cited by commit.
 
 The draft and reference software are for technical review and are not production-ready.
-See [known gaps](docs/known-gaps.md) for open questions about proof verification and
-deployment, and the [roadmap](ROADMAP.md) for current work.
+The conformance runner validates receipt semantics, digest-bound artifact references, and linkage offline.
+Separate reference examples above check detached signatures under named local profiles and observe local
+file or mock-store state, while production PKI/JOSE validation and live cross-network state confirmation
+remain outside their scope. See
+[known gaps](docs/known-gaps.md) and the [roadmap](ROADMAP.md) for open items and current work.
 
 ## Verification
 
-The [reference runner](scripts/vate_conformance.py) has three commands. `run` checks the
-repository's committed fixtures. `compare` checks a submitted implementation result
-against a named snapshot. `verify-bundle` checks the local digest chain connecting the
-corpus, result and reports.
+The [reference runner](scripts/vate_conformance.py) has four commands. `index` builds a corpus manifest and
+computes its digest. `run` checks the repository's committed fixtures. `compare` checks a submitted
+implementation result against a named snapshot. `verify-bundle` checks the local digest chain connecting
+the corpus, result, and reports.
 [Run the checks and set up strict schema validation](docs/README.md#checks-and-setup).
 
 <a name="read-this-in-5-minutes"></a>
@@ -195,18 +231,21 @@ corpus, result and reports.
 
 ## Repository map
 
-- [VATE in five minutes](docs/v0.3-in-5-minutes.md) and the
+- [VATE in five minutes](docs/v0.3-in-5-minutes.md), the [FAQ](FAQ.md), and the
   [project website](https://vate.rognalia.com/) introduce the protocol.
   [Watch the overview](https://vate.rognalia.com/#overview).
 - The [AL2 profile](docs/profiles/vate-al2-verifier-admission-profile-v0.3.md),
-  [receipt model](docs/receipt-model-v0.3.md), [JSON Schemas](schemas/) and
+  [receipt model](docs/receipt-model-v0.3.md),
+  [attenuation semantics](docs/attenuation-semantics.md), [JSON Schemas](schemas/), and
   [evidence vocabulary](registries/evidence-vocabulary.v0.3.json) define the artifacts an
   implementer works with.
+- The dependency-free [verifier core](reference/vate-verifier-core/README.md) provides reference
+  admission and receipt-pair linkage checks (`VateVerifier.admit` defaults to the purchase-cap request
+  profile; other operation domains supply their own validated adapter).
 - Use the [Recipient Assessment API](reference/recipient-assessment/README.md)
-  from Python or the command line to check whether a post-execution receipt
-  links to a given admission receipt.
+  from Python or the command line to check stored receipt pairs or S3 observation bundles.
 - The [documentation guide](docs/README.md) indexes examples, external run records,
-  protocol mappings and release history.
+  protocol mappings, and release history.
 
 ## Technical report
 
@@ -232,7 +271,7 @@ software series. [Citation metadata](CITATION.cff) ·
 ## Maintainer and support
 
 Takao Sato ([Poke-nushi](https://github.com/Poke-nushi)) maintains VATE. AI tools assisted
-with drafting, review and reference implementation. The maintainer is responsible for the
+with drafting, review, and reference implementation. The maintainer is responsible for the
 published work.
 
 [Support development on GitHub Sponsors](https://github.com/sponsors/Poke-nushi).
