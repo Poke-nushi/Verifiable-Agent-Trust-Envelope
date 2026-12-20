@@ -44,29 +44,33 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   sequences ([STATUS-REPLAY.md](reference/runtime-key-recovery/STATUS-REPLAY.md),
   [ML-DSA-REPLAY.md](reference/runtime-key-recovery/ML-DSA-REPLAY.md)), and
   verifies earlier receipts while keeping the revoked key blocked.
-- **Cross-runtime handoff, attempt accounting, and external verifier comparisons**:
+- **Cross-runtime handoff, revocation-boundary captures, and external verifier comparisons**:
   [delayed-ticket handoff](reference/runtime-handoff-delayed-ticket/README.md)
   and [attempt coverage](reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md)
   trace delayed requests refused before successor ticket issuance and account
   for every issued ticket. Pinned external comparisons replay cross-runtime
   [AuthZEN handoff vectors](reference/authzen-receipt-vectors/README.md) and
-  duplicate-receipt histories with the [AMEP verifier](reference/amep/README.md)
-  ([receipt-handoff](reference/amep/receipt-handoff/README.md)), while a
-  separate pinned record compares case-3 confirmed-nonexecution handoff with
-  [ICAM](docs/interop/icam-handoff-comparison.md).
+  receipt-retrieval histories with the [AMEP verifier](reference/amep/README.md)
+  ([receipt-handoff](reference/amep/receipt-handoff/README.md)), compare case-3
+  confirmed-nonexecution handoff with [ICAM](docs/interop/icam-handoff-comparison.md),
+  and recheck published [Restoration RB receiving](reference/restoration-rb-receiving/README.md)
+  captures (`draft-gilda-audit-restoration-evidence-00` §5.5, in
+  `agent-evidence-vectors`) against `agent-evidence-verify` in CI.
 - **Order, budget, and cross-format recipient reconciliation**:
+  bilateral pre-committed archive comparison on attenuated purchase linkage in
+  [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md); local
   [mock store reconciliation](reference/mock-store/README.md) (lost checkout
   responses, signed merchant vs. observer reports, and
-  [partial-capture notice replay](reference/mock-store/partial-capture/README.md)),
-  [shared-budget examples](reference/shared-budget-examples/README.md),
-  [A2A Task purchase-receipt replay](reference/a2a-task-evidence-purchase/README.md),
-  offline [ADC evidence bundle verification](reference/adc-verifier/CONTRACT.md),
-  [DPS/SCITT refund recipient selection](docs/interop/dps-scitt-refund/README.md),
-  [six purchase receiver-selection vectors](reference/request-binding/receiver-selection/README.md),
-  [purchase Inbox late-result replay](reference/recipient-inbox/purchase-late-result/README.md),
-  [OAuth first-hop VATE receiving replay](docs/interop/oauth-first-hop-vate-example.md),
-  [OpenFGA 1.23.0 interoperability observations](docs/interop/openfga-1.23.0/README.md),
-  and the corrected [UIBC v0.3 Ed25519 receiver check](reference/uibc-v03-receiving-example/README.md).
+  [partial-capture notice replay](reference/mock-store/partial-capture/README.md))
+  and [shared-budget examples](reference/shared-budget-examples/README.md);
+  [six purchase receiver-selection vectors](reference/request-binding/receiver-selection/README.md)
+  and [purchase Inbox late-result replay](reference/recipient-inbox/purchase-late-result/README.md);
+  and pinned receiving checks for [A2A Task purchase receipts](reference/a2a-task-evidence-purchase/README.md),
+  [DPS/SCITT refund packets](docs/interop/dps-scitt-refund/README.md),
+  [OAuth first-hop delegation revocation](docs/interop/oauth-first-hop-vate-example.md)
+  ([OpenFGA 1.23.0 observations](docs/interop/openfga-1.23.0/README.md)),
+  offline [ADC benchmark bundles](reference/adc-verifier/CONTRACT.md), and the
+  corrected [UIBC v0.3 Ed25519 verifier](reference/uibc-v03-receiving-example/README.md).
 
 Each local sample and pinned comparison evaluates its stated inputs and trust
 assumptions without altering archived release pins or establishing general
@@ -105,31 +109,29 @@ Current `main` builds on capabilities introduced across `v0.5.0` through
   experimental detached-signature and reporting-authority wrappers
   ([P-256 / SHA-256](reference/recipient-signature-authority/README.md),
   [JCS / ES256](reference/recipient-jcs-signature-authority/README.md)).
-- **Pinned cross-format receiving and reproduction records**:
-  [Vaara → VATE execution reproduction](docs/interop/vaara-execution-reproduction.md)
-  and [Vaara recipient example](docs/interop/vaara-recipient-example.md),
-  [MUSUBI set2 receiving sample](reference/musubi-set2-receiving-sample/README.md)
-  ([Horizon Shield #51 replay](docs/interop/horizon51-set2-replay/README.md)),
-  [NENRIN–VATE S3 crosswalk](reference/nenrin-s3-crosswalk-example/README.md)
-  (retrospective synthetic NENRIN records over the captured S3 run),
-  [UIBC v0.3 receiving example](reference/uibc-v03-receiving-example/README.md)
-  (retaining the earlier UIBC 0.2 pin separately),
-  [OAuth persisted-grant](docs/interop/oauth-persisted-grant-trial.md) and
-  [first-hop delegation revocation](docs/interop/oauth-first-hop-revocation-trial.md)
-  trials, [A2A loopback evidence-review reproduction](docs/a2a/evidence-reproduction.md),
-  contributor-reported reproductions ([HandoffProbe reconciliation](docs/interop/handoffprobe-reconciliation-review.md)
-  and [A2A](docs/interop/handoffprobe-a2a-reproduction.md),
-  [Mission A2A](docs/interop/mission-a2a-reproduction.md)), and
-  [Receipt Protocol store reuse](docs/interop/receipt-protocol-store-reuse.md)
-  (an external storage proof of concept calling VATE's checker, including the
-  [Buffer-copy fix recheck](docs/interop/receipt-protocol-store-reuse.md#buffer-copy-fix-recheck)).
-  See the [documentation guide](docs/README.md#runnable-examples) for the full
-  index of runnable packages and boundary notes.
+- **Pinned cross-format receiving, checker reuse, and reproduction records**:
+  external storage-to-checker reuse in
+  [Receipt Protocol](docs/interop/receipt-protocol-store-reuse.md) (including
+  its [Buffer-copy fix recheck](docs/interop/receipt-protocol-store-reuse.md#buffer-copy-fix-recheck));
+  cross-format receiving and replay packages across
+  [Vaara](docs/interop/vaara-recipient-example.md),
+  [MUSUBI set2 / Horizon Shield `#51`](reference/musubi-set2-receiving-sample/README.md),
+  [NENRIN S3](reference/nenrin-s3-crosswalk-example/README.md),
+  [UIBC](reference/uibc-v03-receiving-example/README.md), and
+  [Hydra/OpenFGA delegation trials](docs/interop/oauth-first-hop-revocation-trial.md);
+  and [A2A loopback evidence reproduction](docs/a2a/evidence-reproduction.md)
+  with contributor-reported runs from
+  [HandoffProbe](docs/interop/handoffprobe-a2a-reproduction.md) and
+  [Mission](docs/interop/mission-a2a-reproduction.md). See
+  [External Comparisons, Reuse, and Cross-Format Records](docs/interop/README.md)
+  for the full index by operational question and execution provenance, and the
+  [documentation guide](docs/README.md#runnable-examples) for runnable setup
+  notes.
 
 Local demos use one operator and explicit local trust assumptions; contributor
-reproductions and checker-reuse records are distinct from independent VATE
-verifier conformance runs, and independent issuer authenticity across live
-networks remains outside their scope.
+package runs and checker-reuse records remain distinct from independent VATE
+verifier conformance runs, and live cross-network issuer authenticity remains
+outside their scope.
 
 ### Next Technical Work
 
@@ -197,7 +199,10 @@ The recorded AlgoVoi evidence in
 includes an initial three-case starter bundle and an eight-case bundle from the
 same implementation line (overlapping on `attenuate-max-amount`) evaluated
 against the 72-case `v0.3.2` snapshot; it does not evaluate the current
-76-case corpus and is not a second independent SUT.
+76-case corpus and is not a second independent SUT. For bilateral scenario
+comparisons, external checker reuse, standards working-group contributions, and
+cross-format receiving packages outside `compare`, see
+[External Comparisons, Reuse, and Cross-Format Records](docs/interop/README.md).
 
 Useful external evidence includes:
 

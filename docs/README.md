@@ -198,7 +198,9 @@ after `v0.7.0`; they are not in that archive.
 ### Receiving records from other systems
 
 These examples use records captured from running systems, published evidence
-packets and synthetic inputs generated to test the receiver.
+packets and synthetic inputs generated to test the receiver. For an overview
+organized by operational question and who executed each check, see
+[External Comparisons, Reuse, and Cross-Format Records](interop/README.md).
 
 - [Vaara recipient example](interop/vaara-recipient-example.md): saved Vaara
   2.17.0 evidence, with native verification and argument binding kept apart
@@ -230,7 +232,8 @@ packets and synthetic inputs generated to test the receiver.
   separate.
 - [Restoration RB receiving example](../reference/restoration-rb-receiving/README.md):
   compare a Revocation Boundary record with a receiver-selected target and
-  local observations.
+  local observations. Its three recorded captures, published in
+  `agent-evidence-vectors`, are checked against `agent-evidence-verify` in CI.
 - [Border relay evidence receiving CLI](../reference/border-receiving-cli/README.md):
   check a CROSSING-002 relay record against a receiver's selected key, relay
   role and request context. The demo generates its own test keys and signed records.
@@ -297,6 +300,12 @@ states what `run`, `compare` and `verify-bundle` each show.
 These records keep their original inputs and corpus snapshots. Archiving them
 in a later release does not evaluate later corpus bytes.
 
+- [External Comparisons, Reuse, and Cross-Format Records](interop/README.md):
+  overview of bilateral comparisons, contributor runs, checker reuse, standards
+  vectors, cross-format receiving packages, and static crosswalks.
+- [ReceiptOS Verify `#5` purchase-linkage comparison](interop/receiptos-purchase-linkage.md):
+  pre-committed archive exchange comparing three USD 24.50 post-execution
+  reports under a USD 120.00 to USD 25.00 attenuated purchase limit.
 - [External SUT run records](conformance/external-sut-run-records.md): the
   Pulse three-case run, the Vaara and Bolyra / x402 one-case partial runs, and
   two AlgoVoi adapter slices.
@@ -324,7 +333,8 @@ in a later release does not evaluate later corpus bytes.
 ## Crosswalks and boundary notes
 
 A crosswalk compares fields and responsibilities. Mapping an artifact does not
-make it valid.
+make it valid. For executed cross-system comparisons and receiving packages, see
+[External Comparisons, Reuse, and Cross-Format Records](interop/README.md).
 
 - [EVC, ACS and ACLE-MCP responsibility boundaries](interop/adjacent-verifier-boundaries.md)
 - [OAP / APort crosswalk](interop/oap-aport-crosswalk.md)

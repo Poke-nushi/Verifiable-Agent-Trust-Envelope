@@ -8,7 +8,10 @@ the exact inputs, source revisions, artifacts, and replay instructions.
 A later [Vaara → VATE execution reproduction](../interop/vaara-execution-reproduction.md)
 connects a pinned stdio proxy, credential gateway, local file handler and VATE
 records. That maintainer-operated experiment has its own pins and observation
-boundary; it is separate from the external-SUT comparisons below.
+boundary; it is separate from the external-SUT comparisons below. For the
+broader index of bilateral comparisons, checker reuse, standards vectors, and
+cross-format receiving packages, see
+[External Comparisons, Reuse, and Cross-Format Records](../interop/README.md).
 
 The table covers the three candidate-executed native-verifier records available
 on 2026-09-10. The [run register](external-sut-run-records.md) also contains two
