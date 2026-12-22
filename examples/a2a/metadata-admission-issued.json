@@ -6,11 +6,11 @@
   "decision": "attenuate",
   "admission_receipt": {
     "type": "admission_receipt",
-    "uri": "https://verifier.example/vate/admission-receipts/admrec-20260504-001",
+    "uri": "https://verifier.example/vate/admission-receipts/admrec-20260504-attenuate-001",
     "media_type": "application/vate-admission-receipt+json",
     "digest": {
       "alg": "sha-256",
-      "value": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      "value": "9b1159869e5220783c64d349a41ccb9ddff358c4e2b7d36a75bf718856062fbd"
     }
   },
   "policy_snapshot": {

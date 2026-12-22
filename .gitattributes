@@ -6,7 +6,19 @@ reference/historical-runtime/f1286390/** -text whitespace=-blank-at-eof,cr-at-eo
 conformance/** text eol=lf
 examples/** text eol=lf
 reference/request-binding/receiver-selection/** text eol=lf
+reference/a2a-admission-replay/** text eol=lf
 reference/runtime-key-recovery/fixtures/** text eol=lf
+
+# The receipt evaluator checks its manifest and these eight sources as bytes.
+reference/recipient-assessment/EVALUATOR-SOURCES.json text eol=lf
+reference/receipt-linkage-example/SOURCE-PINS.json text eol=lf
+reference/receipt-linkage-example/recipient_example.py text eol=lf
+reference/vate-verifier-core/vate_verifier_core.py text eol=lf
+registries/evidence-vocabulary.v0.3.json text eol=lf
+schemas/admission-receipt.schema.json text eol=lf
+schemas/post-execution-receipt.schema.json text eol=lf
+scripts/vate_conformance.py text eol=lf
+scripts/vate_inputs.py text eol=lf
 
 # Preserve captured HTTP bytes, including CRLF and the terminal empty line.
 reference/s3-observation-example/inputs/seaweedfs-4.48/instance/**/*-headers.txt -text whitespace=cr-at-eol,-blank-at-eof

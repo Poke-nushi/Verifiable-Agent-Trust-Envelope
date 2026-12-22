@@ -1,0 +1,170 @@
+{
+  "vector_set": "vate-a2a-saved-admission-v1",
+  "cases": {
+    "S1": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": true
+    },
+    "S2": {
+      "reported_amount": "not_assessed",
+      "first_stop": "selected_admission_mismatch",
+      "same_as_requested_amount": null
+    },
+    "S3": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": true
+    },
+    "S4": {
+      "reported_amount": "not_assessed",
+      "first_stop": "no_selection",
+      "same_as_requested_amount": null
+    },
+    "M1": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": false
+    },
+    "M2": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": false
+    },
+    "M2-plain": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": false
+    },
+    "M3": {
+      "reported_amount": "over_limit",
+      "first_stop": null,
+      "same_as_requested_amount": false
+    },
+    "M4": {
+      "reported_amount": "not_assessed",
+      "first_stop": "amount_not_comparable",
+      "same_as_requested_amount": null
+    },
+    "M5": {
+      "reported_amount": "not_assessed",
+      "first_stop": "linkage_mismatch",
+      "same_as_requested_amount": null
+    },
+    "M6": {
+      "reported_amount": "not_assessed",
+      "first_stop": "amount_not_comparable",
+      "same_as_requested_amount": null
+    },
+    "T1": {
+      "reported_amount": "not_assessed",
+      "first_stop": "task_mismatch",
+      "same_as_requested_amount": null
+    },
+    "T2": {
+      "reported_amount": "not_assessed",
+      "first_stop": "context_mismatch",
+      "same_as_requested_amount": null
+    },
+    "T3": {
+      "reported_amount": "not_assessed",
+      "first_stop": "task_mismatch",
+      "same_as_requested_amount": null
+    },
+    "A1": {
+      "reported_amount": "not_assessed",
+      "first_stop": "linkage_mismatch",
+      "same_as_requested_amount": null
+    },
+    "A2": {
+      "reported_amount": "not_assessed",
+      "first_stop": "request_mismatch",
+      "same_as_requested_amount": null
+    },
+    "P1": {
+      "reported_amount": "not_assessed",
+      "first_stop": "awaiting_receipt",
+      "same_as_requested_amount": null
+    },
+    "P2": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": true
+    },
+    "P3": {
+      "reported_amount": "not_assessed",
+      "first_stop": "reference_missing",
+      "same_as_requested_amount": null
+    },
+    "P4": {
+      "reported_amount": "not_assessed",
+      "first_stop": "reference_mismatch",
+      "same_as_requested_amount": null
+    },
+    "D1": {
+      "reported_amount": "not_assessed",
+      "first_stop": "basis_unknown",
+      "same_as_requested_amount": null
+    },
+    "D2": {
+      "reported_amount": "not_assessed",
+      "first_stop": "stored_copy_changed",
+      "same_as_requested_amount": null
+    },
+    "D3": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": true
+    },
+    "W1": {
+      "reported_amount": "within_limit",
+      "first_stop": null,
+      "same_as_requested_amount": true
+    },
+    "W2": {
+      "reported_amount": "not_assessed",
+      "first_stop": "placement_conflict",
+      "same_as_requested_amount": null
+    },
+    "S5": {
+      "reported_amount": "not_assessed",
+      "first_stop": "reference_mismatch",
+      "same_as_requested_amount": null
+    },
+    "W3": {
+      "reported_amount": "not_assessed",
+      "first_stop": "unsupported_exchange",
+      "same_as_requested_amount": null
+    },
+    "P5": {
+      "reported_amount": "not_assessed",
+      "first_stop": "invalid_input",
+      "same_as_requested_amount": null
+    },
+    "S6": {
+      "reported_amount": "not_assessed",
+      "first_stop": "selected_admission_mismatch",
+      "same_as_requested_amount": null
+    },
+    "S7": {
+      "reported_amount": "not_assessed",
+      "first_stop": "selected_admission_mismatch",
+      "same_as_requested_amount": null
+    },
+    "T4": {
+      "reported_amount": "not_assessed",
+      "first_stop": "transaction_mismatch",
+      "same_as_requested_amount": null
+    },
+    "P6": {
+      "reported_amount": "not_assessed",
+      "first_stop": "selected_admission_mismatch",
+      "same_as_requested_amount": null
+    },
+    "M7": {
+      "reported_amount": "over_limit",
+      "first_stop": null,
+      "same_as_requested_amount": false
+    }
+  }
+}

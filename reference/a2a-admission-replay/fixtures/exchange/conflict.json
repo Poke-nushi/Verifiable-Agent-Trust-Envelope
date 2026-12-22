@@ -1,0 +1,77 @@
+{
+  "id": "purchase-17",
+  "contextId": "order-17",
+  "status": {
+    "state": "TASK_STATE_COMPLETED",
+    "message": {
+      "messageId": "reported-17",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "Execution report available."
+        }
+      ],
+      "extensions": [
+        "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3"
+      ],
+      "metadata": {
+        "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3": {
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "phase": "post_execution_receipt_issued",
+          "transaction_id": "op-year-end-demo-A",
+          "assurance_level": "AL2",
+          "issuer": "did:web:agent.example",
+          "issued_at": "2026-11-12T00:00:04Z",
+          "admission_receipt": {
+            "type": "admission_receipt",
+            "uri": "urn:vate:example:purchase-cap-admission",
+            "media_type": "application/vate-admission-receipt+json",
+            "digest": {
+              "alg": "sha-256",
+              "value": "f2dee8eae17a89b203596f6a188bbf915097f206f9a0eae8c6b602614cd489e4"
+            }
+          },
+          "post_execution_receipt": {
+            "type": "post_execution_receipt",
+            "uri": "urn:vate:example:purchase-cap-report",
+            "media_type": "application/vate-post-execution-receipt+json",
+            "digest": {
+              "alg": "sha-256",
+              "value": "97f3f61f3797d16a1d35805ae73dc289524002d0ebcca540dc2562ca0c0f7f86"
+            }
+          }
+        }
+      },
+      "taskId": "purchase-17",
+      "contextId": "order-17"
+    }
+  },
+  "metadata": {
+    "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3": {
+      "profile": "VATE-AL2-Verifier-Admission-v0.3",
+      "phase": "post_execution_receipt_issued",
+      "transaction_id": "op-year-end-demo-A",
+      "assurance_level": "AL2",
+      "issuer": "did:web:agent.example",
+      "issued_at": "2026-11-12T00:00:04Z",
+      "admission_receipt": {
+        "type": "admission_receipt",
+        "uri": "urn:vate:example:purchase-cap-admission",
+        "media_type": "application/vate-admission-receipt+json",
+        "digest": {
+          "alg": "sha-256",
+          "value": "9191eee555dd6fcd3908ef5e0687a6fef8cfff1cba5bed66ed77df8017b2f164"
+        }
+      },
+      "post_execution_receipt": {
+        "type": "post_execution_receipt",
+        "uri": "urn:vate:example:purchase-cap-report",
+        "media_type": "application/vate-post-execution-receipt+json",
+        "digest": {
+          "alg": "sha-256",
+          "value": "6fd60b1406ba5b057be7c5149da273b9feba77d6044e3db3aefa4d90d982acee"
+        }
+      }
+    }
+  }
+}

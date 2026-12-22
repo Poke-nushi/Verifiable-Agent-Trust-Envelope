@@ -1996,7 +1996,7 @@
   "conformance_report_schema": "schemas/conformance-report.schema.json",
   "digest": {
     "alg": "sha-256",
-    "value": "1bd35f100ccc6584ddfdf59122ba377606dbe929b219099f0fa1008b6aa0f5f1"
+    "value": "af6c5a7b5227d1c3769b4b9ea67a45f63a460c40c8cb64f2f1f769b2e91f18e0"
   },
   "digest_basis": {
     "alg": "sha-256",
@@ -2069,7 +2069,7 @@
     },
     {
       "path": "conformance/al2-vate-v0.3/cases/attenuate-max-amount.json",
-      "sha256": "e82048bd32aa3dba537b442cdcfb629f31852b43a922f30837c6825b152b8ce7"
+      "sha256": "08b21f4c8563bb23b6fd8cf4fb64ffd7f7b8d0668664c9878bf02bb0aa487248"
     },
     {
       "path": "conformance/al2-vate-v0.3/cases/attenuate-requires-new-permit.json",
@@ -2409,7 +2409,7 @@
     },
     {
       "path": "examples/a2a/metadata-admission-issued.json",
-      "sha256": "41d0fc3f5672d45f10581743c4c21915b1f42c344d4abf1dda018065e18268b9"
+      "sha256": "7726ccd91e4aa832aa5c1c6d7e900bfff681c9642f76e91fc98391ecd1ec3fc8"
     },
     {
       "path": "examples/a2a/metadata-post-execution-issued.json",

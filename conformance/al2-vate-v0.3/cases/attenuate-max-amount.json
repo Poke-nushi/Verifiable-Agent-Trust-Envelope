@@ -47,6 +47,18 @@
     "optional policy snapshot reference",
     "generic payment evidence type with optional protocol hint"
   ],
+  "artifact_reference_checks": [
+    {
+      "artifact": "admission_receipt",
+      "expect_match": true,
+      "reference_paths": [
+        {
+          "artifact": "a2a_metadata",
+          "path": "admission_receipt.digest"
+        }
+      ]
+    }
+  ],
   "policy_snapshot_checks": [
     {
       "artifact": "policy_snapshot",
