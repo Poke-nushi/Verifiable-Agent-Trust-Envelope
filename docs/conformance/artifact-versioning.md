@@ -59,6 +59,16 @@ without changing case IDs, expected outcomes, the AL2 profile, or the `2026-09`
 artifact line. The separate request-binding corpus has digest
 `sha-256:48859e14eb7d61c0fc14b038562cd2965dcfb993752210309348ef6d3b0ebe93`.
 
+The snapshot after `v0.7.0` has 76 cases, 217 manifest artifacts and digest
+`sha-256:af6c5a7b5227d1c3769b4b9ea67a45f63a460c40c8cb64f2f1f769b2e91f18e0`.
+The [issued metadata](../../examples/a2a/metadata-admission-issued.json)
+now points to the same narrowed admission as the post-execution example.
+[`attenuate-max-amount`](../../conformance/al2-vate-v0.3/cases/attenuate-max-amount.json)
+checks the reference against the receipt's JSON content. Both current
+submission examples identify this snapshot. Their receipt digest still
+covers the original file bytes. Keep earlier submissions with their own
+corpus and reports. A different corpus digest stops comparison before scoring.
+
 ## Comparing results across runner revisions
 
 The reference runner keeps `2026-09` for the linkage corrections. The

@@ -1,139 +1,109 @@
-# A2A Review Package For VATE v0.3
+# VATE admission and receipt references for A2A
 
-## Status
+A client orders a USD 24.50 item. A verifier lowers the spending limit
+from USD 120 to USD 25. The client saves the admission it accepts.
+When the agent reports the purchase, **does the report refer to that
+same admission?**
 
-This directory is a review package for a VATE community profile draft that uses
-A2A metadata to carry digest-bound admission and receipt references.
+The optional [VATE v0.3 profile](vate-a2a-extension-profile-v0.3.md)
+carries references to the request, admission and execution report in
+A2A v1.0 metadata. The client can keep the originals outside the Task
+and check the report when it arrives.
 
-This is not an official A2A extension, endorsement, certification, SDK,
-middleware package, or general compatibility proof. It does not require an A2A
-core change and does not make A2A responsible for verifier policy, payment
-semantics, identity registries, or receipt storage.
+## Try the same report with two clients
 
-## Short Position
+Admissions **R** and **R′** have the same ID, request and limit. R′
+expires one second earlier. Both cover the execution time. The client
+compares the digest in the report with a digest of the **whole
+admission** it saved, so that one change matters.
 
-A2A carries task flow.
-VATE carries verifier-side admission decision semantics.
+| Case | Client saved | Report cited | USD 24.50 check |
+| --- | --- | --- | --- |
+| S1 | R | R | Within limit |
+| S2 | R | R′ | Not assessed |
+| S3 | R′ | R′ | Within limit |
 
-The proposed A2A-facing surface is intentionally small:
+S2 and S3 receive the **same completed Task and report bytes**. Only S3
+saved the admission those records identify. A client that checked just
+the receipt ID or the amount would miss the difference.
 
-- an optional Agent Card extension declaration;
-- optional extension activation by A2A transport conventions;
-- a VATE metadata object under the extension URI key;
-- digest-bound references to VATE artifacts.
+From the repository root, with the [Python environment](../../reference/a2a-admission-replay/README.md#run-the-example)
+ready, replay these three cases offline.
 
-The full admission request, verifier policy, attenuation details, evidence
-bodies, admission receipt, and post-execution receipt stay outside A2A core
-objects.
+```sh
+.venv/bin/python -IB reference/a2a-admission-replay/check.py --example
+```
 
-## Read Order
+[Run all the examples or compare your own reader](../../reference/a2a-admission-replay/README.md).
+They also distinguish a report that is still missing, a report for another
+Task and a reported amount above the limit. USD 24.75 is within the limit
+but differs from the order.
 
-1. [VATE A2A Extension Profile v0.3](vate-a2a-extension-profile-v0.3.md)
-2. [A2A Metadata Binding v0.3](../a2a-metadata-binding-v0.3.md)
-3. [A2A v1.0 Extension Sketch](../a2a-v1-extension-sketch-2026-05.md)
-4. [A2A Maintainer Brief](../a2a-maintainer-brief-v0.3.md)
-5. [Receipt Audit Walkthrough v0.3.1](../receipt-audit-walkthrough-v0.3.1.md)
-6. [Historical May 2026 Issue Update Draft](../a2a-issue-update-2026-05.md)
+## Use the profile
 
-## Execution Evidence For Review
+1. **Advertise and request the extension.** Declare its URI in the
+   [Agent Card](../../examples/a2a/agent-card-v1-vate-extension.example.json).
+   A client opts in on each request using
+   [`A2A-Extensions`](vate-a2a-extension-profile-v0.3.md#activation).
+2. **Carry the references.** Place the [metadata object](../../schemas/a2a-vate-metadata.schema.json)
+   under the extension URI. A relay can forward these references without
+   making the verifier's decision. The [profile](vate-a2a-extension-profile-v0.3.md#receipt-phases)
+   describes what each phase carries.
+3. **Check the records locally.** For the purchase example, follow the
+   [receiving rules](receiving-a-saved-admission.md) from the initial
+   `SendMessage` through `GetTask`. The [inputs](../../reference/a2a-admission-replay/vectors.json)
+   and [expected results](../../reference/a2a-admission-replay/expected.json)
+   are separate so another reader can apply the same rules.
 
-- [Execution Evidence Demo](../../reference/execution-evidence-demo/README.md):
-  local admission, provider input, observed files, and response-loss recovery.
-- [Vaara → VATE reproduction package](../interop/vaara-execution-reproduction.md):
-  a fixed stdio proxy and credential-gateway experiment with saved-evidence
-  checks and a new-run path.
-- [HandoffProbe reconciliation review](../interop/handoffprobe-reconciliation-review.md):
-  an external property comparison and synthetic experiment concerning evidence
-  for the original action and attempt.
-- [A2A evidence-review reproduction](evidence-reproduction.md): a fixed package
-  that exchanges three historical disclosures over loopback `SendMessage` and
-  `GetTask`, evaluates 131 fetched files and checks the saved review Tasks.
+This is an independently maintained community draft for A2A v1.0.
+VATE adds no A2A methods or states. Admission depends on the verifier's
+policy, evidence and trust in the issuer. A Card declaration or a
+completed Task alone grants no authority to act. Checking a report does
+not establish that a payment settled.
+
+## Execution evidence for review
+
+The following examples address a different question. Once the Task
+is complete, what can a receiver establish about the original action?
+
+- The [September HTTP reproduction](evidence-reproduction.md) uses
+  three historical `allow` admissions. It checks 131 received files in
+  separate evidence-review Tasks, with its own digest rules. The
+  example above follows a narrowed admission on the original business Task.
 - [Check the purchase receipt cited by a completed Task](../../reference/a2a-task-evidence-purchase/README.md)
-  against the receiver's approved amount, including when the receipt arrives later.
+  combines a separate Task evidence proposal with a VATE receipt pair.
+- The [execution evidence demo](../../reference/execution-evidence-demo/README.md)
+  and the [Vaara reproduction](../interop/vaara-execution-reproduction.md)
+  illustrate local observations and recovery after a lost response.
+  The [HandoffProbe review](../interop/handoffprobe-reconciliation-review.md)
+  examines evidence for the original action and attempt.
 
-Use these records to assess which artifact references an A2A receiver needs
-and what it can conclude from them. The A2A reproduction separates completion
-of the evidence-review Task from the original operation's effect, including an
-unknown outcome. It uses the existing metadata profile and an explicit local
-review contract in one process. Exchanges across independent implementations
-and operators remain further work.
+## Other implementation resources
 
-## Examples And Review Aids
+- [Metadata binding](../a2a-metadata-binding-v0.3.md),
+  [individual metadata examples](vate-a2a-extension-profile-v0.3.md#examples),
+  [receipt audit walkthrough](../receipt-audit-walkthrough-v0.3.1.md) and
+  [payment evidence crosswalk](../interop/payment-evidence-frame-crosswalk.md).
+- The [AL2 corpus](../../conformance/al2-vate-v0.3/corpus.json)
+  covers VATE checks separately. Use its `run` command for repository
+  fixtures and [`compare`](../conformance/external-sut-quickstart.md)
+  for a [system under test](../conformance/sut-adapter-contract.md).
+  [`verify-bundle`](../conformance/report-integrity.md) checks the digest
+  chain of one submission and its reports.
+- The repository includes two unpublished TypeScript packages for
+  internal use. They cover
+  [VATE reference shapes](../../packages/vate-core-ts/README.md) and
+  [A2A metadata and activation headers](../../packages/vate-a2a-ts/README.md).
+- A2A publishes the [extension model](https://a2a-protocol.org/latest/topics/extensions/),
+  [governance guide](https://a2a-protocol.org/latest/topics/extension-and-binding-governance/)
+  and [protocol specification](https://a2a-protocol.org/latest/specification/).
 
-Related examples:
+## Open question for implementers
 
-- `examples/a2a/agent-card-v1-vate-extension.example.json`
-- `examples/a2a/metadata-admission-requested.json`
-- `examples/a2a/metadata-admission-requested-with-signed-agent-card.json`
-- `examples/a2a/metadata-admission-issued.json`
-- `examples/a2a/metadata-post-execution-issued.json`
+Can your client retain the admission Message and the chosen receipt
+before a later status replaces the Message? If your binding only
+exposes a completed Task, which record could establish that earlier choice?
 
-Related schema:
-
-- `schemas/a2a-vate-metadata.schema.json`
-
-Related conformance and implementation review aids:
-
-- `conformance/al2-vate-v0.3/`
-- `docs/interop/payment-evidence-frame-crosswalk.md`
-- `docs/conformance/external-sut-quickstart.md`
-- `docs/conformance/sut-adapter-contract.md`
-- `docs/conformance/report-integrity.md`
-- `docs/receipt-audit-walkthrough-v0.3.1.md`
-- `packages/vate-core-ts/README.md`
-- `packages/vate-a2a-ts/README.md`
-
-The current AL2 v0.3 corpus case count is recorded in
-`conformance/al2-vate-v0.3/corpus.json` as `summary.case_count`. Use `compare`
-for external SUT review. Use `run` only to check this repository's committed
-fixtures and reference runner behavior. `verify-bundle` is a local digest-chain
-check across the corpus, SUT result, conformance report, and implementation
-report; it is not a production signature profile.
-
-The package-private TypeScript helpers cover digest descriptors, artifact
-references, SUT result entry shaping, A2A metadata shape validation, and optional
-activation header checks. They are not official A2A extensions, endorsements,
-certifications, SDKs, middleware packages, production verifiers, or general
-compatibility proofs.
-
-## Review Question
-
-The narrow question for A2A-oriented review is:
-
-> Is this metadata-only, by-reference admission and receipt pattern compatible
-> with the A2A extension model, or should it remain entirely as an adjacent
-> community profile?
-
-Either outcome is acceptable for this draft.
-
-Passing an external SUT comparison means only that one submitted SUT result
-matched one corpus snapshot under the repository comparison rules. It does not
-imply certification, endorsement, production approval, or general compatibility
-with future corpus snapshots.
-
-## Non-Authority Rule
-
-A VATE object inside A2A metadata is not proof of authority by itself.
-
-A verifier still has to evaluate:
-
-- metadata shape;
-- referenced artifact digests;
-- media type expectations;
-- issuer and trust-anchor policy;
-- status and freshness;
-- replay protection;
-- audience, action, and resource scope;
-- local policy;
-- post-execution linkage where applicable.
-
-Likewise, an A2A Agent Card extension declaration or signed Agent Card is
-evidence, not sufficient authority for a risky external write.
-
-## Official A2A References
-
-This review package is shaped around the public A2A extension model:
-
-- <https://a2a-protocol.org/latest/topics/extensions/>
-- <https://a2a-protocol.org/latest/topics/extension-and-binding-governance/>
-- <https://a2a-protocol.org/latest/specification/>
+For earlier placement discussions see the [extension sketch](../a2a-v1-extension-sketch-2026-05.md),
+[maintainer brief](../a2a-maintainer-brief-v0.3.md) and
+[historical issue draft](../a2a-issue-update-2026-05.md).

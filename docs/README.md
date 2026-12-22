@@ -357,8 +357,10 @@ references by digest. It is not an official A2A extension.
 - [A2A review package](a2a/README.md): the entry point and read order.
 - [A2A extension profile v0.3](a2a/vate-a2a-extension-profile-v0.3.md)
 - [A2A metadata binding v0.3](a2a-metadata-binding-v0.3.md)
-- [A2A v1.0 extension sketch](a2a-v1-extension-sketch-2026-05.md)
-- [A2A maintainer brief v0.3](a2a-maintainer-brief-v0.3.md)
+- The [extension sketch](a2a-v1-extension-sketch-2026-05.md) and
+  [maintainer brief](a2a-maintainer-brief-v0.3.md) record earlier discussions.
+  Use the [current examples](a2a/vate-a2a-extension-profile-v0.3.md#examples)
+  for the admission URI and digest.
 - [A2A evidence-review reproduction](a2a/evidence-reproduction.md): three fixed
   historical disclosures exchanged over loopback.
 - [Receipt audit walkthrough v0.3.1](receipt-audit-walkthrough-v0.3.1.md)

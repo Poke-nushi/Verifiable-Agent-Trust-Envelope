@@ -138,6 +138,12 @@ jobs:
           python -B reference/recipient-assessment/run_vectors.py
           python -B -m unittest discover -s reference/recipient-assessment -p 'test_*.py' -v
 
+      - name: Replay A2A admissions and check receiver decisions
+        run: |
+          python -IB reference/a2a-admission-replay/check.py > "$RUNNER_TEMP/a2a-admission-results.json"
+          python -IBS reference/a2a-admission-replay/check.py --compare "$RUNNER_TEMP/a2a-admission-results.json"
+          python -B -m unittest discover -s reference/a2a-admission-replay -p 'test_*.py' -v
+
       - name: Select the runner's existing OpenSSL for the signature example
         shell: bash
         run: |
@@ -324,6 +330,7 @@ jobs:
           git archive HEAD | tar -x -C "$archive_dir"
           python -B "$archive_dir/reference/recipient-assessment/run_vectors.py"
           python -B -m unittest discover -s "$archive_dir/reference/recipient-assessment" -p 'test_*.py' -v
+          python -IB "$archive_dir/reference/a2a-admission-replay/check.py"
 
       - name: Check the NENRIN crosswalk from a source archive
         run: |

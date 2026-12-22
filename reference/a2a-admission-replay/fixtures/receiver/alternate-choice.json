@@ -1,0 +1,15 @@
+{
+  "task_id": "purchase-17",
+  "context_id": "order-17",
+  "issued_message_id": "issued-17",
+  "selected_admission": {
+    "alg": "sha-256",
+    "value": "9191eee555dd6fcd3908ef5e0687a6fef8cfff1cba5bed66ed77df8017b2f164"
+  },
+  "stored_sha256": {
+    "request": "62a79b2b80d3f70248c219db3b8f1614ba3f7fb9e7fde4e989e7a50f07e52efe",
+    "original": "682aa8491e3dedc0768a0d3edb64b898fe68e6fcdd9da82b57d7bb5230dbacbe",
+    "effective": "cf527ed2c6f4df79be4d48d7db3db087076f4673f6dbb6fbe376a8dc284e34a9",
+    "admission": "f2dee8eae17a89b203596f6a188bbf915097f206f9a0eae8c6b602614cd489e4"
+  }
+}

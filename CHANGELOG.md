@@ -4,6 +4,19 @@ This file records dated public changes to the discussion draft.
 
 ## Unreleased
 
+### A2A admission references
+
+- Added an [A2A v1.0 exchange](docs/a2a/README.md) in which a client
+  checks a later report against a narrowed admission it saved earlier.
+  The [offline examples](reference/a2a-admission-replay/README.md) include
+  fixed inputs and a separate comparison for another reader's results.
+- Corrected the URI and digest of the narrowed admission in the issued
+  metadata example. The AL2 case now checks the digest against the receipt.
+  Use the full and starter submissions with the [corresponding corpus
+  snapshot](docs/conformance/artifact-versioning.md#current-decision).
+  This changes the manifest digest and preserves the 76 cases and
+  `2026-09` formats.
+
 ### Reference runner
 
 - The runner checks the admission receipt and effective request against
@@ -34,8 +47,8 @@ This file records dated public changes to the discussion draft.
   This fixes empty names with `--corpus-root .` and verification failures
   when opening the same directory through a link. If an older index
   recorded an alias, [preserve the original and rebuild on a copy](docs/conformance/corpus-format.md#opening-a-corpus-by-another-name).
-- The [`2026-09` formats](docs/conformance/artifact-versioning.md#comparing-results-across-runner-revisions)
-  and bundled corpus digests are unchanged. Older runners could report a
+- The runner changes preserve the [`2026-09` formats](docs/conformance/artifact-versioning.md#comparing-results-across-runner-revisions).
+  Older runners could report a
   match without comparing both hashes. Keep the original runner and inputs
   to reproduce that result. A [new bundle check](docs/conformance/report-integrity.md#rechecking-a-saved-comparison)
   can reject the old fixture or confirm an intact record of a failed comparison.

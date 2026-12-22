@@ -1,0 +1,346 @@
+{
+  "vector_set": "vate-a2a-saved-admission-v1",
+  "common": {
+    "card": "exchange/card.json",
+    "original": "receiver/original.json",
+    "effective": "receiver/effective.json",
+    "issued_http": "exchange/issued-http.json"
+  },
+  "starts": {
+    "selected": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json"
+    },
+    "shorter": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/shorter-choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/shorter.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/shorter-issued.json"
+    },
+    "no-choice": {
+      "settings": "receiver/settings.json",
+      "choice": null,
+      "request": "receiver/request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json"
+    },
+    "earlier": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/attempt.json",
+      "request": "receiver/earlier-request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/earlier-send.json",
+      "issued": "exchange/issued.json"
+    },
+    "unknown": {
+      "settings": "receiver/unknown-basis.json",
+      "choice": "receiver/choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json"
+    },
+    "changed": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/reformatted.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json"
+    },
+    "no-echo": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json",
+      "issued_http": "exchange/issued-http-no-echo.json"
+    },
+    "alternate-choice": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/alternate-choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json"
+    },
+    "tenant": {
+      "settings": "receiver/settings.json",
+      "choice": "receiver/choice.json",
+      "request": "receiver/request.json",
+      "admission": "receiver/admission.json",
+      "send": "exchange/send.json",
+      "issued": "exchange/issued.json",
+      "card": "exchange/tenant-card.json"
+    }
+  },
+  "deliveries": {
+    "received": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/completed.json",
+      "post": "artifacts/report.json"
+    },
+    "shorter": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/shorter.json",
+      "post": "artifacts/shorter.json"
+    },
+    "price": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/price.json",
+      "post": "artifacts/price.json"
+    },
+    "cap": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/cap.json",
+      "post": "artifacts/cap.json"
+    },
+    "plain": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/plain.json",
+      "post": "artifacts/plain.json"
+    },
+    "above": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/above.json",
+      "post": "artifacts/above.json"
+    },
+    "tool": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/tool.json",
+      "post": "artifacts/tool.json"
+    },
+    "late": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/late.json",
+      "post": "artifacts/late.json"
+    },
+    "empty": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/empty.json",
+      "post": "artifacts/empty.json"
+    },
+    "task": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/task.json",
+      "post": "artifacts/task.json"
+    },
+    "original-hash": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/original-hash.json",
+      "post": "artifacts/original-hash.json"
+    },
+    "context": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/context.json",
+      "post": "artifacts/report.json"
+    },
+    "audit": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/audit.json",
+      "post": "artifacts/above.json"
+    },
+    "waiting": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/completed.json",
+      "post": null
+    },
+    "missing": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/missing.json",
+      "post": null
+    },
+    "different": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/completed.json",
+      "post": "artifacts/price.json"
+    },
+    "formatted": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/completed.json",
+      "post": "artifacts/reformatted.json"
+    },
+    "conflict": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/conflict.json",
+      "post": "artifacts/report.json"
+    },
+    "history": {
+      "completed_http": "exchange/completed-http-no-echo.json",
+      "completed": "exchange/history.json",
+      "post": "artifacts/report.json"
+    },
+    "early-notice": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/early-notice.json",
+      "post": null
+    },
+    "shorter-in-report": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/shorter-in-report.json",
+      "post": "artifacts/shorter.json"
+    },
+    "shorter-in-message": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/shorter-in-message.json",
+      "post": "artifacts/report.json"
+    },
+    "other-transaction": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/other-transaction.json",
+      "post": "artifacts/other-transaction.json"
+    },
+    "pending-other-admission": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/shorter-in-message.json",
+      "post": null
+    },
+    "hundred": {
+      "completed_http": "exchange/completed-http.json",
+      "completed": "exchange/hundred.json",
+      "post": "artifacts/hundred.json"
+    }
+  },
+  "cases": {
+    "S1": {
+      "start": "selected",
+      "delivery": "received"
+    },
+    "S2": {
+      "start": "selected",
+      "delivery": "shorter"
+    },
+    "S3": {
+      "start": "shorter",
+      "delivery": "shorter"
+    },
+    "S4": {
+      "start": "no-choice",
+      "delivery": "received"
+    },
+    "M1": {
+      "start": "selected",
+      "delivery": "price"
+    },
+    "M2": {
+      "start": "selected",
+      "delivery": "cap"
+    },
+    "M2-plain": {
+      "start": "selected",
+      "delivery": "plain"
+    },
+    "M3": {
+      "start": "selected",
+      "delivery": "above"
+    },
+    "M4": {
+      "start": "selected",
+      "delivery": "tool"
+    },
+    "M5": {
+      "start": "selected",
+      "delivery": "late"
+    },
+    "M6": {
+      "start": "selected",
+      "delivery": "empty"
+    },
+    "T1": {
+      "start": "selected",
+      "delivery": "task"
+    },
+    "T2": {
+      "start": "selected",
+      "delivery": "context"
+    },
+    "T3": {
+      "start": "selected",
+      "delivery": "audit"
+    },
+    "A1": {
+      "start": "selected",
+      "delivery": "original-hash"
+    },
+    "A2": {
+      "start": "earlier",
+      "delivery": "received"
+    },
+    "P1": {
+      "start": "selected",
+      "delivery": "waiting"
+    },
+    "P2": {
+      "start": "selected",
+      "delivery": "received"
+    },
+    "P3": {
+      "start": "selected",
+      "delivery": "missing"
+    },
+    "P4": {
+      "start": "selected",
+      "delivery": "different"
+    },
+    "D1": {
+      "start": "unknown",
+      "delivery": "received"
+    },
+    "D2": {
+      "start": "changed",
+      "delivery": "received"
+    },
+    "D3": {
+      "start": "selected",
+      "delivery": "formatted"
+    },
+    "W1": {
+      "start": "no-echo",
+      "delivery": "history"
+    },
+    "W2": {
+      "start": "selected",
+      "delivery": "conflict"
+    },
+    "S5": {
+      "start": "alternate-choice",
+      "delivery": "received"
+    },
+    "W3": {
+      "start": "tenant",
+      "delivery": "received"
+    },
+    "P5": {
+      "start": "selected",
+      "delivery": "early-notice"
+    },
+    "S6": {
+      "start": "selected",
+      "delivery": "shorter-in-report"
+    },
+    "S7": {
+      "start": "selected",
+      "delivery": "shorter-in-message"
+    },
+    "T4": {
+      "start": "selected",
+      "delivery": "other-transaction"
+    },
+    "P6": {
+      "start": "selected",
+      "delivery": "pending-other-admission"
+    },
+    "M7": {
+      "start": "selected",
+      "delivery": "hundred"
+    }
+  }
+}

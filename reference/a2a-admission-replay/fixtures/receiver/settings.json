@@ -1,0 +1,13 @@
+{
+  "peer": "https://agent.example/a2a",
+  "requester": "did:web:user.example",
+  "verifier": "did:web:verifier.example",
+  "runtime": "spiffe://agent.example/workload/purchase-agent",
+  "reporter": "did:web:agent.example",
+  "transaction_id": "op-year-end-demo-A",
+  "message_id": "ask-17",
+  "profile": "VATE-AL2-Verifier-Admission-v0.3",
+  "extension": "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3",
+  "resource": "https://merchant.example/checkout",
+  "basis": "vate-v0.3-fixture-json"
+}

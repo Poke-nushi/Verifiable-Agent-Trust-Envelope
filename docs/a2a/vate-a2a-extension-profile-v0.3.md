@@ -1,53 +1,43 @@
 # VATE A2A Extension Profile v0.3
-## Metadata-only admission and receipt references
 
 ## Status
 
-This is a community profile draft for carrying VATE admission and receipt
-references through A2A metadata.
+This independent community draft defines an optional **Profile** for
+A2A v1.0. It carries digest-bound references to a VATE admission
+request, the verifier's decision and a later execution report. The
+extension URI and the VATE AL2 profile use version v0.3.
 
-This is not an official A2A extension, endorsement, certification, SDK,
-middleware package, or general compatibility proof. It does not require an A2A
-core change and is intended to make the A2A extension-review boundary
-reviewable.
+[Try the saved admission example](README.md#try-the-same-report-with-two-clients)
+to see how a client checks a report against its own earlier choice.
 
 ## Problem
 
-A2A can carry delegated task flow between agents.
-For risky external digital writes, the relying party still needs a verifier-side
-decision about whether the action may proceed as requested, proceed with
-narrower constraints, or be denied.
+An agent asks to perform an action that changes an external system.
+A verifier may allow the request, narrow its scope or deny it. A relying
+party needs to know which decision applied to the action an agent later
+reports. A2A can carry the references needed to check that relationship.
 
-Discovery metadata, OAuth or MCP authorization evidence, AP2 mandates, VC/JWT
-credentials, and signed Agent Cards can be useful evidence. They are not the
-same thing as a verifier admission decision.
+Discovery metadata, credentials, signed Agent Cards, authorization
+evidence and payment mandates can inform the verifier's decision.
+The receiving application chooses what evidence and issuers to trust.
 
 ## Non-Goals
 
-This profile does not define:
-
-- an A2A core state-machine change;
-- a new A2A RPC method;
-- a payment protocol;
-- a verifier policy language;
-- an identity registry;
-- a global trust score;
-- a receipt storage service;
-- production JOSE or PKI verification.
+Payment processing, verifier policy, identity registries, trust scores,
+receipt storage and production signature verification remain outside
+this profile.
 
 ## Extension Class
 
-The VATE A2A profile is a data/profile extension:
-
-- data-only because A2A metadata carries references, not full VATE artifacts;
-- profile-like because those references have VATE AL2 admission semantics;
-- not a method extension because it adds no A2A RPC method;
-- not a state-machine extension because VATE phases are metadata phases, not
-  new A2A task states.
+Under the A2A [extension categories](https://a2a-protocol.org/latest/topics/extensions/#scope-of-extensions),
+the Agent Card advertises support and the profile defines how to
+interpret metadata in requests and responses. A Data-only extension
+would end at the Card. All three VATE phases use existing A2A methods
+and Task states.
 
 ## Extension URI
 
-The current draft extension URI is:
+Use this exact URI for v0.3.
 
 ```text
 https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3
@@ -60,8 +50,8 @@ exist. See [Namespace Migration](../namespace-migration.md).
 
 ## Agent Card Declaration
 
-An A2A Agent Card can advertise optional VATE support under
-`capabilities.extensions`:
+An A2A Agent Card can advertise optional VATE support with this entry
+in `capabilities.extensions`.
 
 ```json
 {
@@ -84,78 +74,80 @@ An A2A Agent Card can advertise optional VATE support under
 }
 ```
 
-The declaration is evidence of advertised support. It is not sufficient
-authority for a risky write.
+See the [complete Card](../../examples/a2a/agent-card-v1-vate-extension.example.json)
+and the [Card for the two HTTP calls](../../reference/a2a-admission-replay/fixtures/exchange/card.json).
+A declaration advertises support. It gives no authority to perform a write.
 
 ## Activation
 
-For HTTP-based A2A bindings, a client can request VATE metadata semantics with
-the `A2A-Extensions` header when the deployment uses extension activation.
+For A2A v1.0 over HTTP, the client selects a supported interface and
+requests the exact extension URI on each call where it needs the
+profile. For example, the client sends these headers on both
+`SendMessage` and `GetTask`.
 
-The extension should remain optional during early interop. If a deployment later
-marks it required, unsupported extension handling remains an A2A capability
-issue. VATE verification failures remain VATE admission outcomes.
+```http
+A2A-Version: 1.0
+A2A-Extensions: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3
+```
+
+The agent can ignore an unsupported optional extension. The A2A
+[activation guide](https://a2a-protocol.org/latest/topics/extensions/#extension-activation)
+recommends listing activated extensions in the response header.
+Omission of that header alone does not invalidate a Message in the
+example below. Check the Message itself. If the agent explicitly
+excludes this URI, the version differs or the required references are
+unavailable, a client cannot rely on this exchange for a VATE decision.
+Do not switch to another URI implicitly. The application decides whether
+it can continue ordinary A2A processing without VATE.
 
 ## Metadata Placement
 
-The VATE metadata object should be placed under the extension URI key inside A2A
-core object metadata:
+For a Message using this profile, include the extension URI in
+`extensions` and put the [metadata object](../../schemas/a2a-vate-metadata.schema.json)
+under that same URI in `metadata`.
 
 ```text
 metadata["https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3"]
 ```
 
-The metadata object carries references. It should not embed full VATE artifacts
-or verifier policy semantics.
+Keep full receipts, evidence and policy outside the metadata. A relay
+can carry the references without selecting an admission or evaluating
+the policy. A receiver making a decision must agree with its peer on
+the location of the references and the digest basis.
+
+The [recorded HTTP+JSON exchange](receiving-a-saved-admission.md#two-exchanges-for-one-business-task)
+uses `message` in the request, `task.status.message` in the working
+response and `status.message` in the retrieved Task. Its single-attempt
+ordering and client storage rules apply to that example. They add no
+fields or required parameters to v0.3.
 
 ## Metadata Object
 
-The object contains:
+Use the [v0.3 schema](../../schemas/a2a-vate-metadata.schema.json).
+Every object contains `profile`, `phase`, `transaction_id`,
+`assurance_level`, `issuer`, `issued_at` and the
+[phase-specific references](#receipt-phases). The profile is
+`VATE-AL2-Verifier-Admission-v0.3` at assurance level `AL2`.
 
-- `profile`
-- `phase`
-- `transaction_id`
-- `assurance_level`
-- `issuer`
-- `issued_at`
-- one or more phase-specific artifact references
-- optional `decision` for admission results
-- optional `expires_at`
-- optional `policy_snapshot` reference
-- optional `evidence_refs`
-- optional `extensions` for registered or deployment-specific extension data
-- optional `annotations` for non-normative debugging or review data
-
-The profile currently defines three phases:
-
-- `admission_requested`
-- `admission_issued`
-- `post_execution_receipt_issued`
+Optional fields include `decision` for admission results, `expires_at`,
+`policy_snapshot`, `evidence_refs`, `extensions` and `annotations`.
 
 ## Artifact Reference Rules
 
-Conformance-facing references must be digest-bound.
-
-At minimum, an artifact reference contains:
-
-- `type`
-- `uri`
-- `media_type`
-- `digest.alg`
-- `digest.value`
-
-The metadata schema requires artifact reference `uri` values to be absolute
-URI-shaped strings. This is shape validation only: the verifier still treats
-every URI as untrusted input until dereference policy, media type, size,
-digest, and local trust checks have been applied.
+An artifact reference contains `type`, `uri`, `media_type` and a
+`digest` with `alg` and `value`. The schema checks that the URI
+has an absolute URI shape. The verifier still applies its retrieval
+policy and checks the media type, size, digest and trust requirements.
 
 For the v0.3 AL2 corpus, digest-bound references use SHA-256 with lowercase
 hexadecimal values. A pure pointer without a digest may be useful as advisory
 discovery metadata, but it is not enough for AL2 conformance-facing evidence.
 
 The digest covers the referenced artifact bytes or the profile-defined
-canonical JSON byte basis. It does not cover a mutable URL label or a human
-description of the artifact.
+canonical JSON bytes. Agree on the basis before verification. The URI alone
+does not identify which to use. See the [per-field rules for the saved
+admission example](receiving-a-saved-admission.md#which-bytes-to-compare).
+An unknown basis cannot establish a match.
 
 The v0.3 A2A metadata schema keeps the core object closed. Future or
 deployment-specific data belongs under explicit `extensions` or `annotations`
@@ -164,77 +156,53 @@ authority unless a profile registers and validates it.
 
 ## Receipt Phases
 
-`admission_requested`:
-
-- references an admission request;
-- indicates that a verifier decision is being requested or presented for
-  evaluation.
-
-`admission_issued`:
-
-- references an admission receipt;
-- can include `decision` with `allow`, `attenuate`, or `deny`;
-- can include a digest-bound policy snapshot reference when audit needs require
-  the policy basis to be reconstructable.
-
-`post_execution_receipt_issued`:
-
-- references both the admission receipt and the post-execution receipt;
-- lets an implementation link observed execution evidence back to the
-  admission decision.
+- `admission_requested` references the admission request. The client
+  asks for a verifier decision.
+- `admission_issued` references the admission receipt. The Message may
+  repeat the decision (`allow`, `attenuate` or `deny`) and may reference
+  a policy snapshot.
+- `post_execution_receipt_issued` references both the admission receipt
+  and the post-execution receipt. A client can then check which admission
+  the agent cites.
 
 ## Attenuation Example
 
-`attenuate` is the main reason to carry admission receipt references instead of
-only a yes/no status.
+A verifier narrows a purchase limit from USD 120 to USD 25. The
+admission receipt records the change and binds the original and
+effective operations. The Message carries a reference to that receipt.
 
-Example:
+To assess a reported USD 30 purchase, first check that the report
+belongs to the admission the client accepted. If it does, USD 30
+exceeds the new limit. If the report belongs to another admission,
+it cannot establish an excess against this one. The [receiving rules](receiving-a-saved-admission.md)
+give the checks for this example.
 
-```text
-requested: permission to transfer up to USD 10000
-admitted: max USD 500, approval required above USD 100, expires in 10 minutes
-receipt records: original_request_hash, effective_request_hash, evidence_refs,
-policy_snapshot.digest, reason_codes
-```
-
-A2A metadata should still carry only the digest-bound admission receipt
-reference. The full attenuation object belongs in the VATE admission receipt.
-If the concrete attenuation or denial basis is sensitive, the receipt may carry
-an opaque or withheld reason signal while protected audit material keeps the
-full basis outside A2A metadata.
+When the decision basis is sensitive, keep the protected material
+outside A2A metadata and use an opaque or withheld reason where the
+receipt profile permits it.
 
 ## Failure Mapping
 
-VATE verification failures should not become new A2A task states.
+A missing required extension is an A2A capability failure. A verifier
+can reject malformed metadata with a validation error or
+`SCHEMA_INVALID`, deny a digest mismatch with `DIGEST_MISMATCH` and
+`FAIL_CLOSED`, or reject stale status evidence under its freshness rules.
 
-Examples:
-
-- missing required A2A extension support: A2A extension capability failure;
-- malformed VATE metadata: request validation failure or VATE `SCHEMA_INVALID`;
-- digest mismatch: VATE deny with `DIGEST_MISMATCH` and `FAIL_CLOSED`;
-- stale status evidence: VATE deny with status freshness reason codes;
-- signed Agent Card treated as sufficient authority: verifier implementation
-  error, because Agent Card evidence still needs local policy evaluation.
+These outcomes add no Task states. An audit of a past report may stop
+with insufficient evidence while the A2A Task remains completed.
 
 ## Security Requirements
 
-The verifier must fail closed or deny when a review-critical reference cannot be
-validated.
-
-Verifier implementations should check:
-
-- metadata schema;
-- artifact digest and media type;
-- issuer and trust-anchor policy;
-- status, freshness, and replay windows;
-- audience, action, resource, transaction, and runtime binding;
-- attenuation constraints;
-- post-execution linkage.
+The verifier must fail closed or deny when it cannot validate a reference
+needed for the decision. Check the metadata schema, digest, media type,
+issuer and trust anchors. Enforce status, freshness and replay windows.
+Verify the audience, action, resource, transaction and runtime bindings,
+any narrowed constraints and the link to the execution report.
 
 Dereferencing artifacts must be safe for the verifier environment. A URL in A2A
 metadata is untrusted input until scheme, host, media type, digest, size, and
 policy constraints have been applied.
-The reference adapter demo follows that ordering for local fixtures: it validates
+The [reference adapter demo](../../reference/a2a-metadata-adapter-demo/README.md) validates
 the VATE metadata object and digest descriptor shape before resolving the
 referenced `local:` admission request.
 
@@ -261,31 +229,28 @@ corpus still uses dependency-free byte-level proof fixtures only.
 
 ## Examples
 
-Agent Card and metadata examples:
+For one continuous exchange with its original files, use the
+[saved admission example](../../reference/a2a-admission-replay/README.md).
 
-- `examples/a2a/agent-card-v1-vate-extension.example.json`
-- `examples/a2a/metadata-admission-requested.json`
-- `examples/a2a/metadata-admission-requested-with-signed-agent-card.json`
-- `examples/a2a/metadata-admission-issued.json`
-- `examples/a2a/metadata-post-execution-issued.json`
+The following are individual illustrations. In particular, the request
+uses example values and cannot supply the original request for a replay.
 
-Receipt examples:
+- [Agent Card](../../examples/a2a/agent-card-v1-vate-extension.example.json),
+  [request](../../examples/a2a/metadata-admission-requested.json) and
+  [request with signed Card evidence](../../examples/a2a/metadata-admission-requested-with-signed-agent-card.json).
+- [Admission metadata](../../examples/a2a/metadata-admission-issued.json)
+  and [report metadata](../../examples/a2a/metadata-post-execution-issued.json)
+  both identify the [narrowed admission](../../examples/receipts/admission-attenuate-max-amount.example.json).
+- [Allow](../../examples/receipts/admission-allow.example.json),
+  [denial for a digest mismatch](../../examples/receipts/admission-deny-digest-mismatch.example.json)
+  and [post-execution success](../../examples/receipts/post-execution-success.example.json)
+  illustrate individual receipts.
 
-- `examples/receipts/admission-allow.example.json`
-- `examples/receipts/admission-attenuate-max-amount.example.json`
-- `examples/receipts/admission-deny-digest-mismatch.example.json`
-- `examples/receipts/post-execution-success.example.json`
+## Placement questions
 
-Schema:
-
-- `schemas/a2a-vate-metadata.schema.json`
-
-## Review Questions
-
-- Is this metadata-only, by-reference admission and receipt pattern compatible
-  with the A2A extension model?
-- Should the profile remain entirely adjacent until independent implementation
-  reports exist?
-- Are the phase names clear enough without becoming A2A task states?
-- Are the digest-bound reference requirements narrow enough for interop and
-  strict enough for review?
+- Which Message locations can a client retain when a Task changes
+  state between calls?
+- Can a client distinguish a replay of the same issuance from a
+  second admission for the same Task?
+- Which additional digest rules, if any, would a receiver need to
+  reproduce the checks across implementations?

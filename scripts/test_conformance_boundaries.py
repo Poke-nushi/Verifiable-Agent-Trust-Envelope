@@ -26,6 +26,39 @@ def write(path, value):
 
 
 class ConformanceBoundaryTests(unittest.TestCase):
+    def test_issued_and_reported_references_identify_the_same_admission(self):
+        issued = read(CORPUS / "cases/attenuate-max-amount.json")["artifacts"]
+        reported = read(CORPUS / "cases/post-execution-linkage-success.json")["artifacts"]
+        self.assertEqual(issued["admission_receipt"], reported["admission_receipt"])
+        ref = read(ROOT / issued["a2a_metadata"])["admission_receipt"]
+        self.assertEqual(ref, read(ROOT / reported["a2a_metadata"])["admission_receipt"])
+        link = read(ROOT / reported["post_execution_receipt"])["admission"]
+        self.assertEqual(ref["uri"], link["uri"])
+        self.assertEqual(link["receipt_id"], read(ROOT / issued["admission_receipt"])["receipt_id"])
+
+    def test_issued_admission_must_match_the_referenced_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            corpus = shutil.copytree(CORPUS, root / CORPUS.name)
+            case_path = corpus / "cases/attenuate-max-amount.json"
+            case = read(case_path)
+            metadata_path = root / "issued.json"
+            metadata = read(ROOT / case["artifacts"]["a2a_metadata"])
+            metadata["admission_receipt"]["digest"]["value"] = "a" * 64
+            write(metadata_path, metadata)
+            case["artifacts"]["a2a_metadata"] = str(metadata_path)
+            write(case_path, case)
+            # Keep the manifest valid so the receipt comparison is the only failure.
+            write(corpus / "corpus.json", runner.make_corpus_index(corpus))
+            report = runner.run_corpus(corpus)
+            self.assertEqual(report["summary"]["total"], len(read(CORPUS / "corpus.json")["cases"]))
+            self.assertEqual(
+                [(row["case_id"], row["failures"]) for row in report["cases"] if not row["pass"]],
+                [("attenuate-max-amount", [
+                    "artifact_ref admission_receipt/a2a_metadata: expected digest match=True actual match=False"
+                ])],
+            )
+
     def test_projection_distinguishes_json_kinds_recursively(self):
         for expected, actual, equal in [(False, 0, False), (True, 1, False), (0, False, False),
                                          (1, True, False), (True, True, True), (False, False, True),

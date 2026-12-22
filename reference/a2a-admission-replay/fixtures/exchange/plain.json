@@ -1,0 +1,49 @@
+{
+  "id": "purchase-17",
+  "contextId": "order-17",
+  "status": {
+    "state": "TASK_STATE_COMPLETED",
+    "message": {
+      "messageId": "reported-17",
+      "role": "ROLE_AGENT",
+      "parts": [
+        {
+          "text": "Execution report available."
+        }
+      ],
+      "extensions": [
+        "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3"
+      ],
+      "metadata": {
+        "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3": {
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "phase": "post_execution_receipt_issued",
+          "transaction_id": "op-year-end-demo-A",
+          "assurance_level": "AL2",
+          "issuer": "did:web:agent.example",
+          "issued_at": "2026-11-12T00:00:04Z",
+          "admission_receipt": {
+            "type": "admission_receipt",
+            "uri": "urn:vate:example:purchase-cap-admission",
+            "media_type": "application/vate-admission-receipt+json",
+            "digest": {
+              "alg": "sha-256",
+              "value": "f2dee8eae17a89b203596f6a188bbf915097f206f9a0eae8c6b602614cd489e4"
+            }
+          },
+          "post_execution_receipt": {
+            "type": "post_execution_receipt",
+            "uri": "urn:vate:example:purchase-cap-report",
+            "media_type": "application/vate-post-execution-receipt+json",
+            "digest": {
+              "alg": "sha-256",
+              "value": "133aef6984550171af937d6e42b52b2e4144b872067d9c9ffaa1755385123d0e"
+            }
+          }
+        }
+      },
+      "taskId": "purchase-17",
+      "contextId": "order-17"
+    }
+  }
+}

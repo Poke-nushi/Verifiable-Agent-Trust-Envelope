@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/tasks/purchase-17",
+  "request_headers": {
+    "A2A-Version": "1.0",
+    "A2A-Extensions": "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3"
+  },
+  "status": 200,
+  "response_headers": {
+    "Content-Type": "application/a2a+json"
+  }
+}

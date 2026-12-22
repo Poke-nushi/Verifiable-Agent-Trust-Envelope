@@ -1,0 +1,50 @@
+{
+  "name": "Purchase receipt example",
+  "description": "Reports one simulated purchase against a narrowed admission.",
+  "supportedInterfaces": [
+    {
+      "url": "https://agent.example/a2a",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "version": "0.1.0",
+  "capabilities": {
+    "extensions": [
+      {
+        "uri": "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/a2a/admission/v0.3",
+        "description": "Carries digest-bound VATE admission and receipt references in A2A metadata.",
+        "required": false,
+        "params": {
+          "profiles": [
+            "VATE-AL2-Verifier-Admission-v0.3"
+          ],
+          "accepted_reference_modes": [
+            "reference_plus_digest"
+          ],
+          "supported_phases": [
+            "admission_requested",
+            "admission_issued",
+            "post_execution_receipt_issued"
+          ]
+        }
+      }
+    ]
+  },
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "purchase-report",
+      "name": "Purchase report",
+      "description": "Return references to the admission and report for one simulated purchase.",
+      "tags": [
+        "purchase"
+      ]
+    }
+  ]
+}
