@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,27 @@ class RecipientExampleTests(unittest.TestCase):
     def cli(self, *args):
         return subprocess.run([sys.executable, "-B", str(example.HERE / "recipient_example.py"), *map(str, args)],
                               text=True, capture_output=True, check=False)
+
+    def test_missing_pins_report_structured_tool_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            entry = root / "reference/receipt-linkage-example/recipient_example.py"
+            pins = self.reader.sources["files"]
+            for relative in (*pins, str(entry.relative_to(root))):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(example.ROOT / relative, target)
+            for missing in pins:
+                with self.subTest(missing=missing):
+                    remaining = dict(pins)
+                    del remaining[missing]
+                    entry.with_name("SOURCE-PINS.json").write_bytes(encode({"files": remaining}))
+                    result = subprocess.run([sys.executable, "-B", entry], text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(json.loads(result.stdout), {
+                        "record_linkage": "not_assessed", "tool_error": "missing pinned receipt source: " + missing,
+                    })
 
     def test_saved_current_results_match_full_regeneration(self):
         expected = (example.HERE / "expected-results.json").read_bytes()

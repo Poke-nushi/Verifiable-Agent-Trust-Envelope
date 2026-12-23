@@ -11,11 +11,12 @@
         "assessment_scope": "receipt relationships and reference-core constraints only",
         "source_files": {
           "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
-          "scripts/vate_conformance.py": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431",
+          "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+          "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
+          "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c",
           "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
           "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
-          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
-          "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
+          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814"
         },
         "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
         "inputs": {
@@ -71,11 +72,12 @@
         "assessment_scope": "receipt relationships and reference-core constraints only",
         "source_files": {
           "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
-          "scripts/vate_conformance.py": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431",
+          "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+          "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
+          "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c",
           "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
           "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
-          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
-          "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
+          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814"
         },
         "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
         "inputs": {
@@ -131,11 +133,12 @@
         "assessment_scope": "receipt relationships and reference-core constraints only",
         "source_files": {
           "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
-          "scripts/vate_conformance.py": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431",
+          "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+          "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
+          "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c",
           "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
           "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
-          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
-          "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
+          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814"
         },
         "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
         "inputs": {
@@ -176,11 +179,12 @@
         "assessment_scope": "receipt relationships and reference-core constraints only",
         "source_files": {
           "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
-          "scripts/vate_conformance.py": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431",
+          "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+          "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
+          "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c",
           "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
           "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
-          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
-          "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
+          "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814"
         },
         "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
         "inputs": {

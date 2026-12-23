@@ -9,22 +9,54 @@ reference/request-binding/receiver-selection/** text eol=lf
 reference/a2a-admission-replay/** text eol=lf
 reference/runtime-key-recovery/fixtures/** text eol=lf
 
-# The receipt evaluator checks its manifest and these eight sources as bytes.
+# Preserve the receipt evaluator's manifest and byte-pinned dependencies.
 reference/recipient-assessment/EVALUATOR-SOURCES.json text eol=lf
+reference/recipient-assessment/vate_recipient.py text eol=lf
+reference/recipient-assessment/_worker.py text eol=lf
+reference/recipient-inbox/recipient_inbox.py text eol=lf
+reference/recipient-signature-authority/recipient_trial.py text eol=lf
+reference/recipient-jcs-signature-authority/jcs_recipient_trial.py text eol=lf
+reference/required-records/NATIVE-SOURCES.json text eol=lf
+reference/required-records/native_bridge.py text eol=lf
+reference/required-records/required_records.py text eol=lf
+reference/required-records/test_native_bridge.py text eol=lf
+reference/s3-observation-example/SEAWEEDFS-PIN.json text eol=lf
+reference/s3-observation-example/assess_observation.py text eol=lf
+reference/s3-observation-example/capture_s3.py text eol=lf
+reference/s3-observation-example/contract.py text eol=lf
+reference/s3-observation-example/native_fixture.py text eol=lf
+reference/s3-observation-example/run_trial.py text eol=lf
 reference/receipt-linkage-example/SOURCE-PINS.json text eol=lf
+reference/receipt-linkage-example/expected-results.json text eol=lf
 reference/receipt-linkage-example/recipient_example.py text eol=lf
 reference/vate-verifier-core/vate_verifier_core.py text eol=lf
 registries/evidence-vocabulary.v0.3.json text eol=lf
 schemas/admission-receipt.schema.json text eol=lf
+schemas/admission-request.schema.json text eol=lf
 schemas/post-execution-receipt.schema.json text eol=lf
+
+# Shared handoff sources and the tools that check and synchronize them.
+reference/execution-evidence-demo/admission.py text eol=lf
+reference/execution-evidence-demo/demo_contract.py text eol=lf
+reference/minimal-al2-demo/trust_envelope_demo.py text eol=lf
+reference/request-binding/caller_authority.py text eol=lf
+reference/request-binding/durable_state.py text eol=lf
+reference/request-binding/request_binding.py text eol=lf
+reference/request-binding/runner_binding.py text eol=lf
+scripts/check_runner_structure.py text eol=lf
+scripts/check_runtime_handoff_sample.py text eol=lf
+scripts/runtime_handoff_inventory.json text eol=lf
+scripts/sync_evaluator_pins.py text eol=lf
+scripts/sync_runtime_handoff_sample.py text eol=lf
 scripts/vate_conformance.py text eol=lf
 scripts/vate_inputs.py text eol=lf
+scripts/_vate_conformance/*.py text eol=lf
 
 # Preserve captured HTTP bytes, including CRLF and the terminal empty line.
 reference/s3-observation-example/inputs/seaweedfs-4.48/instance/**/*-headers.txt -text whitespace=cr-at-eol,-blank-at-eof
 
 # Keep this source-pinned capture helper byte-identical to its recorded evidence.
-reference/s3-observation-example/sandbox_macos.py whitespace=-blank-at-eof
+reference/s3-observation-example/sandbox_macos.py text eol=lf whitespace=-blank-at-eof
 
 # Preserve raw bytes in the NENRIN crosswalk's redistributed and saved records.
 reference/nenrin-s3-crosswalk-example/** text eol=lf

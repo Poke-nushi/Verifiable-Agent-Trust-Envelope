@@ -210,16 +210,20 @@ class RunnerBindingTests(unittest.TestCase):
 
     def test_non_ascii_timestamp_digits_are_rejected_before_the_datetime_parser(self):
         value = "2026-11-16T12:34:56.123456+09:00"
-        for digits in ("０１２３４５６７８９", "٠١٢٣٤٥٦٧٨٩"):
-            for index, char in enumerate(value):
-                if char not in "0123456789":
-                    continue
-                changed = value[:index] + digits[int(char)] + value[index + 1:]
-                for module in (b.core, runner):
-                    with self.subTest(module=module.__name__, index=index, value=changed):
-                        with mock.patch.object(module, "datetime") as parser:
+        for caller, implementation in ((b.core, b.core), (runner, runner._package.json_codec)):
+            with self.subTest(caller=caller.__name__), mock.patch.object(
+                    implementation, "datetime", wraps=implementation.datetime) as parser:
+                self.assertEqual(caller.parse_time(value).isoformat(), value)
+                parser.fromisoformat.assert_called_once_with(value)
+                parser.reset_mock()
+                for digits in ("０１２３４５６７８９", "٠١٢٣٤٥٦٧٨٩"):
+                    for index, char in enumerate(value):
+                        if char not in "0123456789":
+                            continue
+                        changed = value[:index] + digits[int(char)] + value[index + 1:]
+                        with self.subTest(index=index, value=changed):
                             with self.assertRaises(ValueError):
-                                module.parse_time(changed)
+                                caller.parse_time(changed)
                             parser.fromisoformat.assert_not_called()
         for valid in (value, "2026-11-16t12:34:56.1z", "2026-11-16T12:34:56Z"):
             self.assertEqual(b.core.parse_time(valid), runner.parse_time(valid))

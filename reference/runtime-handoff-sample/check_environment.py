@@ -18,7 +18,22 @@ REQUIRED = frozenset(['CONTRACT.md', 'LICENSE', 'README.md', 'UPSTREAM-SOURCES.j
 
 
 INVENTORY_NAME = "scripts/runtime_handoff_inventory.json"
-REQUIRED = REQUIRED | {INVENTORY_NAME, "scripts/vate_inputs.py"}
+REQUIRED = REQUIRED | {
+    INVENTORY_NAME, "scripts/vate_inputs.py",
+    "scripts/_vate_conformance/artifact_access.py",
+    "scripts/_vate_conformance/binding.py",
+    "scripts/_vate_conformance/bundle.py",
+    "scripts/_vate_conformance/comparison.py",
+    "scripts/_vate_conformance/contracts.py",
+    "scripts/_vate_conformance/corpus.py",
+    "scripts/_vate_conformance/evidence_checks.py",
+    "scripts/_vate_conformance/fixtures.py",
+    "scripts/_vate_conformance/json_codec.py",
+    "scripts/_vate_conformance/publication.py",
+    "scripts/_vate_conformance/receipt_rules.py",
+    "scripts/_vate_conformance/seams.py",
+    "scripts/_vate_conformance/sut_artifacts.py",
+}
 
 
 def regular_bytes(root, name):

@@ -11,6 +11,7 @@ import prepare_ci_stdlib as preparation
 
 
 class PreparationTests(unittest.TestCase):
+    @patch.object(sys, "pycache_prefix", None)
     def test_only_stdlib_sources_are_compiled_and_source_bytes_stay_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "stdlib"
@@ -41,6 +42,7 @@ class PreparationTests(unittest.TestCase):
             self.assertFalse(Path(importlib.util.cache_from_source(str(root / "linked.py"))).exists())
             self.assertEqual(preparation.prepare(root)["source_files"], 3)
 
+    @patch.object(sys, "pycache_prefix", None)
     def test_symlinked_cache_is_rejected_before_any_compilation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "stdlib"

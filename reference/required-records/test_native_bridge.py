@@ -44,6 +44,28 @@ else:
 
 
 class NativeGroupCleanupTests(unittest.TestCase):
+    def assert_descendant_stopped(self, pid):
+        # Probe only the child named by the helper. An empty or failed ps
+        # response alone is not evidence that the process exited.
+        end = time.monotonic() + 3
+        while True:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            if time.monotonic() >= end:
+                # Some container init processes leave dead descendants unreaped.
+                result = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                                        capture_output=True, text=True)
+                if result.returncode == 0 and result.stdout.strip().startswith("Z"):
+                    return
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    return
+                self.fail(f"owned descendant {pid} survived group cleanup")
+            time.sleep(0.01)
+
     def exercise(self, mode):
         real_popen, real_sleep = subprocess.Popen, time.sleep
         processes = []
@@ -84,14 +106,7 @@ class NativeGroupCleanupTests(unittest.TestCase):
                             self.assertEqual(result["error"]["code"], "EVALUATION_LIMIT" if mode == "timeout" else "NATIVE_PROCESS_ERROR")
                 self.assertTrue(processes and all(process.returncode is not None for process in processes))
                 self.assertIsNone(unrelated.poll(), 'cleanup touched an unrelated group')
-                child = int(marker.read_text())
-                end = time.monotonic() + 3
-                while True:
-                    status = subprocess.run(["ps", "-o", "stat=", "-p", str(child)], capture_output=True, text=True).stdout.strip()
-                    if not status or status.startswith("Z"):
-                        break
-                    self.assertLess(time.monotonic(), end, "owned descendant survived group cleanup: " + status)
-                    real_sleep(0.01)
+                self.assert_descendant_stopped(int(marker.read_text()))
             finally:
                 # Also clean up if this regression is run against broken code.
                 for process in processes:
@@ -187,15 +202,7 @@ native_bridge.Bridge.__new__(native_bridge.Bridge)._run(b'{}', 0.05 if mode == '
                     'reported_signature_failure': 'VERIFIER_EXECUTION_ERROR'}
                 self.assertEqual(stop['native_code'], expected.get(mode, 'NATIVE_PROCESS_ERROR'))
                 for name in ('native.pid', 'child.pid'):
-                    pid = int((folder/name).read_text())
-                    end = time.monotonic()+3
-                    while True:
-                        state = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)],
-                            capture_output=True, text=True).stdout.strip()
-                        if not state or state.startswith('Z'):
-                            break
-                        self.assertLess(time.monotonic(), end, name+' survived: '+state)
-                        time.sleep(0.01)
+                    self.assert_descendant_stopped(int((folder/name).read_text()))
             finally:
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)

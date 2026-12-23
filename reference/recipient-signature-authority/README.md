@@ -53,10 +53,11 @@ behavior separately, including the current code hashes. `RUN.json` identifies
 the historical replay report and the separate check that the current matching
 response differs only in its verified source identities.
 
-The current evaluator and native-result source inventories include
-`scripts/vate_inputs.py` in addition to the historical inventory. The comparison
-requires that specific addition and checks its bytes; other source-set changes
-and changes to assessment fields fail the comparison.
+In the current evaluator and native-result inventories, three modules in
+`scripts/_vate_conformance/` (`json_codec.py`, `contracts.py` and
+`receipt_rules.py`) replace the historical `scripts/vate_conformance.py`
+entry in `BASELINE.json`. The comparison verifies the current file hashes
+and rejects any other source-set change or change to the assessment fields.
 
 ## Read the three results
 

@@ -6,22 +6,103 @@ No URI is fetched. Manifest members name regular files beside the manifest.
 
 from __future__ import annotations
 
+import builtins
 import errno
+import hashlib
 import importlib.util
 import os
 import re
 import stat
 import sys
+import weakref
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from types import FunctionType, ModuleType, SimpleNamespace
 from typing import Any, Callable, Iterator
+from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("vate_binding_runner_contract", HERE / "request_binding.py")
-if spec is None or spec.loader is None:
-    raise RuntimeError("request-binding checker unavailable")
-binding = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = binding
-spec.loader.exec_module(binding)
+
+
+class _SourceOnly(SourceFileLoader):
+    def get_code(self, fullname):
+        return compile(Path(self.path).read_bytes(), self.path, "exec", dont_inherit=True)
+
+
+def _source_spec(name, path):
+    return importlib.util.spec_from_file_location(name, path, loader=_SourceOnly(name, str(path)))
+
+
+def _contract_import(name, globals=None, locals=None, fromlist=(), level=0):
+    # The unchanged contract loads the core via importlib.util. Give just this
+    # import a source-only loader, without patching the process import system.
+    if name == "importlib.util" and not level:
+        util = SimpleNamespace(spec_from_file_location=_source_spec,
+                               module_from_spec=importlib.util.module_from_spec)
+        return util if fromlist else SimpleNamespace(util=util)
+    return builtins.__import__(name, globals, locals, fromlist, level)
+
+
+def _without_adapter_globals(method):
+    # A normal method would keep this adapter's globals (including binding)
+    # alive through sys.modules -> registration -> class -> function.
+    return FunctionType(method.__code__, {}, closure=method.__closure__)
+
+
+class _ContractRegistration(ModuleType):
+    """Stay a module even if a registry snapshot outlives the contract."""
+
+    __slots__ = ("_ref",)
+
+    @_without_adapter_globals
+    def __getattr__(self, name):
+        module = self._ref()
+        if module is None:
+            raise AttributeError(name)
+        return getattr(module, name)
+
+    @property
+    @_without_adapter_globals
+    def __dict__(self):
+        module = self._ref()
+        return module.__dict__ if module is not None else super().__dict__
+
+
+def _load_contract():
+    path = HERE / "request_binding.py"
+    spec = _source_spec("vate_binding_runner_contract_" + uuid4().hex, path)
+    module = importlib.util.module_from_spec(spec)
+    # Dataclasses and the contract's source identity checks require registration.
+    sys.modules[spec.name] = module
+    try:
+        module.__builtins__ = dict(vars(builtins), __import__=_contract_import)
+        spec.loader.exec_module(module)
+        module.__builtins__["__import__"] = builtins.__import__
+        module.importlib = importlib
+        core_path = HERE.parent / "vate-verifier-core/vate_verifier_core.py"
+        for loaded, source in ((module, path), (module.core, core_path)):
+            expected = hashlib.sha256(source.read_bytes()).hexdigest()
+            if (Path(loaded.__file__) != source or getattr(loaded, "LOADED_SOURCE_ERROR", None)
+                    or getattr(loaded, "LOADED_SOURCE_SHA256", None) != expected):
+                raise RuntimeError(f"request-binding source identity mismatch: {source.name}")
+            # The temporary loader's methods retain this adapter's globals.
+            # Leave ordinary file metadata once source execution is complete.
+            loaded.__loader__ = loaded.__spec__.loader = SourceFileLoader(loaded.__name__, str(source))
+        # Functions retain their globals, but a module's globals normally do
+        # not retain the module. Keep them together in one collectable cycle.
+        # The registry must allow lookups without becoming a permanent owner.
+        module._contract_module = module
+        registration = _ContractRegistration(spec.name)
+        registration._ref = weakref.ref(module)
+        sys.modules[spec.name] = registration
+        weakref.finalize(module, sys.modules.pop, spec.name, None)
+        return module
+    except BaseException:
+        sys.modules.pop(spec.name, None)
+        raise
+
+
+binding = _load_contract()
 
 MANIFEST_CONTRACT = "vate-request-binding-artifact-manifest-v1"
 FILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.json\Z")

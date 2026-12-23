@@ -16,6 +16,8 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
+import re
 import shutil
 import socket
 import subprocess
@@ -23,6 +25,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path, PureWindowsPath
 from typing import Any
 from urllib.request import urlopen
@@ -272,6 +275,20 @@ def check(root_schema: dict, schema: dict, value, path: str = "root") -> list[st
 
 def run(cmd: list[str], *, cwd: Path = ROOT) -> None:
     subprocess.run(cmd, cwd=cwd, check=True)
+
+
+def copy_fixture_tree(source: Path, target: Path) -> None:
+    """Create writable test data even when the source archive is read-only."""
+    shutil.copytree(source, target, copy_function=shutil.copyfile, symlinks=True,
+                    ignore=shutil.ignore_patterns("__pycache__", ".git", ".venv", "venv", "node_modules"))
+    # Keep edits inside the scratch tree even if a fixture links back to the
+    # checkout. copytree preserves directory modes with a custom file copier.
+    for directory, subdirs, files in os.walk(target):
+        if not os.access(directory, os.W_OK):
+            Path(directory).chmod(0o700)
+        for item in subdirs + files:
+            if (Path(directory) / item).is_symlink():
+                raise RuntimeError(f"linked fixture in writable test copy: {Path(directory) / item}")
 
 
 def historical_pulse_source_is_available() -> bool:
@@ -780,12 +797,14 @@ def validate_examples() -> None:
         json.loads((ROOT / json_rel).read_text(encoding="utf-8"))
 
 
+@cache
 def load_vate_conformance_module():
+    """Share the read-only facade across checks, never a command input snapshot."""
     spec = importlib.util.spec_from_file_location("vate_conformance", VATE_CONFORMANCE)
     if spec is None or spec.loader is None:
         raise RuntimeError("could not load scripts/vate_conformance.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    exec(compile(VATE_CONFORMANCE.read_bytes(), str(VATE_CONFORMANCE), "exec", dont_inherit=True), vars(module))
     return module
 
 
@@ -1303,7 +1322,7 @@ def check_nested_artifact_shapes_fail_closed() -> None:
 
         for label, case_filename, artifact_key, mutate, expected_failure in variants:
             corpus_root = temp_root / f"corpus-{label}"
-            shutil.copytree(canonical_corpus, corpus_root)
+            copy_fixture_tree(canonical_corpus, corpus_root)
             case_path = corpus_root / "cases" / case_filename
             case = json.loads(case_path.read_text(encoding="utf-8"))
             source_artifact_path = ROOT / case["artifacts"][artifact_key]
@@ -1470,7 +1489,7 @@ def check_bundle_corpus_index_fails_closed() -> None:
         temp_base = Path(temp_dir)
         for label, replacement, expected_check in variants:
             corpus_root = temp_base / f"corpus-{label}"
-            shutil.copytree(ROOT / "conformance" / "al2-vate-v0.3", corpus_root)
+            copy_fixture_tree(ROOT / "conformance" / "al2-vate-v0.3", corpus_root)
             corpus_index_path = corpus_root / "corpus.json"
             if replacement is None:
                 corpus_index_path.unlink()
@@ -1661,10 +1680,12 @@ def check_a2a_adapter_malformed_metadata_fail_closed() -> None:
     task_message = json.loads((ROOT / "reference" / "a2a-metadata-adapter-demo" / "task-message.example.json").read_text())
     metadata = task_message["metadata"][adapter.EXTENSION_URI]
     malformed_artifact: list[str] = ["not", "an", "admission-request"]
-    with tempfile.TemporaryDirectory(prefix=".tmp-a2a-malformed-", dir=ROOT) as tmp:
-        artifact_path = Path(tmp) / "malformed-admission-request.json"
+    with tempfile.TemporaryDirectory(prefix="vate-a2a-malformed-") as tmp:
+        # This privately loaded adapter resolves local: names under its own root.
+        adapter.ROOT = Path(tmp).resolve()
+        artifact_path = adapter.ROOT / "malformed-admission-request.json"
         artifact_path.write_text(json.dumps(malformed_artifact), encoding="utf-8")
-        metadata["admission_request"]["uri"] = "local:" + str(artifact_path.relative_to(ROOT))
+        metadata["admission_request"]["uri"] = "local:" + artifact_path.name
         metadata["admission_request"]["digest"] = {
             "alg": "sha-256",
             "value": adapter.core.canonical_hash(malformed_artifact).removeprefix("sha-256:"),
@@ -3062,7 +3083,7 @@ def check_status_input_contract_coverage() -> None:
         for source_status_case_path in status_case_paths:
             case_id = source_status_case_path.stem
             temp_root = temp_base / f"corpus-missing-sut-inputs-{case_id}"
-            shutil.copytree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
+            copy_fixture_tree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
             missing_case_path = temp_root / "cases" / source_status_case_path.name
             missing_case = json.loads(missing_case_path.read_text(encoding="utf-8"))
             missing_case.pop("sut_inputs", None)
@@ -3135,7 +3156,7 @@ def check_status_input_contract_coverage() -> None:
 
         for label, malformed_inputs in (("empty", []), ("null", None)):
             temp_root = temp_base / f"corpus-{label}"
-            shutil.copytree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
+            copy_fixture_tree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
             malformed_case_path = temp_root / "cases" / "deny-status-revoked.json"
             malformed_case = json.loads(malformed_case_path.read_text(encoding="utf-8"))
             malformed_case["sut_inputs"] = malformed_inputs
@@ -3209,7 +3230,7 @@ def check_status_input_contract_coverage() -> None:
         )
         for label, malformed_artifacts in malformed_artifact_values:
             temp_root = temp_base / f"corpus-artifacts-{label}"
-            shutil.copytree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
+            copy_fixture_tree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
             malformed_case_path = temp_root / "cases" / "deny-status-revoked.json"
             malformed_case = json.loads(malformed_case_path.read_text(encoding="utf-8"))
             malformed_case["artifacts"] = malformed_artifacts
@@ -3309,7 +3330,7 @@ def check_status_input_contract_coverage() -> None:
 
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_root = Path(temp_dir) / "corpus"
-        shutil.copytree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
+        copy_fixture_tree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
         status_fixture_path = temp_root / "fixtures" / "status-revoked-context.json"
         lowercase_status = json.loads(status_fixture_path.read_text(encoding="utf-8"))
         for field in ("source_issued_at", "checked_at"):
@@ -3341,7 +3362,7 @@ def check_status_input_contract_coverage() -> None:
 
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_root = Path(temp_dir) / "corpus"
-        shutil.copytree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
+        copy_fixture_tree(ROOT / "conformance" / "al2-vate-v0.3", temp_root)
         stale_fixture_path = temp_root / "fixtures" / "status-stale-context.json"
         malformed_status = json.loads(stale_fixture_path.read_text(encoding="utf-8"))
         malformed_status["version"] = "vate-status-context-2026-06"
@@ -3639,7 +3660,7 @@ def check_case_json_fail_closed() -> None:
             ]
         )
         malformed_corpus = temp_root / "corpus"
-        shutil.copytree(canonical_corpus, malformed_corpus)
+        copy_fixture_tree(canonical_corpus, malformed_corpus)
         target_case = malformed_corpus / "cases" / "allow-valid-admission.json"
         canonical_case = json.loads(target_case.read_text(encoding="utf-8"))
         expected_null = json.loads(json.dumps(canonical_case))
@@ -4007,7 +4028,7 @@ def check_case_artifact_reference_fail_closed() -> None:
             ]
         )
         malformed_corpus = temp_root / "corpus"
-        shutil.copytree(canonical_corpus, malformed_corpus)
+        copy_fixture_tree(canonical_corpus, malformed_corpus)
 
         def assert_corpus_rejected(label: str) -> None:
             run_report = temp_root / f"{label}-run.json"
@@ -4829,7 +4850,7 @@ def check_bundle_case_coverage_binding() -> None:
             assert_bundle_check(bundle_path, expected_failed_check, False)
 
         indexed_corpus = temp_root / "indexed-corpus"
-        shutil.copytree(corpus_root, indexed_corpus)
+        copy_fixture_tree(corpus_root, indexed_corpus)
         run(
             [
                 sys.executable,
@@ -6664,8 +6685,83 @@ def check_jcs_authority_source_pin() -> None:
                            "update LEGACY_SHA, and rerun the JCS and mock-store issuer examples")
 
 
+def check_handoff_changelog() -> None:
+    unreleased = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").partition(
+        "\n## Unreleased\n")[2].split("\n## ", 1)[0]
+    _, heading, body = unreleased.partition("\n### Runtime handoff sample\n")
+    if heading:
+        manifest = ROOT / "reference/runtime-handoff-sample/SOURCE-MANIFEST.json"
+        hashes = re.findall(r"`SOURCE-MANIFEST\.json` SHA-256\s+`([0-9a-f]{64})`",
+                            body.split("\n### ", 1)[0])
+        if hashes != [hashlib.sha256(manifest.read_bytes()).hexdigest()]:
+            raise RuntimeError("Unreleased handoff manifest hash differs from the distribution")
+
+
+RUNNER_TESTS = (
+    "test_runner_modularization", "test_runner_structure", "test_sync_evaluator_pins",
+    "test_check_runtime_handoff_sample", "test_al2_context_binding", "test_conformance_boundaries",
+    "test_digest_identity", "test_bundle_integrity", "test_attenuation_constraints",
+    "test_linkage_hash_coverage", "test_linkage_evidence", "test_prepared_inputs",
+    "test_corpus_references",
+)
+CI_ONLY_TESTS = (
+    "test_prepare_ci_stdlib", "test_check_post_admission_revocation_sample", "test_check_npm_audit",
+)
+
+
+def check_runner_test_registration(root: Path = ROOT) -> None:
+    registered = set(RUNNER_TESTS + CI_ONLY_TESTS)
+    if len(registered) != len(RUNNER_TESTS) + len(CI_ONLY_TESTS):
+        raise RuntimeError("duplicate scripts test registration")
+    files = {path.stem for path in (root / "scripts").glob("test_*.py") if path.is_file()}
+    if files != registered:
+        raise RuntimeError(f"scripts test registration mismatch: unregistered {sorted(files - registered)}, "
+                           f"missing files {sorted(registered - files)}")
+    workflow = root / ".github/workflows/ci.yml"
+    if workflow.is_file():
+        # Match Python commands, ignoring comments and step labels. Temporary
+        # fixture trees and some source archives do not include workflows.
+        invoked = set(re.findall(
+            r"(?m)^[ \t]*(?:- )?(?:run: *)?python3?[ \t]+(?:-[a-zA-Z]+[ \t]+)*"
+            r"""(?:-m unittest discover -s scripts -p ['"]?|['"]?scripts/)(test_\w+)\.py(?=['"\s]|$)""",
+            workflow.read_text(encoding="utf-8"),
+        ))
+        missing = set(CI_ONLY_TESTS) - invoked
+        if missing:
+            raise RuntimeError(f"missing scripts test commands in {workflow}: {sorted(missing)}")
+
+
+def check_runner_maintenance() -> None:
+    """Check source boundaries before loading the runner or exercising the CLI."""
+    check_runner_test_registration()
+    scripts = VATE_CONFORMANCE.parent
+    run([sys.executable, "-B", str(scripts / "check_runner_structure.py")])
+    for tool in ("sync_evaluator_pins.py", "sync_runtime_handoff_sample.py"):
+        run([sys.executable, "-B", str(scripts / tool), "--check"])
+    check_handoff_changelog()
+    for path in (VATE_CONFORMANCE, scripts / "vate_inputs.py", scripts / "check_runner_structure.py",
+                 scripts / "sync_evaluator_pins.py", scripts / "sync_runtime_handoff_sample.py",
+                 *sorted((scripts / "_vate_conformance").glob("*.py")),
+                 DEMO, HTTP_DEMO, PULSE_EXTERNAL_SUT_STARTER_CHECK, VATE_CORE, A2A_ADAPTER):
+        compile(path.read_bytes(), str(path), "exec", dont_inherit=True)
+
+
+def check_runner_tests() -> None:
+    # Several tests need paths *inside* a checkout to distinguish internal
+    # references from external ones. Keep those writes in one temporary tree.
+    with tempfile.TemporaryDirectory(prefix="vate-runner-tests-") as directory:
+        root = Path(directory).resolve()
+        for part in ("scripts", "conformance", "examples", "reference", "registries", "schemas"):
+            copy_fixture_tree(ROOT / part, root / part)
+        for test in RUNNER_TESTS:
+            run([sys.executable, "-B", str(root / "scripts" / f"{test}.py")], cwd=root)
+        run([sys.executable, "-B", "-m", "unittest", "discover", "-s",
+             str(root / "reference/request-binding"), "-p", "test_*.py"], cwd=root)
+
+
 def main() -> int:
     args = parse_args()
+    check_runner_maintenance()
     check_jcs_authority_source_pin()
     validate_examples()
     check_evidence_vocabulary_registry()
@@ -6679,21 +6775,11 @@ def main() -> int:
     check_case_artifact_reference_fail_closed()
     check_unhashable_validator_inputs_fail_closed()
     check_context_binding_key_contract()
-    run([sys.executable, str(ROOT / "scripts/test_al2_context_binding.py")])
-    run([sys.executable, str(ROOT / "scripts/test_conformance_boundaries.py")])
-    run([sys.executable, str(ROOT / "scripts/test_digest_identity.py")])
-    run([sys.executable, str(ROOT / "scripts/test_bundle_integrity.py")])
-    run([sys.executable, str(ROOT / "scripts/test_attenuation_constraints.py")])
-    run([sys.executable, str(ROOT / "scripts/test_linkage_hash_coverage.py")])
-    run([sys.executable, str(ROOT / "scripts/test_linkage_evidence.py")])
-    run([sys.executable, str(ROOT / "scripts/test_prepared_inputs.py")])
-    run([sys.executable, str(ROOT / "scripts/test_corpus_references.py")])
+    check_runner_tests()
     run([sys.executable, "-m", "unittest", "discover", "-s",
          str(ROOT / "reference/a2a-metadata-adapter-demo"), "-p", "test_*.py"])
     run([sys.executable, "-m", "unittest", "discover", "-s",
          str(ROOT / "reference/minimal-al2-demo"), "-p", "test_*.py"])
-    run([sys.executable, "-m", "unittest", "discover", "-s",
-         str(ROOT / "reference/http-verifier-demo"), "-p", "test_*.py"])
     run([sys.executable, "-m", "unittest", "discover", "-s",
          str(ROOT / "reference/adc-verifier"), "-p", "test_*.py"])
     check_corpus_index_requires_cases()
@@ -6717,10 +6803,6 @@ def main() -> int:
     check_a2a_adapter_local_uri_boundary()
     check_a2a_adapter_malformed_metadata_fail_closed()
     check_al2_corpus_docs_synced()
-    run([sys.executable, "-m", "py_compile", str(DEMO)])
-    run([sys.executable, "-m", "py_compile", str(HTTP_DEMO)])
-    run([sys.executable, "-m", "py_compile", str(VATE_CONFORMANCE)])
-    run([sys.executable, "-m", "py_compile", str(PULSE_EXTERNAL_SUT_STARTER_CHECK)])
     run([sys.executable, str(PULSE_EXTERNAL_SUT_STARTER_CHECK), "--archive-safe"])
     if historical_pulse_source_is_available():
         run([sys.executable, str(PULSE_EXTERNAL_SUT_STARTER_CHECK), "--self-test"])
@@ -6743,11 +6825,11 @@ def main() -> int:
             "(historical VATE source commit unavailable in this source archive; "
             "frozen Pulse verifier replay also not run)"
         )
-    run([sys.executable, "-m", "py_compile", str(VATE_CORE)])
-    run([sys.executable, "-m", "py_compile", str(A2A_ADAPTER)])
 
-    tmp_dir = Path(tempfile.mkdtemp(prefix="trust-envelope-check-"))
+    run([sys.executable, "-m", "unittest", "discover", "-s",
+         str(ROOT / "reference/http-verifier-demo"), "-p", "test_*.py"])
     port = find_free_port()
+    tmp_dir = Path(tempfile.mkdtemp(prefix="trust-envelope-check-"))
     status_base = f"http://127.0.0.1:{port}"
     server = None
     try:
@@ -7788,8 +7870,6 @@ def main() -> int:
             ]
         )
         run([sys.executable, str(VATE_CORE), "self-test"])
-        run([sys.executable, "-m", "unittest", "discover", "-s",
-             str(ROOT / "reference/request-binding"), "-p", "test_*.py"])
         subprocess.run(
             [sys.executable, str(A2A_ADAPTER), "run-demo"],
             cwd=ROOT,
@@ -7809,4 +7889,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Keep imports in this process and its test subprocesses out of the source tree.
+    sys.dont_write_bytecode = True
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     raise SystemExit(main())

@@ -36,8 +36,9 @@ or partial SUT result attempts.
 ## Inputs
 
 Run the commands from a complete checkout or source archive. Keep
-`scripts/vate_conformance.py` and its sibling `scripts/vate_inputs.py`
-together, along with the selected corpus and reference helpers.
+`scripts/vate_conformance.py`, `scripts/vate_inputs.py` and the complete
+`scripts/_vate_conformance/` directory together with the selected corpus
+and reference helpers.
 
 Use these files as the contract surface:
 

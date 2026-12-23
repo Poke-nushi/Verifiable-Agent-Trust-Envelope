@@ -164,9 +164,9 @@ identifies unchanged, updated, and added helpers relative to commit
 `a872ef1de6c75ba1820d0589ab7baa5e38be4fc2`. Shared helpers are complete copies of
 the current repository files, including their selected source pins. The
 repository checker rejects differences between those sources and this package.
-The runner and its sibling `scripts/vate_inputs.py` are both required and
-covered by the distribution inventory. Extract the complete package into a
-fresh directory before running it.
+The distribution inventory requires `scripts/vate_conformance.py`,
+`scripts/vate_inputs.py` and all modules in `scripts/_vate_conformance/`.
+Extract the complete package into a fresh directory before running it.
 The shared file set and historical source hashes are fixed in
 [runtime_handoff_inventory.json](scripts/runtime_handoff_inventory.json), which
 the repository checker also compares with its repository-owned original.

@@ -2,6 +2,7 @@
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import redirect_stdout
 import hashlib
+from importlib.machinery import EXTENSION_SUFFIXES
 import importlib.util
 import io
 import json
@@ -25,6 +26,11 @@ from run_vectors import run_vectors, verify_result
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RECEIPTS = ROOT / "reference/receipt-linkage-example"
+RULE_FILES = (
+    "scripts/_vate_conformance/json_codec.py",
+    "scripts/_vate_conformance/contracts.py",
+    "scripts/_vate_conformance/receipt_rules.py",
+)
 INSTANCE = ROOT / "reference/s3-observation-example/inputs/seaweedfs-4.48/instance"
 sys.path.insert(0, str(ROOT / "reference/runtime-support"))
 from synthetic_s3 import synthetic_current_instance
@@ -648,13 +654,13 @@ class RecipientAssessorTests(unittest.TestCase):
                         self.assertEqual(error["error"]["code"], "SOURCE_UNAVAILABLE")
                         self.assertNotIn("native_result", error)
 
-    def test_all_sixteen_native_sources_are_pinned_before_invocation(self):
+    def test_all_native_sources_are_pinned_before_invocation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sources = copy_tree(root)
             assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
-            self.assertEqual(len(sources), 16)
-            self.assertIn("scripts/vate_inputs.py", sources)
+            self.assertEqual(len(sources), 17)
+            self.assertEqual({name for name in sources if name.startswith("scripts/")}, set(RULE_FILES))
             with patch.object(api.subprocess, "run") as run:
                 for relative in sources:
                     path = root / relative
@@ -674,7 +680,8 @@ class RecipientAssessorTests(unittest.TestCase):
             root = Path(directory)
             copy_tree(root)
             assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
-            for relative in ("reference/receipt-linkage-example/recipient_example.py", "reference/receipt-linkage-example/SOURCE-PINS.json", "scripts/vate_inputs.py"):
+            for relative in ("reference/receipt-linkage-example/recipient_example.py",
+                             "reference/receipt-linkage-example/SOURCE-PINS.json", *RULE_FILES):
                 path = root / relative
                 original = path.read_bytes()
                 path.write_bytes(original + b"\n")
@@ -695,23 +702,26 @@ class RecipientAssessorTests(unittest.TestCase):
             with patch.object(api.subprocess, "run", side_effect=changing_run):
                 self.assert_error("SOURCE_MISMATCH", assessor.assess_receipts, self.admission, self.post)
 
-    def test_missing_acquisition_module_stops_before_native_invocation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            copy_tree(root)
-            (root / "scripts/vate_inputs.py").unlink()
-            assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
-            with patch.object(api.subprocess, "run") as run:
-                self.assert_error("SOURCE_UNAVAILABLE", assessor.assess_receipts, self.admission, self.post)
-                self.assert_error("SOURCE_UNAVAILABLE", assessor.assess_s3, INSTANCE / "bundles/supported", self.policy)
-                run.assert_not_called()
+    def test_missing_receipt_rule_stops_before_native_invocation(self):
+        for relative in RULE_FILES:
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                copy_tree(root)
+                (root / relative).unlink()
+                assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
+                with patch.object(api.subprocess, "run") as run:
+                    self.assert_error("SOURCE_UNAVAILABLE", assessor.assess_receipts, self.admission, self.post)
+                    self.assert_error("SOURCE_UNAVAILABLE", assessor.assess_s3, INSTANCE / "bundles/supported", self.policy)
+                    run.assert_not_called()
 
+    # Put the control bytecode where the isolated CLI also looks for it.
+    @patch.object(sys, "pycache_prefix", None)
     def test_cached_bytecode_cannot_replace_matching_native_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             copy_tree(root)
             paths = ("reference/receipt-linkage-example/recipient_example.py",
-                     "reference/vate-verifier-core/vate_verifier_core.py", "scripts/vate_inputs.py")
+                     "reference/vate-verifier-core/vate_verifier_core.py", *RULE_FILES)
             for relative in paths:
                 path = root / relative
                 raw, original_stat = path.read_bytes(), path.stat()
@@ -722,16 +732,60 @@ class RecipientAssessorTests(unittest.TestCase):
                                    invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
                 path.write_bytes(raw)
                 os.utime(path, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
-            unguarded = subprocess.run(
+            # Positive control: the usual file loader accepts this timestamp
+            # and size even though the source has been restored.
+            for relative in paths:
+                with self.subTest(relative=relative), self.assertRaisesRegex(RuntimeError, "synthetic stale"):
+                    import_api(root / relative)
+            direct = subprocess.run(
                 [sys.executable, "-I", "-B", str(root / paths[0]),
                  "--admission", str(RECEIPTS / "inputs/R17/admission.json"),
                  "--post", str(RECEIPTS / "inputs/R17/post.json")],
                 text=True, capture_output=True, check=False,
             )
-            self.assertNotEqual(unguarded.returncode, 0)
-            self.assertIn("synthetic stale native bytecode", unguarded.stderr)
+            self.assertEqual(direct.returncode, 0, direct.stderr)
+            self.assertEqual(json.loads(direct.stdout)["record_linkage"], "matched")
             assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
             self.assertEqual(assessor.assess_receipts(self.admission, self.post)["native_result"], self.expected_receipt)
+
+    def test_receipt_rules_ignore_extension_and_package_candidates(self):
+        for kind in ("extension", "package"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                copy_tree(root)
+                for relative in RULE_FILES:
+                    path = root / relative
+                    if kind == "extension":
+                        path.with_suffix(EXTENSION_SUFFIXES[0]).write_bytes(b"invalid test extension")
+                    else:
+                        path.with_suffix("").mkdir()
+                        (path.with_suffix("") / "__init__.py").write_text("raise RuntimeError('test shadow')\n")
+                native = import_api(root / "reference/receipt-linkage-example/recipient_example.py")
+                reader = native.RecipientExample()
+                self.assertEqual(reader.runner.__path__, [])
+                self.assertEqual(reader.assess(self.admission, self.post), self.expected_receipt)
+                assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
+                self.assertEqual(assessor.assess_receipts(self.admission, self.post)["native_result"],
+                                 self.expected_receipt)
+
+    def test_cli_edits_leave_receipts_unchanged_but_one_rule_byte_stops_both_readers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            copy_tree(root)
+            native = import_api(root / "reference/receipt-linkage-example/recipient_example.py")
+            assessor = api.RecipientAssessor(expected_api_contract=api.API_CONTRACT, source_root=root)
+            # First run with only the selected sources, then with edited CLI files.
+            before = assessor.assess_receipts(self.admission, self.post)
+            self.assertEqual(before["native_result"], self.expected_receipt)
+            for relative in ("scripts/vate_conformance.py", "scripts/_vate_conformance/publication.py"):
+                (root / relative).write_bytes((ROOT / relative).read_bytes() + b"\n# Local CLI edit\n")
+            self.assertEqual(native.RecipientExample().assess(self.admission, self.post), self.expected_receipt)
+            self.assertEqual(assessor.assess_receipts(self.admission, self.post), before)
+            rule = root / "scripts/_vate_conformance/receipt_rules.py"
+            rule.write_bytes(rule.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "reference source changed: .*receipt_rules"):
+                native.RecipientExample()
+            self.assert_error("SOURCE_MISMATCH", assessor.assess_receipts, self.admission, self.post)
 
     def test_worker_independently_checks_sources_before_import(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -910,8 +964,9 @@ print(json.dumps({"calls": len(results), "caller_state": "unchanged"}))
         first["wrapper"]["source_files"].clear()
         second = self.assessor.assess_s3(INSTANCE / "bundles/supported", self.policy)
         self.assertEqual(second["native_result"], self.expected_s3)
-        self.assertEqual(len(second["evaluator"]["source_files"]), 16)
-        self.assertIn("scripts/vate_inputs.py", second["evaluator"]["source_files"])
+        sources = second["evaluator"]["source_files"]
+        self.assertEqual(len(sources), 17)
+        self.assertEqual({name for name in sources if name.startswith("scripts/")}, set(RULE_FILES))
         self.assertEqual(second["wrapper"], self.assessor.capabilities()["wrapper"])
 
     def test_cli_exit_codes_distinguish_native_and_invocation_failures(self):
