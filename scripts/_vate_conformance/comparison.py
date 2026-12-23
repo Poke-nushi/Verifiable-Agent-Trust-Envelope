@@ -14,6 +14,7 @@ from .artifact_access import (
 )
 from .sut_artifacts import (
     SUT_ARTIFACT_MODE_GENERATED, SUT_RESULTS_VERSION, effective_sut_artifact_mode_counts,
+    _request_binding_ref_failures, _sut_corpus_profile_failures, _sut_row_fields,
     normalize_sut_results, sut_result_artifact_failures, sut_result_envelope_failures,
 )
 from .corpus import _CorpusSnapshot, fixture_check_name, loaded_pairing_failures, prepared_inputs
@@ -170,13 +171,9 @@ def _compare_sut_results(snapshot: _CorpusSnapshot, sut_results_path: Path) -> d
     if sut_results.get("profile") != PROFILE:
         fatal_errors.append(f"sut_results.profile: expected {PROFILE} actual {sut_results.get('profile')}")
 
-    sut_corpus = sut_results.get("corpus", {})
-    if not isinstance(sut_corpus, dict):
-        fatal_errors.append("sut_results.corpus: expected object")
-        sut_corpus = {}
-    if sut_corpus.get("profile") != PROFILE:
-        fatal_errors.append(f"sut_results.corpus.profile: expected {PROFILE} actual {sut_corpus.get('profile')}")
-    if not digest_descriptors_match(sut_corpus.get("digest"), digest):
+    sut_corpus = sut_results.get("corpus")
+    fatal_errors.extend(_sut_corpus_profile_failures(sut_corpus))
+    if not isinstance(sut_corpus, dict) or not digest_descriptors_match(sut_corpus.get("digest"), digest):
         fatal_errors.append("sut_results.corpus.digest: does not match current corpus digest")
 
     sut_implementation = sut_results.get("implementation")
@@ -200,9 +197,10 @@ def _compare_sut_results(snapshot: _CorpusSnapshot, sut_results_path: Path) -> d
     fatal_errors.extend(selection_errors)
     # Metadata errors still permit per-case diagnostics when the comparison
     # basis is known. They always fail the overall report.
-    metadata_errors = sut_result_envelope_failures(sut_results)
+    # During scoring, report malformed row fields on their own cases.
+    metadata_errors = sut_result_envelope_failures(sut_results, include_rows=bool(invalid or fatal_errors))
     if invalid or fatal_errors:
-        return stopped_comparison(fatal_errors + metadata_errors)
+        return stopped_comparison(list(dict.fromkeys(fatal_errors + metadata_errors)))
     default_artifact_mode = normalized_sut_results["default_artifact_mode"]
 
     cases: list[dict[str, Any]] = []
@@ -253,21 +251,11 @@ def _compare_sut_results(snapshot: _CorpusSnapshot, sut_results_path: Path) -> d
                 )
             )
 
-            raw_checks = result.get("checks", [])
-            if raw_checks is None:
-                raw_checks = []
-            if not isinstance(raw_checks, list):
-                failures.append("checks: expected array")
-                raw_checks = []
+            named_checks, row_errors = _sut_row_fields(result)
+            failures.extend(row_errors)
             check_results: dict[str, dict[str, Any]] = {}
-            for check_index, check in enumerate(raw_checks):
-                if not isinstance(check, dict):
-                    failures.append(f"checks[{check_index}]: expected object")
-                    continue
-                check_name = check.get("name")
-                if not isinstance(check_name, str) or not check_name:
-                    failures.append(f"checks[{check_index}].name: expected non-empty string")
-                    continue
+            for check_index, check in named_checks:
+                check_name = check["name"]
                 if check_name in check_results:
                     failures.append(f"checks[{check_index}].name: duplicate check name {check_name}")
                     continue
@@ -277,7 +265,7 @@ def _compare_sut_results(snapshot: _CorpusSnapshot, sut_results_path: Path) -> d
                 if actual_check is None:
                     failures.append(f"check {check['name']}: missing")
                     continue
-                if actual_check.get("pass") is not True:
+                if actual_check.get("pass") is False:
                     failures.append(f"check {check['name']}: expected pass")
             failures.extend(sut_result_artifact_failures(result, expected["required_artifacts"]))
             if artifact_mode == SUT_ARTIFACT_MODE_GENERATED:
@@ -305,8 +293,15 @@ def _compare_sut_results(snapshot: _CorpusSnapshot, sut_results_path: Path) -> d
             binding_result = seams.evaluate_request_binding(expected["case"], sut_result=result)
         if read_errors:
             return stopped_comparison([f"sut_results.{expected['case_id']}.{error}" for error in read_errors])
-        if binding_result is not None:
-            failures.extend("request_binding: " + failure for failure in binding_result["failures"])
+        binding_failures = binding_result["failures"] if binding_result is not None else []
+        # A binding assessment can stop at an earlier input error. Check the
+        # reference even then, unless the assessment already reported it.
+        if result is not None and not (review and review.manifest_error in binding_failures):
+            failures.extend(_request_binding_ref_failures(result))
+        if binding_failures:
+            # Preserve the full assessment, but list a shared input error once per case.
+            reported = set(failures)
+            failures.extend("request_binding: " + error for error in binding_failures if error not in reported)
         cases.append(
             {
                 "case_id": expected["case_id"],

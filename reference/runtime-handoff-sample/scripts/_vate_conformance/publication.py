@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import vate_inputs as _inputs
-from .json_codec import SHA256_HEX_RE, digest_descriptor, digest_descriptors_match, try_parse_time
+from .json_codec import SHA256_HEX_RE, digest_descriptor, digest_descriptors_match
 from .contracts import PROFILE
 from .artifact_access import (
     BUNDLE_VERIFICATION_VERSION, CONFORMANCE_REPORT_VERSION, CORPUS_INDEX_FILENAME,
@@ -33,6 +33,7 @@ from .corpus import (
 from .fixtures import make_corpus_index
 from .comparison import _compare_sut_results, _run_corpus
 from .bundle import (
+    _PROOF_FORMATS, _PROOF_TARGETS, _PUBLICATION_IMMUTABILITY, _validate_nonblank_args,
     bundle_verification_contract_failures, make_implementation_report, verify_report_bundle,
 )
 
@@ -58,66 +59,81 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
         stream.write(payload)
 
 
+def _add_text_argument(parser: argparse.ArgumentParser, option: str, **kwargs: Any) -> None:
+    # argparse keeps only the last occurrence. Validate each one before storage.
+    def nonblank(value: str) -> str:
+        if not value.strip():
+            parser.error(f"{option} must be a non-blank string")
+        return value
+
+    parser.add_argument(option, type=nonblank, **kwargs)
+
+
 def add_implementation_report_args(parser: argparse.ArgumentParser, *, include_identity: bool) -> None:
-    parser.add_argument("--implementation-report", help="optional path to write an implementation report")
-    parser.add_argument("--implementation-report-uri", help="durable URI where the implementation report will be published")
-    parser.add_argument("--publication-controlled-origin", help="origin or repository namespace controlled by the implementer")
-    parser.add_argument("--publication-published-at", help="publication timestamp for the implementation report")
-    parser.add_argument(
-        "--publication-immutability",
-        choices=["content_addressed", "release_asset", "git_commit", "versioned_url", "mutable_url"],
+    _add_text_argument(parser, "--implementation-report", help="optional path to write an implementation report")
+    _add_text_argument(parser, "--implementation-report-uri",
+                       help="durable URI where the implementation report will be published")
+    _add_text_argument(parser, "--publication-controlled-origin",
+                       help="origin or repository namespace controlled by the implementer")
+    _add_text_argument(parser, "--publication-published-at", help="publication timestamp for the implementation report")
+    _add_text_argument(
+        parser, "--publication-immutability",
+        choices=_PUBLICATION_IMMUTABILITY,
         help="immutability level of the published implementation report URI",
     )
-    parser.add_argument(
-        "--proof-format",
-        choices=["detached_jws", "signed_git_tag", "sigstore_bundle", "other"],
+    _add_text_argument(
+        parser, "--proof-format",
+        choices=_PROOF_FORMATS,
         help="optional external proof format for the report or release bundle",
     )
-    parser.add_argument("--proof-uri", help="URI of an optional external proof artifact")
-    parser.add_argument("--proof-key-ref", help="key or identity reference for the optional external proof")
-    parser.add_argument(
-        "--proof-covered-artifact",
-        choices=["implementation_report", "conformance_report", "sut_results", "release_bundle"],
+    _add_text_argument(parser, "--proof-uri", help="URI of an optional external proof artifact")
+    _add_text_argument(parser, "--proof-key-ref", help="key or identity reference for the optional external proof")
+    _add_text_argument(
+        parser, "--proof-covered-artifact",
+        choices=_PROOF_TARGETS,
         help="artifact covered by the optional external proof",
     )
-    parser.add_argument("--conformance-report-uri")
+    _add_text_argument(parser, "--conformance-report-uri")
     if include_identity:
-        parser.add_argument("--implementation-name", default="VATE reference artifact checker")
-        parser.add_argument("--implementation-type", default="reference-artifact-checker")
-        parser.add_argument("--implementation-version", default="0.2")
-        parser.add_argument("--implementation-language", default="Python 3 standard library")
-        parser.add_argument("--implementation-repo")
-        parser.add_argument("--implementation-commit")
-        parser.add_argument("--environment")
+        _add_text_argument(parser, "--implementation-name", default="VATE reference artifact checker")
+        _add_text_argument(parser, "--implementation-type", default="reference-artifact-checker")
+        _add_text_argument(parser, "--implementation-version", default="0.2")
+        _add_text_argument(parser, "--implementation-language", default="Python 3 standard library")
+        _add_text_argument(parser, "--implementation-repo")
+        _add_text_argument(parser, "--implementation-commit")
+        _add_text_argument(parser, "--environment")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Check VATE AL2 v0.3 fixture artifacts or compare external SUT results")
     subparsers = parser.add_subparsers(dest="command", required=True)
     run = subparsers.add_parser("run", help="check repository fixture artifacts with the reference runner")
-    run.add_argument("--corpus-root", required=True, help="corpus root containing cases/")
-    run.add_argument("--report", required=True, help="path to write the machine-readable report")
+    _add_text_argument(run, "--corpus-root", required=True, help="corpus root containing cases/")
+    _add_text_argument(run, "--report", required=True, help="path to write the machine-readable report")
     add_implementation_report_args(run, include_identity=True)
     index = subparsers.add_parser("index", help="write a language-neutral corpus index")
-    index.add_argument("--corpus-root", required=True, help="corpus root containing cases/")
-    index.add_argument("--out", required=True, help="path to write the corpus index")
+    _add_text_argument(index, "--corpus-root", required=True, help="corpus root containing cases/")
+    _add_text_argument(index, "--out", required=True, help="path to write the corpus index")
     compare = subparsers.add_parser("compare", help="compare external SUT results against a corpus snapshot")
-    compare.add_argument("--corpus-root", required=True, help="corpus root containing cases/")
-    compare.add_argument("--sut-results", required=True, help="path to SUT result JSON")
-    compare.add_argument("--report", required=True, help="path to write the comparison report")
+    _add_text_argument(compare, "--corpus-root", required=True, help="corpus root containing cases/")
+    _add_text_argument(compare, "--sut-results", required=True, help="path to SUT result JSON")
+    _add_text_argument(compare, "--report", required=True, help="path to write the comparison report")
     add_implementation_report_args(compare, include_identity=False)
     verify_bundle = subparsers.add_parser("verify-bundle", help="verify a report bundle digest chain")
-    verify_bundle.add_argument("--corpus-root", required=True, help="corpus root containing corpus.json and cases/")
-    verify_bundle.add_argument("--sut-results", help="optional SUT result JSON for external comparison bundles")
-    verify_bundle.add_argument("--conformance-report", required=True, help="path to the conformance report JSON")
-    verify_bundle.add_argument("--implementation-report", required=True, help="path to the implementation report JSON")
-    verify_bundle.add_argument("--report", required=True, help="path to write the bundle verification report")
+    _add_text_argument(verify_bundle, "--corpus-root", required=True, help="corpus root containing corpus.json and cases/")
+    _add_text_argument(verify_bundle, "--sut-results", help="optional SUT result JSON for external comparison bundles")
+    _add_text_argument(verify_bundle, "--conformance-report", required=True, help="path to the conformance report JSON")
+    _add_text_argument(verify_bundle, "--implementation-report", required=True,
+                       help="path to the implementation report JSON")
+    _add_text_argument(verify_bundle, "--report", required=True, help="path to write the bundle verification report")
     return parser.parse_args()
 
 
 def validate_args(args: argparse.Namespace) -> None:
-    if getattr(args, "publication_published_at", None) and try_parse_time(args.publication_published_at) is None:
-        raise SystemExit("--publication-published-at must be a valid date-time")
+    try:
+        _validate_nonblank_args(args, cli=True)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
 
     publication_metadata_args = [
         getattr(args, "publication_controlled_origin", None),

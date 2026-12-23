@@ -283,7 +283,14 @@ def semantic_projection_failures(
 def json_value_equal(left: Any, right: Any, *, equivalent_numbers: bool = False) -> bool:
     """Compare JSON structure without Python's boolean/number coercion."""
     if equivalent_numbers and type(left) in (int, float) and type(right) in (int, float):
-        return left == right
+        if type(left) is int and type(right) is int:
+            return left == right
+        if type(left) is float and type(right) is float:
+            return math.isfinite(left) and math.isfinite(right) and left == right
+        # Compare the decimal spelling emitted for JSON, without rounding the
+        # integer to binary64 or applying the ambient Decimal precision.
+        floating, integer = (left, right) if type(left) is float else (right, left)
+        return math.isfinite(floating) and Decimal(str(floating)) == integer
     if type(left) is not type(right):
         return False
     if isinstance(left, dict):

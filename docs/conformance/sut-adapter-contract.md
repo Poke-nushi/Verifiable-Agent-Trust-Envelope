@@ -43,12 +43,14 @@ Required top-level fields:
 - `generated_at` - a valid RFC3339 date-time. The current runner accepts zero
   through six fractional-second digits and rejects higher precision rather than
   rounding or truncating it.
-- optional `artifact_mode` - `corpus-fixture-validation` by default, or
-  `generated-receipts` when the SUT also submits its own receipt bytes
 - `implementation` - an object with non-empty `name`, `type`, `version`, and
   `language` fields
-- `corpus.digest`
+- `corpus` - an object with both `corpus.profile` (currently
+  `VATE-AL2-Verifier-Admission-v0.3`) and `corpus.digest`
 - `results`
+
+The optional top-level `artifact_mode` defaults to `corpus-fixture-validation`.
+Use `generated-receipts` when the SUT also submits its own receipt bytes.
 
 Historical `vate-sut-results-2026-07` artifacts must be validated with their
 recorded v0.3.2 tag or commit and schema. The current schema intentionally
@@ -59,11 +61,11 @@ Each result entry represents one corpus case:
 
 - `case_id`
 - `status` - `completed`, `skipped`, or `error`
-- `outcome` - the verifier's observed outcome
-- `should_execute` - whether the verifier result permits immediate execution
-- `reason_codes` - the verifier's machine-readable reason codes in order; the
-  comparison report derives `actual_primary_reason_code` from the first
-  non-terminal code
+- `outcome` - a non-empty string recording the verifier's observed outcome
+- `should_execute` - a boolean indicating whether the verifier permits immediate execution
+- `reason_codes` - an ordered array of non-empty strings. Supply `[]` when
+  there are no codes. The comparison report derives `actual_primary_reason_code`
+  from the first non-terminal code.
 - optional `checks` - case-specific check names with `pass: true` when the expected check was satisfied
 - required `artifacts` for the case's declared or legacy-derived evaluated inputs
 - optional per-case `artifact_mode` override
@@ -240,7 +242,7 @@ Receipt artifact references require:
 
 The runner first requires the case's context facts to agree with its admission
 records under the [context-to-receipt correspondence rules](corpus-format.md#al2-context-to-receipt-correspondence).
-This applies to `run`, `compare`, and `verify-bundle`, including cases with
+This applies to `index`, `run`, `compare`, and `verify-bundle`, including cases with
 explicit `sut_inputs`. Matching artifact digests alone does not satisfy these
 relationships. The check does not add expected receipts to the SUT's inputs or
 establish that the SUT performed the recorded observations.

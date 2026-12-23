@@ -19,6 +19,23 @@ This file records dated public changes to the discussion draft.
 
 ### Reference runner
 
+- Blank CLI arguments now stop the runner before it reads corpus files or
+  prepares report files. The runner preserves whitespace around nonblank
+  values.
+- Linkage fixtures and generated receipts now check reason ordering
+  against the admission decision. In cases without `sut_inputs`, the
+  [context and submitted references](docs/conformance/corpus-format.md#profile-specific-checks)
+  must select the same evidence type. Freshness comparisons retain
+  microsecond precision even across centuries.
+- When comparing an integer with a floating-point value, the runner
+  uses the decimal representation it writes to JSON. The digest basis
+  stays the same.
+- `compare` now rejects a missing `reason_codes` field even when the
+  expected array is empty.
+- [Bundle verification](docs/conformance/report-integrity.md#rechecking-a-saved-comparison)
+  now checks the submitted corpus profile, required and optional result fields,
+  publication and proof references, and per-case modes in both reports.
+  Supply `--sut-results` whenever either report records comparison modes.
 - The runner checks the admission receipt and effective request against
   the post-execution record before reporting linkage success. A linkage
   case needs at least one [check](docs/conformance/corpus-format.md#linkage-checks).
@@ -74,7 +91,7 @@ This file records dated public changes to the discussion draft.
 The [validation instructions](reference/runtime-handoff-sample/VALIDATION.md)
 explain how to identify your copy. The updated package has
 `SOURCE-MANIFEST.json` SHA-256
-`c0c1ef8fabbe0acd4ae6e4d3250002918c28c84870d4656cd520e8a4a6e409d9`.
+`9e6390577dd0d90e1c43d3bf24ca819f3e70d99b465b4da0ad2f92ace87a4e74`.
 On macOS with Python 3.14, the source inventory check, 118 tests across
 four suites, six synthetic histories and replay after moving the saved
 evidence passed for this package. The November 18 results below apply

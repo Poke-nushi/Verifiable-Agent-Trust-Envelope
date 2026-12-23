@@ -90,7 +90,8 @@ For external SUT comparison bundles, `verify-bundle` checks:
   expected and actual projections with an empty `failures` array, while failed
   cases must carry at least one failure; primary reason codes are derived from
   their corresponding reason-code arrays
-- the SUT result corpus digest against the recomputed corpus
+- the SUT result's `corpus.profile` against the active profile and its
+  `corpus.digest` against the recomputed corpus
 - the conformance report SUT result digest against the supplied SUT result file
 - the implementation report's `name`, `type`, `version`, `language`, and copied
   optional `source`, `commit`, and `environment` against the submitted SUT
@@ -109,7 +110,11 @@ For external SUT comparison bundles, `verify-bundle` checks:
 - for `generated-receipts` cases, the local generated receipt digests, bounded
   receipt semantics, and post-execution linkage
 
-For reference-run bundles without a SUT result file, omit `--sut-results`.
+For a reference run, omit `--sut-results`. The conformance report omits
+`sut_results`, the implementation report omits `artifact_mode_counts`,
+and neither report includes per-case `artifact_mode` fields. If any of
+these fields appear, `verify-bundle` requires `--sut-results`.
+
 The command still verifies the corpus, complete canonical case coverage,
 summary arithmetic, conformance report, and implementation report chain.
 An internally consistent conformance report may contain failed cases and still
@@ -167,11 +172,17 @@ Recover the original case files before trying to reproduce that result.
 
 For a `corpus.linkage.<case_id>` failure, read the diagnostic and
 inspect the original case and receipts. A missing `linkage_checks`
-list can invalidate the case even when the receipts agree. If the
+list can invalidate the case even when the receipts agree. Check the
+admission receipt's reason order against its own decision. If the
 case lists checks but omits the effective request hash comparison,
 an earlier runner could report a match despite different hashes.
 Neither finding alone establishes that a saved file changed or that
 the submitter made an error.
+
+For an `al2_context.<case_id>.correspondence` failure in a case without
+`sut_inputs`, compare the [evidence type selected by the check](corpus-format.md#al2-context-to-receipt-correspondence)
+with the type selected by the context's `source`. A digest match can
+identify the exact context file even when the two selections disagree.
 
 A `corpus.fixture.<case_id>` failure identifies an unusable comparison
 input in an admission case. Even if a case file is missing, the runner
@@ -195,10 +206,27 @@ check the file and the reader limit. Without a readable submission and
 a `results` array, the runner cannot tell which purchase rows are missing.
 If one row is missing from a readable list, it can still check the others.
 
-If `sut_results.envelope` fails, inspect the submitted timestamp and
-implementation fields. An invalid value can fail this check even when
-the saved files are unchanged. Look for the original error in the
-conformance report's `fatal_errors`.
+If `sut_results.envelope` fails, follow the reported field path. The
+runner checks the submitted timestamp, implementation identity, corpus
+profile and the shape of supplied artifact references. Each row needs
+`status`, `outcome`, `should_execute` and `reason_codes` in the
+[SUT result format](sut-adapter-contract.md#sut-result-shape). A row
+with status `skipped` or `error` can record a failed comparison in an
+intact bundle.
+
+Top-level and per-row `limitations` must be arrays of nonempty strings when present.
+Omit `checks` or supply an array. Each entry needs a nonempty `name`,
+a boolean `pass` and, if present, nonempty string `details`. An extra
+check may report `false`. Only `compare` grades the required checks.
+
+For `implementation_report.envelope`, check the optional `publication`
+object and [proof references](#optional-proof-references) against the
+[implementation report schema](../../schemas/implementation-report.schema.json).
+The runner also applies its RFC 3339 timestamp rules to
+`publication.published_at`, allowing zero to six fractional digits.
+In a comparison, every entry in `cases` and `case_results` needs an
+`artifact_mode`. Older files can fail these checks even when their
+digests still match.
 
 Earlier versions could issue scores for duplicate or unknown result
 rows, an invalid default mode, or a mismatched version, profile or
@@ -335,6 +363,11 @@ original runner and input files with historical reports that exceed
 these limits. Trimming an extension can change the digest.
 
 ## Saving Reports
+
+Omit unused CLI options. An empty or whitespace-only string stops the
+command before it prepares files. The runner preserves surrounding
+whitespace in other values. Strings in exchanged JSON follow the schema's
+length rules.
 
 Choose a fresh directory outside the corpus and submission directories.
 For repeat runs, use an empty file or an earlier output of the same kind

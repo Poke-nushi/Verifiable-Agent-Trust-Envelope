@@ -1,6 +1,7 @@
 """Open digest descriptors bind alg/value; their containing bytes stay bound."""
 import argparse
 import copy
+from decimal import localcontext
 import json
 from pathlib import Path
 import shutil
@@ -53,6 +54,25 @@ class DigestIdentityTests(unittest.TestCase):
         self.assertFalse(report.get("fatal_errors"), report.get("fatal_errors"))
         self.assertEqual(report["summary"]["failed"], 0, report)
 
+    def test_json_number_comparison_uses_the_serialized_decimal_in_both_directions(self):
+        floating = 1.0000000000000001e+18
+        with localcontext() as context:
+            context.prec = 2
+            for left, right, match in (
+                (1000000000000000100, floating, True), (1000000000000000128, floating, False),
+                (10**400, 10**400, True), (10**400, 10**400 + 1, False),
+                (-0.0, 0, True), (-0.0, 0.0, True), (1, True, False), (False, 0.0, False),
+                (1.25, 1.25, True), (1.25, 1.5, False), (1.25, 1, False),
+                (float("nan"), float("nan"), False), (float("nan"), 0, False),
+                (float("inf"), float("inf"), False), (float("-inf"), 0, False),
+            ):
+                with self.subTest(left=left, right=right):
+                    self.assertIs(runner.json_value_equal(left, right, equivalent_numbers=True), match)
+                    self.assertIs(runner.json_semantic_equal({"n": [right]}, {"n": [left]}), match)
+        self.assertFalse(runner.json_value_equal(1, 1.0))
+        self.assertFalse(runner.json_value_equal(0, -0.0))
+        self.assertFalse(runner.json_value_equal(1, True))
+
     def test_descriptor_identity_validates_both_sides(self):
         expected = {"alg": "sha-256", "value": "a" * 64}
         annotated = {**expected, "note": {"revision": 1, "reviewed": False}}
@@ -90,6 +110,16 @@ class DigestIdentityTests(unittest.TestCase):
         write(self.sut_path, self.sut)
         self.assertGreater(runner.verify_report_bundle(
             CORPUS, self.conf_path, self.impl_path, self.sut_path)["summary"]["failed"], 0)
+
+    def test_duplicate_context_binding_fails_comparison_but_preserves_a_valid_failure_record(self):
+        bindings = context(self.sut)["context_bindings"]
+        bindings.append(copy.deepcopy(bindings[0]))
+        write(self.sut_path, self.sut)
+        report = runner.compare_sut_results(CORPUS, self.sut_path)
+        self.assertEqual(report["summary"]["failed"], 1)
+        self.assertIn("duplicate logical binding key", str(report["cases"]))
+        bundle = self.bundle(report, self.implementation(report))
+        self.assertEqual([c["name"] for c in bundle["checks"] if not c["pass"]], [])
 
     def test_compare_rejects_wrong_or_malformed_open_descriptors(self):
         targets = (

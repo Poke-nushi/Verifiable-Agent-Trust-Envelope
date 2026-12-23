@@ -534,7 +534,7 @@ contract, not as optional comments.
 
 ### AL2 Context-to-Receipt Correspondence
 
-For cases declaring `al2_context_checks`, `run`, `compare`, and `verify-bundle`
+For cases declaring `al2_context_checks`, `index`, `run`, `compare`, and `verify-bundle`
 MUST also check the context facts against the case's admission records. The
 admission receipt MUST be available. If an admission request is declared, its
 request id, transaction id, action, input hash, principal, actor, and runtime
@@ -549,6 +549,14 @@ selection MUST fail; array order MUST NOT choose an entry. Multiple evidence
 entries of the selected type require a separate explicit selection contract.
 Other evidence entries and permitted annotations remain available.
 
+Without `sut_inputs`, the context must select the same evidence type for
+the receipt check and the submitted `context_bindings`. For example,
+`source: "status_bundle"` conflicts with a runtime binding or a request/nonce
+replay check. Cases with `sut_inputs` use their declared input roles.
+
+- Freshness includes both endpoints, from `source_issued_at` through
+  `max_age_seconds` later. A check one microsecond beyond that interval
+  fails the freshness test.
 - A runtime binding's `actual` MUST equal the receipt's `subject.runtime`,
   including for an expected mismatch. `expected` remains the fixture's declared
   permit-bound runtime; this check does not authenticate that declaration.
@@ -606,6 +614,11 @@ case can omit `linkage_checks`. If present, the array must contain at
 least one check and the same comparison rules apply. An admission case
 still reports the admission decision and its reasons.
 
+In linkage fixtures and generated admissions, the runner checks
+`decision.reason_codes` against the admission's own `decision.outcome`.
+Codes must be unique. `POLICY_MATCH` can only end an `allow` list.
+`FAIL_CLOSED` can only end a `deny` list after a primary reason.
+
 - `transaction_id`, `runtime`, `effective_request_hash`, and `path_match`
   require `admission_path`, `post_execution_path`, and `expect_match`
 - `admission_digest` requires `post_execution_path` and `expect_match`; the
@@ -629,10 +642,20 @@ digits. A missing or malformed hash cannot establish a match or an expected
 mismatch. An admission digest selector may name an alias or a path to the
 same admission object. The manifest still hashes each file's raw bytes.
 
+A successful execution can still have a linkage mismatch, as in RCL-006.
 For cases expecting [linkage success](../reason-codes.md), specify
 `admission_digest` and `effective_request_hash` with `expect_match: true`.
-Repository checks require both in shipped success cases. In a custom case
-the runner checks an omitted relation directly before reporting success.
+Shipped cases that expect all linkage checks to pass also need positive
+checks for `transaction_id`, `runtime` and `admission_time_window`.
+The same five checks are required for shipped admission cases with
+`expected.should_execute: true` and a `post_execution_receipt`.
+
+For both groups, include `effective_constraints` when the admission sets
+`max_amount`. The current profile checks the aggregate amount against
+that cap. It does not compare `target_resource`.
+
+In a custom case the runner checks an omitted admission digest or
+effective request hash directly before reporting success.
 It warns once per case on standard error when that comparison succeeds.
 For `allow` or `attenuate`, a `path_match` on the exact request hash fields
 counts as an explicit comparison and retains its generic mismatch reason.
@@ -686,6 +709,7 @@ post-execution receipt claiming `allow` or `attenuate`.
 
 For `max_amount`, `effective_constraints` checks aggregate
 `post_execution.result.side_effects[].amount` values in the admitted currency.
+The aggregate may fall below the cap, including for partial fulfillment.
 Two side effects that are individually below the cap can still fail if their
 sum exceeds it. With a USD 25 cap, USD 20 plus USD 10 demonstrates an
 excess. USD 20 plus an unreadable amount leaves the comparison unresolved.
