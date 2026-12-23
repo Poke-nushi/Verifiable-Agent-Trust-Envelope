@@ -11,7 +11,7 @@ from .json_codec import (
     JsonDepthError, digest_descriptor, digest_descriptor_failures, digest_descriptors_match,
     get_path, sha256_bytes, try_parse_time,
 )
-from .contracts import is_string_enum
+from .contracts import PROFILE, is_string_enum
 from .receipt_rules import actual_reason_codes, primary_reason_code
 from .artifact_access import (
     _CaseReview, _SourceFailure, case_artifacts, record_read_error, usable_path_text,
@@ -295,10 +295,8 @@ def sut_artifact_ref_failures(value: Any, label: str, *, require_media_type: boo
     if not isinstance(uri, str) or not uri:
         failures.append(f"{label}.uri: expected non-empty string")
     media_type = value.get("media_type")
-    if require_media_type and (not isinstance(media_type, str) or not media_type):
+    if (require_media_type or "media_type" in value) and (not isinstance(media_type, str) or not media_type):
         failures.append(f"{label}.media_type: expected non-empty string")
-    elif media_type is not None and not isinstance(media_type, str):
-        failures.append(f"{label}.media_type: expected string when present")
     failures.extend(digest_descriptor_failures(value.get("digest"), f"{label}.digest"))
     return failures
 
@@ -317,7 +315,9 @@ def sut_artifact_digest_match_failures(value: Any, label: str, expected_digest: 
     return []
 
 
-def sut_verification_context_failures(value: Any, label: str) -> list[str]:
+def sut_verification_context_failures(
+    value: Any, label: str, *, check_duplicates: bool = True,
+) -> list[str]:
     failures = sut_artifact_ref_failures(value, label, require_media_type=False)
     if not isinstance(value, dict):
         return failures
@@ -341,7 +341,7 @@ def sut_verification_context_failures(value: Any, label: str) -> list[str]:
                 binding_label,
             )
             failures.extend(shape_failures)
-            if key is None:
+            if key is None or not check_duplicates:
                 continue
             first_index = seen_binding_keys.get(key)
             if first_index is not None:
@@ -547,18 +547,65 @@ def artifact_entries_by_logical_key(
     return available, duplicate_keys, failures
 
 
+def _receipt_ref_shape_failures(ref: Any, label: str) -> list[str]:
+    failures = sut_artifact_ref_failures(ref, label, require_media_type=True)
+    if isinstance(ref, dict) and "local_path" in ref:
+        failures.extend(non_empty_string_failure(ref["local_path"], f"{label}.local_path"))
+    return failures
+
+
 def sut_receipt_ref_failures(artifacts: Any, required: dict[str, Any]) -> list[str]:
     name = required["name"]
     label = f"artifacts.{name}"
     if not isinstance(artifacts, dict) or name not in artifacts:
         return [f"{label}: required for this case"]
     ref = artifacts[name]
-    return (sut_artifact_ref_failures(ref, label, require_media_type=True)
+    return (_receipt_ref_shape_failures(ref, label)
             + sut_artifact_digest_match_failures(ref, label, required.get("expected_digest")))
 
 
+def _artifact_ref_failures(
+    artifacts: Any, *, comparing: bool, authoritative_inputs: bool = False,
+) -> list[str]:
+    """Check supplied references. Duplicate binding keys affect grading only."""
+    if not isinstance(artifacts, dict):
+        return ["artifacts: expected object"]
+    failures = []
+    # The schema closes the object only when input_artifacts is present.
+    # Scoring also rejects legacy fields when the case required that array.
+    if comparing and not authoritative_inputs and "input_artifacts" in artifacts:
+        failures.append(
+            "artifacts.input_artifacts: not allowed when the case does not declare authoritative sut_inputs"
+        )
+    elif authoritative_inputs or "input_artifacts" in artifacts:
+        condition = ("the case declares authoritative sut_inputs" if authoritative_inputs
+                     else "input_artifacts is present")
+        for key in sorted(set(artifacts) - {"input_artifacts"}):
+            failures.append(f"artifacts.{key}: not allowed when {condition}")
+    for name in ("admission_receipt", "post_execution_receipt"):
+        if name in artifacts:
+            failures.extend(_receipt_ref_shape_failures(artifacts[name], f"artifacts.{name}"))
+    for name in ("input_artifacts", "verification_context", "proof_artifacts"):
+        if name not in artifacts:
+            continue
+        entries = artifacts[name]
+        if not isinstance(entries, list):
+            failures.append(f"artifacts.{name}: expected array when present")
+            continue
+        if name == "input_artifacts" and not entries:
+            failures.append("artifacts.input_artifacts: required non-empty array")
+        for index, entry in enumerate(entries):
+            label = f"artifacts.{name}[{index}]"
+            if name == "input_artifacts":
+                failures.extend(sut_input_artifact_failures(entry, label))
+            elif name == "verification_context":
+                failures.extend(sut_verification_context_failures(entry, label, check_duplicates=comparing))
+            else:
+                failures.extend(sut_proof_artifact_failures(entry, label))
+    return failures
+
+
 def sut_result_artifact_failures(result: dict[str, Any], requirements: dict[str, Any]) -> list[str]:
-    failures: list[str] = []
     required_inputs = [
         item for item in requirements.get("input_artifacts", [])
         if isinstance(item, dict)
@@ -578,39 +625,24 @@ def sut_result_artifact_failures(result: dict[str, Any], requirements: dict[str,
         if isinstance(proof, dict)
     ]
     artifacts = result.get("artifacts")
-    if (
-        not required_inputs
-        and isinstance(artifacts, dict)
-        and "input_artifacts" in artifacts
-    ):
-        failures.append(
-            "artifacts.input_artifacts: not allowed when the case does not declare authoritative sut_inputs"
-        )
-    if not required_inputs and not required_receipts and not required_contexts and not required_proofs:
-        return failures
+    if "artifacts" not in result and not (required_inputs or required_receipts or required_contexts or required_proofs):
+        return []
 
     if not isinstance(artifacts, dict):
         return ["artifacts: expected object with required artifact references"]
+    failures = _artifact_ref_failures(artifacts, comparing=True, authoritative_inputs=bool(required_inputs))
 
     if required_inputs:
-        for key in sorted(set(artifacts) - {"input_artifacts"}):
-            failures.append(
-                f"artifacts.{key}: not allowed when the case declares authoritative sut_inputs"
-            )
-
         raw_inputs = artifacts.get("input_artifacts")
-        if not isinstance(raw_inputs, list) or not raw_inputs:
+        if "input_artifacts" not in artifacts:
             failures.append("artifacts.input_artifacts: required non-empty array for this case")
+        if not isinstance(raw_inputs, list):
             raw_inputs = []
-        elif not all(isinstance(item, dict) for item in raw_inputs):
-            failures.append("artifacts.input_artifacts: expected array of objects")
-            raw_inputs = [item for item in raw_inputs if isinstance(item, dict)]
 
         actual_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         duplicate_keys: set[tuple[str, str]] = set()
         for index, item in enumerate(raw_inputs):
             label = f"artifacts.input_artifacts[{index}]"
-            failures.extend(sut_input_artifact_failures(item, label))
             if not isinstance(item, dict):
                 continue
             case_artifact = item.get("case_artifact")
@@ -672,25 +704,20 @@ def sut_result_artifact_failures(result: dict[str, Any], requirements: dict[str,
                 f"unexpected case_artifact={case_artifact} role={role}"
             )
 
+    # _artifact_ref_failures already checked the shape of every supplied
+    # receipt. Only presence and the case-specific digest remain here.
     for required_receipt in required_receipts:
-        failures.extend(sut_receipt_ref_failures(artifacts, required_receipt))
+        name = required_receipt["name"]
+        if name not in artifacts:
+            failures.append(f"artifacts.{name}: required for this case")
+        else:
+            failures.extend(sut_artifact_digest_match_failures(
+                artifacts[name], f"artifacts.{name}", required_receipt.get("expected_digest")))
 
     raw_contexts = artifacts.get("verification_context", [])
-    if required_contexts:
-        if not isinstance(raw_contexts, list) or not raw_contexts:
-            failures.append("artifacts.verification_context: required non-empty array for this case")
-            raw_contexts = []
-        elif not all(isinstance(context, dict) for context in raw_contexts):
-            failures.append("artifacts.verification_context: expected array of objects")
-            raw_contexts = [context for context in raw_contexts if isinstance(context, dict)]
-        for index, context in enumerate(raw_contexts):
-            failures.extend(
-                sut_verification_context_failures(
-                    context,
-                    f"artifacts.verification_context[{index}]",
-                )
-            )
-
+    if required_contexts and isinstance(raw_contexts, list) and not raw_contexts:
+        failures.append("artifacts.verification_context: required non-empty array for this case")
+    elif isinstance(raw_contexts, list):
         available_contexts, duplicate_context_keys, duplicate_context_failures = artifact_entries_by_logical_key(
             raw_contexts,
             "artifacts.verification_context",
@@ -725,39 +752,11 @@ def sut_result_artifact_failures(result: dict[str, Any], requirements: dict[str,
                     f"artifacts.verification_context case_artifact={key[0]} kind={key[1]}.context_bindings",
                 )
             )
-    elif raw_contexts is not None:
-        if not isinstance(raw_contexts, list):
-            failures.append("artifacts.verification_context: expected array when present")
-        else:
-            for index, context in enumerate(raw_contexts):
-                failures.extend(
-                    sut_verification_context_failures(
-                        context,
-                        f"artifacts.verification_context[{index}]",
-                    )
-                )
-            _, _, duplicate_context_failures = artifact_entries_by_logical_key(
-                raw_contexts,
-                "artifacts.verification_context",
-            )
-            failures.extend(duplicate_context_failures)
 
     raw_proofs = artifacts.get("proof_artifacts", [])
-    if required_proofs:
-        if not isinstance(raw_proofs, list) or not raw_proofs:
-            failures.append("artifacts.proof_artifacts: required non-empty array for this case")
-            raw_proofs = []
-        elif not all(isinstance(proof, dict) for proof in raw_proofs):
-            failures.append("artifacts.proof_artifacts: expected array of objects")
-            raw_proofs = [proof for proof in raw_proofs if isinstance(proof, dict)]
-        for index, proof in enumerate(raw_proofs):
-            failures.extend(
-                sut_proof_artifact_failures(
-                    proof,
-                    f"artifacts.proof_artifacts[{index}]",
-                )
-            )
-
+    if required_proofs and isinstance(raw_proofs, list) and not raw_proofs:
+        failures.append("artifacts.proof_artifacts: required non-empty array for this case")
+    elif isinstance(raw_proofs, list):
         available_proofs, duplicate_proof_keys, duplicate_proof_failures = artifact_entries_by_logical_key(
             raw_proofs,
             "artifacts.proof_artifacts",
@@ -781,22 +780,6 @@ def sut_result_artifact_failures(result: dict[str, Any], requirements: dict[str,
                     expected_proof.get("expected_digest"),
                 )
             )
-    elif raw_proofs is not None:
-        if not isinstance(raw_proofs, list):
-            failures.append("artifacts.proof_artifacts: expected array when present")
-        else:
-            for index, proof in enumerate(raw_proofs):
-                failures.extend(
-                    sut_proof_artifact_failures(
-                        proof,
-                        f"artifacts.proof_artifacts[{index}]",
-                    )
-                )
-            _, _, duplicate_proof_failures = artifact_entries_by_logical_key(
-                raw_proofs,
-                "artifacts.proof_artifacts",
-            )
-            failures.extend(duplicate_proof_failures)
 
     return failures
 
@@ -971,13 +954,116 @@ def generated_admission_needs_binding_reader(
             or case is None and "request_binding_artifacts" in result)
 
 
-def sut_result_envelope_failures(sut_results: dict[str, Any]) -> list[str]:
+def non_empty_string_failure(value: Any, label: str) -> list[str]:
+    if isinstance(value, str) and value:
+        return []
+    return [f"{label}: expected non-empty string"]
+
+
+def string_array_contract_failures(value: Any, label: str) -> list[str]:
+    if not isinstance(value, list):
+        return [f"{label}: expected array"]
+    failures: list[str] = []
+    for index, item in enumerate(value):
+        failures.extend(non_empty_string_failure(item, f"{label}[{index}]"))
+    return failures
+
+
+def _request_binding_ref_failures(result: dict[str, Any]) -> list[str]:
+    """Validate the supplied reference without selecting or opening the manifest."""
+    if "request_binding_artifacts" not in result:
+        return []
+    ref = result["request_binding_artifacts"]
+    failures = _receipt_ref_shape_failures(ref, "request_binding_artifacts")
+    media_type = ref.get("media_type") if isinstance(ref, dict) else None
+    if isinstance(media_type, str) and media_type and media_type != "application/json":
+        failures.append("request_binding_artifacts.media_type: expected application/json")
+    return failures
+
+
+def _normalize_sut_answer(
+    result: dict[str, Any], failures: list[str],
+) -> tuple[str, bool | None, list[str]]:
+    """Check the required answer fields before projecting them into a report."""
+    outcome = result.get("outcome")
+    if not isinstance(outcome, str) or not outcome:
+        failures.append("outcome: expected non-empty string")
+        outcome = "missing"
+
+    should_execute = result.get("should_execute")
+    if not isinstance(should_execute, bool):
+        failures.append("should_execute: expected boolean")
+        should_execute = None
+
+    raw_reason_codes = result.get("reason_codes")
+    if not isinstance(raw_reason_codes, list):
+        failures.append("reason_codes: expected array")
+        return outcome, should_execute, []
+    codes = [code for code in raw_reason_codes if isinstance(code, str) and code]
+    if len(codes) != len(raw_reason_codes):
+        failures.append("reason_codes: expected non-empty string entries")
+    return outcome, should_execute, codes
+
+
+def _sut_row_fields(result: dict[str, Any]) -> tuple[list[tuple[int, dict[str, Any]]], list[str]]:
+    """Validate optional limitations and checks. Only compare grades required checks."""
+    failures: list[str] = []
+    if "limitations" in result:
+        failures.extend(string_array_contract_failures(result["limitations"], "limitations"))
+    checks = result.get("checks", [])
+    if not isinstance(checks, list):
+        return [], failures + ["checks: expected array"]
+    named = []
+    for index, check in enumerate(checks):
+        label = f"checks[{index}]"
+        if not isinstance(check, dict):
+            failures.append(f"{label}: expected object")
+            continue
+        name = check.get("name")
+        if isinstance(name, str) and name:
+            named.append((index, check))
+        else:
+            failures.append(f"{label}.name: expected non-empty string")
+        if not isinstance(check.get("pass"), bool):
+            failures.append(f"{label}.pass: expected boolean")
+        if "details" in check:
+            failures.extend(non_empty_string_failure(check["details"], f"{label}.details"))
+    return named, failures
+
+
+def _sut_corpus_profile_failures(corpus: Any) -> list[str]:
+    if not isinstance(corpus, dict):
+        return ["sut_results.corpus: expected object"]
+    if corpus.get("profile") != PROFILE:
+        return [f"sut_results.corpus.profile: expected {PROFILE} actual {corpus.get('profile')}"]
+    return []
+
+
+def sut_result_envelope_failures(sut_results: dict[str, Any], *, include_rows: bool = True) -> list[str]:
     failures: list[str] = []
     if try_parse_time(sut_results.get("generated_at")) is None:
         failures.append("sut_results.generated_at: expected valid RFC3339 date-time")
 
-    if "results" not in sut_results or not isinstance(sut_results.get("results"), list):
+    failures.extend(_sut_corpus_profile_failures(sut_results.get("corpus")))
+    if "limitations" in sut_results:
+        failures.extend(string_array_contract_failures(sut_results["limitations"], "sut_results.limitations"))
+
+    results = sut_results.get("results")
+    if not isinstance(results, list):
         failures.append("sut_results.results: expected array")
+    elif include_rows:
+        for index, result in enumerate(results):
+            if not isinstance(result, dict):
+                continue  # Reported by the separate row structure check.
+            _, errors = _sut_row_fields(result)
+            # A saved comparison can faithfully record a skipped or failed attempt.
+            if not is_string_enum(result.get("status"), {"completed", "skipped", "error"}):
+                errors.append("status: expected completed, skipped, or error")
+            _normalize_sut_answer(result, errors)
+            errors.extend(_request_binding_ref_failures(result))
+            if "artifacts" in result:
+                errors.extend(_artifact_ref_failures(result["artifacts"], comparing=False))
+            failures.extend(f"sut_results.results[{index}].{error}" for error in errors)
 
     implementation = sut_results.get("implementation")
     if not isinstance(implementation, dict):
@@ -1083,34 +1169,8 @@ def normalize_sut_results(
             artifact_mode, artifact_mode_failures = effective_artifact_mode(result, default_mode)
             field_failures.extend(artifact_mode_failures)
 
-            raw_outcome = result.get("outcome")
-            if isinstance(raw_outcome, str) and raw_outcome:
-                actual_outcome = raw_outcome
-            else:
-                actual_outcome = "missing"
-                field_failures.append("outcome: expected non-empty string")
-
-            raw_should_execute = result.get("should_execute")
-            if isinstance(raw_should_execute, bool):
-                actual_should_execute_value = raw_should_execute
-            else:
-                actual_should_execute_value = None
-                field_failures.append("should_execute: expected boolean")
-
-            raw_reason_codes = result.get("reason_codes", [])
-            if not isinstance(raw_reason_codes, list):
-                actual_reason_codes = []
-                field_failures.append("reason_codes: expected array")
-            else:
-                actual_reason_codes = [
-                    code
-                    for code in raw_reason_codes
-                    if isinstance(code, str) and code
-                ]
-                if len(actual_reason_codes) != len(raw_reason_codes):
-                    field_failures.append(
-                        "reason_codes: expected non-empty string entries"
-                    )
+            actual_outcome, actual_should_execute_value, actual_reason_codes = _normalize_sut_answer(
+                result, field_failures)
 
             status = result.get("status")
             state_failure = None

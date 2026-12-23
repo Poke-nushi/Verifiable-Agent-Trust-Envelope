@@ -1,10 +1,10 @@
 {
-  "reference/receipt-linkage-example/SOURCE-PINS.json": "d8e83cc96a1e1bba952ee36740538dcc8ec1dcb29626d78e353375335deb8980",
+  "reference/receipt-linkage-example/SOURCE-PINS.json": "428cff4bdd8ba1755cee0cd8b176dd03a260801adf5aa119e5f6b4125a383ad3",
   "reference/receipt-linkage-example/recipient_example.py": "528e8996fc3462234e36c57ff4c5d3dde1c0cee615978dc2608f2578319d29bc",
-  "reference/recipient-assessment/EVALUATOR-SOURCES.json": "6f3169c57d83ceedb9994114a9d2120ab988f27eee6527a371d0bf8b9f720ee9",
+  "reference/recipient-assessment/EVALUATOR-SOURCES.json": "c16c0d611ef2804aea62feea9de72ea59daffcce98f31050ea8fd6a6fa5e7a39",
   "reference/recipient-assessment/_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
-  "reference/recipient-assessment/vate_recipient.py": "8effdac02a4e4b575b7213fcf67aa408750b40c5e0ab5ae0a1786265f6cd491b",
-  "reference/recipient-signature-authority/recipient_trial.py": "0200114db208584f49cb0504e9ba820169f5c788cdac53d8ae69c0d27b8577d9",
+  "reference/recipient-assessment/vate_recipient.py": "796d2d416f5adb6133dc11ad9b652900e102473d604402bde6d63acbd8d598ac",
+  "reference/recipient-signature-authority/recipient_trial.py": "988275ea0cc38491df3062ee42fca75b8839422ca2f1f80ca85a0445ed2d2222",
   "reference/s3-observation-example/SEAWEEDFS-PIN.json": "816b2c85f129d06afbf66249ba5943e33a67200af65ee7877e92fea30b4f24c9",
   "reference/s3-observation-example/assess_observation.py": "8c46963e62c2fa4eb390b846b6b0208e4c5f3c6eb501e5834a722f08e5058120",
   "reference/s3-observation-example/capture_s3.py": "96386f1ebd734eb163005004536cd553590f6bad79a273d0d2a6fe256f8389c1",
@@ -18,6 +18,6 @@
   "schemas/admission-request.schema.json": "87de454f4160e4c7f40ad23254e54619072173ae0c05e53fb645a1fffa31b182",
   "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
   "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
-  "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+  "scripts/_vate_conformance/json_codec.py": "9c66f9f24c0ef1b8bcd12959e5e9c37b7244239801c2084c453389919a171b09",
   "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c"
 }

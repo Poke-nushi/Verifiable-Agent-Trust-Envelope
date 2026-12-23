@@ -19,7 +19,7 @@ from .artifact_access import (
     _record_run_read_failure, case_artifacts, display_path, load_artifact, read_json,
 )
 from .evidence_checks import (
-    _FixtureBasis, _observe_linkage, directly_dereferenced_artifact_failures,
+    _FixtureBasis, _admission_reason_order_failures, _observe_linkage, directly_dereferenced_artifact_failures,
     evaluate_al2_context_checks, evaluate_attenuation_checks, evaluate_integrity_checks,
     evaluate_jose_checks, evaluate_policy_snapshot_checks, evaluate_trust_checks,
     named_check_failures,
@@ -216,6 +216,8 @@ def _evaluate_fixture(
     expected_codes = [str(code) for code in case["expected"]["reason_codes"]]
     actual_codes, linkage_failures = _observe_linkage(basis, warn=True)
     if case["category"] == "linkage":
+        if admission is not None:
+            failures.extend(_admission_reason_order_failures(admission, "admission_receipt"))
         if "admission_decision" in case["expected"] and case["expected"]["admission_decision"] != actual_decision(admission):
             linkage_failures.append("expected.admission_decision differs from the admission receipt")
     else:

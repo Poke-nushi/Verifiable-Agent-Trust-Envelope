@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,9 @@ from .json_codec import (
     digest_descriptors_match, get_path, has_path, json_semantic_equal, semantic_projection_failures,
     sha256_bytes, sha256_value, try_parse_time,
 )
-from .contracts import CANONICAL_EVIDENCE_TYPES, PROFILE, VATE_A2A_EXTENSION_URI, is_string_enum
+from .contracts import (
+    CANONICAL_EVIDENCE_TYPES, PROFILE, VATE_A2A_EXTENSION_URI, is_string_enum, reason_code_order_failures,
+)
 from .receipt_rules import (
     LINKAGE_PATHS, actual_decision, actual_reason_codes, actual_should_execute,
     admission_decision_error, admission_executable_for_post_execution, admission_execution_blocker,
@@ -25,7 +28,8 @@ from .receipt_rules import (
 )
 from .artifact_access import _CaseReview, case_artifacts, load_artifact, usable_path_text
 from .sut_artifacts import (
-    GENERATED_ARTIFACT_NAMES, generated_admission_needs_binding_reader, generated_receipt_names,
+    GENERATED_ARTIFACT_NAMES, context_evidence_type, generated_admission_needs_binding_reader,
+    generated_receipt_names,
 )
 
 # The facade supplies a view restricted to this layer before module execution.
@@ -1078,6 +1082,12 @@ def context_digest_matches(value: Any, expected: dict[str, str]) -> bool:
     return isinstance(value, dict) and all(value.get(key) == expected[key] for key in ("alg", "value"))
 
 
+def _is_fresh(observed: datetime, source_time: datetime, max_age_seconds: int) -> bool:
+    delta = observed - source_time
+    age_us = (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+    return 0 <= age_us <= max_age_seconds * 1_000_000
+
+
 def evaluate_context_record_binding(
     case: dict[str, Any], check: dict[str, Any], context: dict[str, Any],
     runtime_results: list[tuple[str, str, Any]],
@@ -1158,7 +1168,7 @@ def evaluate_context_record_binding(
             max_age = context.get("max_age_seconds", check.get("max_age_seconds"))
             if observed is None or source_time is None or type(max_age) is not int or max_age < 0:
                 return failures + [f"{label}: context freshness facts must be valid"]
-            fresh = 0 <= (observed - source_time).total_seconds() <= max_age
+            fresh = _is_fresh(observed, source_time, max_age)
             expected_result = "verified" if fresh else "stale"
             if evidence_type == "status_bundle":
                 expected_status = context.get("status")
@@ -1202,6 +1212,14 @@ def evaluate_context_record_binding(
                 failures.append(f"{label}: first_seen_at must be valid and no later than checked_at")
     else:
         return failures + [f"{label}: unsupported context kind"]
+
+    # Only legacy cases derive the submitted evidence references from context.
+    if "sut_inputs" not in case:
+        submitted_type = context_evidence_type(context, kind)
+        if submitted_type != evidence_type:
+            failures.append(
+                f"{label}: {kind} requires {evidence_type} but context selects {submitted_type} for submission"
+            )
 
     items = receipt.get("evidence")
     if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
@@ -1401,8 +1419,7 @@ def evaluate_context_freshness_check(
         )
     if failures:
         return failures
-    age_seconds = (checked_at - source_issued_at).total_seconds()
-    fresh = 0 <= age_seconds <= max_age_seconds
+    fresh = _is_fresh(checked_at, source_issued_at, max_age_seconds)
     expect_fresh = check["expect_fresh"]
     if fresh != expect_fresh:
         failures.append(f"al2_context {check['artifact']}: expected fresh={expect_fresh} actual fresh={fresh}")
@@ -1465,6 +1482,18 @@ def evaluate_context_replay_check(check: dict[str, Any], artifact: dict[str, Any
             f"al2_context {check['artifact']}: expected failure={expected_failure} actual failure={actual_failure}"
         )
     return failures
+
+
+def _admission_reason_order_failures(receipt: dict[str, Any], label: str) -> list[str]:
+    """Leave malformed decisions to the receipt shape checks."""
+    decision = receipt.get("decision")
+    if not isinstance(decision, dict):
+        return []
+    outcome, codes = decision.get("outcome"), decision.get("reason_codes")
+    if (not is_string_enum(outcome, {"allow", "attenuate", "deny"})
+            or not isinstance(codes, list) or not all(isinstance(code, str) and code for code in codes)):
+        return []
+    return reason_code_order_failures(codes, outcome, label=f"{label}.decision.reason_codes")
 
 
 def generated_sut_artifact_failures(
@@ -1531,6 +1560,7 @@ def generated_sut_artifact_failures(
                 )
             if generated_admission is not None:
                 failures.extend(receipt_projection_failures(generated_admission, label, admission=True))
+                failures.extend(_admission_reason_order_failures(generated_admission, label))
                 if expected_admission is not None:
                     failures.extend(semantic_projection_failures(
                         admission_receipt_semantic_projection(expected_admission),

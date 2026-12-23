@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import os
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -22,7 +23,7 @@ from .artifact_access import (
 from .sut_artifacts import (
     SUT_ARTIFACT_MODES, SUT_ARTIFACT_MODE_CORPUS, SUT_ARTIFACT_MODE_GENERATED, SUT_RESULTS_VERSION,
     effective_artifact_mode, effective_sut_artifact_mode_counts, normalize_sut_results,
-    sut_result_envelope_failures,
+    non_empty_string_failure, string_array_contract_failures, sut_result_envelope_failures,
 )
 from .evidence_checks import _FixtureBasis, evaluate_al2_context_checks
 from .corpus import (
@@ -193,7 +194,7 @@ def sut_result_report_projection_failures(
         actual_projection = {
             field: report_case.get(field) for field in expected_projection
         }
-        if actual_projection != expected_projection:
+        if not json_semantic_equal(actual_projection, expected_projection):
             failures.append(
                 f"{case_id}: expected actual projection {expected_projection} "
                 f"actual {actual_projection}"
@@ -236,12 +237,6 @@ def sut_result_report_projection_failures(
     return failures
 
 
-def non_empty_string_failure(value: Any, label: str) -> list[str]:
-    if isinstance(value, str) and value:
-        return []
-    return [f"{label}: expected non-empty string"]
-
-
 def non_negative_integer_failure(value: Any, label: str) -> list[str]:
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return []
@@ -262,16 +257,6 @@ def digest_contract_failures(value: Any, label: str) -> list[str]:
         failures.append(
             f"{label}.value: expected lowercase SHA-256 hex"
         )
-    return failures
-
-
-def string_array_contract_failures(value: Any, label: str) -> list[str]:
-    if not isinstance(value, list):
-        return [f"{label}: expected array"]
-    failures: list[str] = []
-    for index, item in enumerate(value):
-        if not isinstance(item, str) or not item:
-            failures.append(f"{label}[{index}]: expected non-empty string")
     return failures
 
 
@@ -481,7 +466,7 @@ def conformance_case_consistency_failures(value: Any, label: str) -> list[str]:
             ),
             ("expected_reason_codes", "actual_reason_codes"),
         ):
-            if value.get(expected_field) != value.get(actual_field):
+            if not json_semantic_equal(value.get(expected_field), value.get(actual_field)):
                 failures.append(
                     f"{label}.{actual_field}: pass=true requires equality with "
                     f"{expected_field}"
@@ -598,6 +583,15 @@ def report_corpus_contract_failures(
     return failures
 
 
+def _case_mode_presence_failures(
+    case: Any, label: str, report: dict[str, Any], marker: str,
+) -> list[str]:
+    if not isinstance(case, dict) or ("artifact_mode" in case) == (marker in report):
+        return []
+    requirement = "required with" if marker in report else "not allowed without"
+    return [f"{label}.artifact_mode: {requirement} {marker}"]
+
+
 def conformance_report_contract_failures(report: dict[str, Any]) -> list[str]:
     failures: list[str] = []
     if report.get("version") != CONFORMANCE_REPORT_VERSION:
@@ -613,9 +607,9 @@ def conformance_report_contract_failures(report: dict[str, Any]) -> list[str]:
         failures.append("cases: expected array")
     else:
         for index, case in enumerate(cases):
-            failures.extend(
-                conformance_case_contract_failures(case, f"cases[{index}]")
-            )
+            label = f"cases[{index}]"
+            failures.extend(_case_mode_presence_failures(case, label, report, "sut_results"))
+            failures.extend(conformance_case_contract_failures(case, label))
     failures.extend(conformance_summary_failures(report.get("summary"), cases))
     if (isinstance(cases, list) and any(isinstance(case, dict)
             and ("request_binding_required" in case or "request_binding" in case) for case in cases)
@@ -670,6 +664,46 @@ def conformance_report_contract_failures(report: dict[str, Any]) -> list[str]:
             )
             if not isinstance(sut_results.get("implementation"), dict):
                 failures.append("sut_results.implementation: expected object")
+    return failures
+
+
+_PUBLICATION_IMMUTABILITY = ("content_addressed", "release_asset", "git_commit", "versioned_url", "mutable_url")
+_PROOF_FORMATS = ("detached_jws", "signed_git_tag", "sigstore_bundle", "other")
+_PROOF_TARGETS = ("implementation_report", "conformance_report", "sut_results", "release_bundle")
+
+
+def _integrity_metadata_failures(report: dict[str, Any]) -> list[str]:
+    failures: list[str] = []
+    if "publication" in report:
+        publication = report["publication"]
+        if not isinstance(publication, dict):
+            failures.append("publication: expected object")
+        else:
+            for field in ("uri", "controlled_origin"):
+                if field in publication:
+                    failures.extend(non_empty_string_failure(publication[field], f"publication.{field}"))
+            if "published_at" in publication and try_parse_time(publication["published_at"]) is None:
+                failures.append("publication.published_at: expected supported RFC3339 timestamp")
+            if "immutability" in publication and publication["immutability"] not in _PUBLICATION_IMMUTABILITY:
+                failures.append(f"publication.immutability: expected one of {_PUBLICATION_IMMUTABILITY}")
+
+    proofs = report.get("proofs", [])
+    if not isinstance(proofs, list):
+        return failures + ["proofs: expected array"]
+    for index, proof in enumerate(proofs):
+        label = f"proofs[{index}]"
+        if not isinstance(proof, dict):
+            failures.append(f"{label}: expected object")
+            continue
+        if proof.get("format") not in _PROOF_FORMATS:
+            failures.append(f"{label}.format: expected one of {_PROOF_FORMATS}")
+        failures.extend(non_empty_string_failure(proof.get("uri"), f"{label}.uri"))
+        if "key_ref" in proof:
+            failures.extend(non_empty_string_failure(proof["key_ref"], f"{label}.key_ref"))
+        if "covered_artifact" in proof and proof["covered_artifact"] not in _PROOF_TARGETS:
+            failures.append(f"{label}.covered_artifact: expected one of {_PROOF_TARGETS}")
+        if "payload_digest" in proof:
+            failures.extend(digest_contract_failures(proof["payload_digest"], f"{label}.payload_digest"))
     return failures
 
 
@@ -739,16 +773,15 @@ def implementation_report_contract_failures(report: dict[str, Any]) -> list[str]
             failures.append(
                 "conformance_report.digest_basis: expected supported digest basis"
             )
+    failures.extend(_integrity_metadata_failures(report))
     case_results = report.get("case_results")
     if not isinstance(case_results, list):
         failures.append("case_results: expected array")
     else:
         for index, case in enumerate(case_results):
-            failures.extend(
-                implementation_case_contract_failures(
-                    case, f"case_results[{index}]"
-                )
-            )
+            label = f"case_results[{index}]"
+            failures.extend(_case_mode_presence_failures(case, label, report, "artifact_mode_counts"))
+            failures.extend(implementation_case_contract_failures(case, label))
     failures.extend(
         conformance_summary_failures(report.get("summary"), case_results)
     )
@@ -867,7 +900,7 @@ def conformance_case_expectation_failures(
         if (binding_required or "request_binding_required" in case) and case.get("request_binding_required") is not binding_required:
             failures.append(f"conformance_report.cases[{index}].request_binding_required: does not match canonical case {case_id}")
         for field in fields:
-            if case.get(field) != expected.get(field):
+            if not json_semantic_equal(case.get(field), expected.get(field)):
                 failures.append(
                     f"conformance_report.cases[{index}].{field}: does not match "
                     f"canonical case {case_id}"
@@ -930,7 +963,7 @@ def implementation_case_results_match(
     if not all(isinstance(case, dict) for case in conformance_cases):
         return False
     expected = [implementation_case_result(case) for case in conformance_cases]
-    return implementation_cases == expected
+    return json_semantic_equal(implementation_cases, expected)
 
 
 def bundle_object(value: Any, checks: list[dict[str, Any]], label: str) -> dict[str, Any] | None:
@@ -1008,6 +1041,17 @@ class Recomputed(NamedTuple):
     binding_read_errors: tuple[str, ...]
 
 
+def _has_comparison_fields(report: Any, marker: str, cases_key: str) -> bool:
+    """Even malformed or incomplete comparison fields require the submission."""
+    if not isinstance(report, dict):
+        return False
+    cases = report.get(cases_key)
+    return marker in report or (
+        isinstance(cases, list)
+        and any(isinstance(case, dict) and "artifact_mode" in case for case in cases)
+    )
+
+
 def _verify_report_bundle(
     snapshot: _CorpusSnapshot,
     conformance_report_path: Path,
@@ -1018,9 +1062,14 @@ def _verify_report_bundle(
     # before validating cases, but defer shape diagnostics until after them.
     checks: _Checks = []
     raw = _read_documents(checks, conformance_report_path, implementation_report_path, sut_results_path)
-    case_ids, bases = _check_corpus_inputs(checks, snapshot, comparing=sut_results_path is not None)
+    reference_run = (
+        sut_results_path is None
+        and not _has_comparison_fields(raw.conformance, "sut_results", "cases")
+        and not _has_comparison_fields(raw.implementation, "artifact_mode_counts", "case_results")
+    )
+    case_ids, bases = _check_corpus_inputs(checks, snapshot, comparing=not reference_run)
     claimed = _project_claims(checks, raw, sut_results_path)
-    recomputed = _recompute_expectations(checks, snapshot, claimed, case_ids, bases)
+    recomputed = _recompute_expectations(checks, snapshot, claimed, case_ids, bases, reference_run=reference_run)
     _check_envelopes(checks, claimed)
     _check_corpus_index(checks, snapshot, recomputed)
     _check_conformance_cases(checks, claimed, recomputed)
@@ -1137,6 +1186,7 @@ def _project_claims(checks: _Checks, raw: _Documents, sut_results_path: Path | N
 def _recompute_expectations(
     checks: _Checks, snapshot: _CorpusSnapshot, claimed: Claimed,
     canonical_case_ids: list[str], bases: dict[str, _FixtureBasis],
+    *, reference_run: bool,
 ) -> Recomputed:
     case_records, invalid, reviews = snapshot.records, snapshot.invalid, snapshot.bindings
     sut_results, sut_results_path = claimed.submission, claimed.submission_path
@@ -1155,7 +1205,6 @@ def _recompute_expectations(
     # errors with the case, even when the purchase uses a different receipt.
     binding_cases = {key: review.case for key, review in reviews.items()}
     partial = binding_cases.keys() - expectations.keys()
-    reference_run = sut_results_path is None and "sut_results" not in claimed.conformance
     partial_requirements = {}
     if not reference_run:
         for key in sorted(partial):
@@ -1461,14 +1510,14 @@ def _check_report_manifests(
     add_bundle_check(
         checks,
         "implementation_report.corpus.manifest",
-        isinstance(implementation_corpus, dict) and implementation_corpus.get("manifest") == manifest,
+        isinstance(implementation_corpus, dict) and json_semantic_equal(implementation_corpus.get("manifest"), manifest),
         details="implementation report manifest matches the recomputed corpus manifest",
     )
     add_bundle_check(
         checks,
         "implementation_report.corpus.case_count",
         isinstance(implementation_corpus, dict)
-        and implementation_corpus.get("case_count") == len(canonical_case_ids),
+        and json_value_equal(implementation_corpus.get("case_count"), len(canonical_case_ids)),
         expected=len(canonical_case_ids),
         actual=(
             implementation_corpus.get("case_count")
@@ -1540,7 +1589,7 @@ def _check_implementation_projection(checks: _Checks, claimed: Claimed, recomput
     add_bundle_check(
         checks,
         "implementation_report.summary",
-        implementation_report.get("summary") == conformance_report.get("summary"),
+        json_semantic_equal(implementation_report.get("summary"), conformance_report.get("summary")),
         expected=conformance_report.get("summary"),
         actual=implementation_report.get("summary"),
     )
@@ -1574,14 +1623,14 @@ def _check_implementation_projection(checks: _Checks, claimed: Claimed, recomput
         add_bundle_check(
             checks,
             "conformance_report.sut_results.artifact_mode_counts",
-            conformance_mode_counts == case_mode_counts,
+            json_value_equal(conformance_mode_counts, case_mode_counts),
             expected=case_mode_counts,
             actual=conformance_mode_counts,
         )
         add_bundle_check(
             checks,
             "implementation_report.artifact_mode_counts",
-            implementation_report.get("artifact_mode_counts") == conformance_mode_counts,
+            json_value_equal(implementation_report.get("artifact_mode_counts"), conformance_mode_counts),
             expected=conformance_mode_counts,
             actual=implementation_report.get("artifact_mode_counts"),
         )
@@ -1591,7 +1640,6 @@ def _check_submission(
     checks: _Checks, snapshot: _CorpusSnapshot, claimed: Claimed, recomputed: Recomputed,
 ) -> None:
     conformance_report = claimed.conformance
-    conformance_sut = conformance_report.get("sut_results")
     sut_results, sut_results_path = claimed.submission, claimed.submission_path
     if sut_results_path and sut_results is None:
         add_bundle_check(
@@ -1607,16 +1655,16 @@ def _check_submission(
         add_bundle_check(
             checks,
             "sut_results.provided",
-            conformance_sut is None,
+            recomputed.reference_run,
             expected="no SUT result file is required for a reference run bundle",
-            actual="SUT result file missing" if conformance_sut is not None else "not applicable",
+            actual="not applicable" if recomputed.reference_run else "SUT result file missing",
         )
         conformance_summary = conformance_report.get("summary")
         add_bundle_check(
             checks,
             "conformance_report.summary.skipped",
             isinstance(conformance_summary, dict)
-            and conformance_summary.get("skipped") == 0,
+            and json_value_equal(conformance_summary.get("skipped"), 0),
             expected=0,
             actual=(
                 conformance_summary.get("skipped")
@@ -1732,7 +1780,7 @@ def _check_submission_identity(
         checks,
         "conformance_report.sut_results.artifact_mode",
         isinstance(conformance_sut, dict)
-        and conformance_sut.get("artifact_mode") == submitted_default_mode,
+        and json_semantic_equal(conformance_sut.get("artifact_mode"), submitted_default_mode),
         expected=submitted_default_mode,
         actual=conformance_sut.get("artifact_mode") if isinstance(conformance_sut, dict) else None,
     )
@@ -1740,7 +1788,7 @@ def _check_submission_identity(
         checks,
         "conformance_report.sut_results.submitted_artifact_mode_counts",
         submitted_mode_counts is not None and isinstance(conformance_sut, dict)
-        and conformance_sut.get("artifact_mode_counts") == submitted_mode_counts,
+        and json_value_equal(conformance_sut.get("artifact_mode_counts"), submitted_mode_counts),
         expected=submitted_mode_counts,
         actual=(
             conformance_sut.get("artifact_mode_counts")
@@ -1797,7 +1845,7 @@ def _check_submission_cases(
         checks,
         "conformance_report.summary.skipped",
         expected_skipped is not None and isinstance(conformance_summary, dict)
-        and conformance_summary.get("skipped") == expected_skipped,
+        and json_value_equal(conformance_summary.get("skipped"), expected_skipped),
         expected=expected_skipped,
         actual=(
             conformance_summary.get("skipped")
@@ -1977,16 +2025,64 @@ def sut_implementation_metadata(source: dict[str, Any]) -> dict[str, Any]:
     return implementation
 
 
+def _validate_nonblank_args(args: argparse.Namespace, *, cli: bool) -> None:
+    # Exchanged JSON strings follow the schema's minLength. In-process
+    # callers may pass text-valued PathLike objects for filenames.
+    paths = {
+        "corpus-root": getattr(args, "corpus_root", None),
+        "report": getattr(args, "report", None),
+        "out": getattr(args, "out", None),
+        "sut-results": getattr(args, "sut_results", None),
+        "conformance-report": getattr(args, "conformance_report", None),
+        "implementation-report": getattr(args, "implementation_report", None),
+    }
+    fields = {
+        **paths,
+        "implementation-report-uri": getattr(args, "implementation_report_uri", None),
+        "conformance-report-uri": getattr(args, "conformance_report_uri", None),
+        "publication-controlled-origin": getattr(args, "publication_controlled_origin", None),
+        "publication-published-at": getattr(args, "publication_published_at", None),
+        "proof-uri": getattr(args, "proof_uri", None),
+        "proof-key-ref": getattr(args, "proof_key_ref", None),
+        "implementation-name": getattr(args, "implementation_name", None),
+        "implementation-type": getattr(args, "implementation_type", None),
+        "implementation-version": getattr(args, "implementation_version", None),
+        "implementation-language": getattr(args, "implementation_language", None),
+        "implementation-repo": getattr(args, "implementation_repo", None),
+        "implementation-commit": getattr(args, "implementation_commit", None),
+        "environment": getattr(args, "environment", None),
+    }
+    for field, value in fields.items():
+        if not cli and field in paths and isinstance(value, os.PathLike):
+            try:
+                value = os.fspath(value)
+            except TypeError as exc:
+                raise ValueError(f"--{field} must be a non-blank string") from exc
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f"--{field} must be a non-blank string")
+    for field, value, choices in (
+        ("publication-immutability", getattr(args, "publication_immutability", None), _PUBLICATION_IMMUTABILITY),
+        ("proof-format", getattr(args, "proof_format", None), _PROOF_FORMATS),
+        ("proof-covered-artifact", getattr(args, "proof_covered_artifact", None), _PROOF_TARGETS),
+    ):
+        if value is not None and (not isinstance(value, str) or value not in choices):
+            raise ValueError(f"--{field} must be one of {choices}")
+    published_at = fields["publication-published-at"]
+    if published_at is not None and try_parse_time(published_at) is None:
+        raise ValueError("--publication-published-at must be a valid date-time")
+
+
 def implementation_metadata(args: argparse.Namespace, conformance_report: dict[str, Any]) -> dict[str, Any]:
+    _validate_nonblank_args(args, cli=False)
     sut_results = conformance_report.get("sut_results")
     if isinstance(sut_results, dict) and isinstance(sut_results.get("implementation"), dict):
         return sut_implementation_metadata(sut_results["implementation"])
 
     implementation = {
-        "name": getattr(args, "implementation_name", "Unknown VATE verifier"),
-        "type": getattr(args, "implementation_type", "external-verifier"),
-        "version": getattr(args, "implementation_version", "unknown"),
-        "language": getattr(args, "implementation_language", "unknown"),
+        "name": getattr(args, "implementation_name", None) or "Unknown VATE verifier",
+        "type": getattr(args, "implementation_type", None) or "external-verifier",
+        "version": getattr(args, "implementation_version", None) or "unknown",
+        "language": getattr(args, "implementation_language", None) or "unknown",
     }
     if getattr(args, "implementation_repo", None):
         implementation["source"] = args.implementation_repo
@@ -2028,6 +2124,7 @@ def make_implementation_report(
 ) -> dict[str, Any]:
     if getattr(args, "command", None) == "compare" and "sut_results" not in conformance_report:
         raise ValueError("cannot issue an implementation report before scoring")
+    implementation = implementation_metadata(args, conformance_report)
     corpus_root = Path(args.corpus_root)
     if snapshot is None:
         # A separate caller may only have the saved conformance report.
@@ -2050,7 +2147,7 @@ def make_implementation_report(
         "profile": PROFILE,
         "generated_at": conformance_report["checked_at"],
         "status": conformance_report_status(conformance_report),
-        "implementation": implementation_metadata(args, conformance_report),
+        "implementation": implementation,
         "corpus": {
             "name": snapshot.name,
             "root": display_path(corpus_root),
@@ -2110,6 +2207,7 @@ def bundle_verification_contract_failures(value):
                 or item.get('digest_basis') != 'json-sorted-no-whitespace'):
             return ['invalid report artifact metadata']
     failed = sum(not check['pass'] for check in checks)
-    if summary != {'total': len(checks), 'passed': len(checks)-failed, 'failed': failed} or value.get('status') != ('fail' if failed else 'pass'):
+    expected_summary = {'total': len(checks), 'passed': len(checks) - failed, 'failed': failed}
+    if not json_semantic_equal(summary, expected_summary) or value.get('status') != ('fail' if failed else 'pass'):
         return ['inconsistent verification report']
     return []

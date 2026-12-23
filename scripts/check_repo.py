@@ -24,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -1862,15 +1862,49 @@ def check_artifact_versioning_docs() -> None:
         )
 
 
-def check_post_execution_linkage_kind_coverage() -> None:
-    case_dir = ROOT / "conformance" / "al2-vate-v0.3" / "cases"
+def _check_successful_linkage_coverage(case: dict, admission: dict) -> None:
+    expected = case.get("expected")
+    if not isinstance(expected, dict):
+        return
+    if case.get("category") == "linkage":
+        # A successful execution can still be a negative linkage case (RCL-006).
+        # Only an explicit empty policy_violations array adds the third reason.
+        linked = ["ADMISSION_RECEIPT_LINKED", "EFFECTIVE_REQUEST_HASH_MATCH"]
+        if expected.get("reason_codes") not in (linked, linked + ["NO_POLICY_VIOLATIONS"]):
+            return
+    else:
+        # Admission cases report decision reasons, even when they include execution evidence.
+        artifacts = case.get("artifacts")
+        if (expected.get("should_execute") is not True or not isinstance(artifacts, dict)
+                or "post_execution_receipt" not in artifacts):
+            return
+    required = {"admission_digest", "effective_request_hash", "transaction_id", "runtime", "admission_time_window"}
+    constraints = load_vate_conformance_module().admitted_effective_constraints(admission)
+    if "max_amount" in constraints:
+        required.add("effective_constraints")
+    checks = case.get("linkage_checks")
+    for check in checks if isinstance(checks, list) else []:
+        kind = check.get("kind") if isinstance(check, dict) else None
+        if not isinstance(kind, str):
+            continue
+        expectation = "expect_valid" if kind in ("admission_time_window", "effective_constraints") else "expect_match"
+        if check.get(expectation) is True:
+            required.discard(kind)
+    if required:
+        raise RuntimeError(f"{case.get('case_id')}: missing positive linkage checks: {sorted(required)}")
+
+
+def _check_corpus_linkage_coverage(corpus: str) -> None:
+    case_dir = ROOT / "conformance" / corpus / "cases"
     observed_kinds: set[str] = set()
     conformance = load_vate_conformance_module()
-    for case_path in case_dir.glob("post-execution-*.json"):
+    for case_path in sorted(case_dir.glob("*.json")):
         case = json.loads(case_path.read_text(encoding="utf-8"))
+        # Both admission and linkage cases can declare checks or supply a receipt pair.
         for check in case.get("linkage_checks", []):
-            if isinstance(check, dict) and isinstance(check.get("kind"), str):
-                observed_kinds.add(check["kind"])
+            kind = check.get("kind") if isinstance(check, dict) else None
+            if isinstance(kind, str):
+                observed_kinds.add(kind)
         artifacts = case.get("artifacts")
         if not isinstance(artifacts, dict):
             continue
@@ -1879,17 +1913,22 @@ def check_post_execution_linkage_kind_coverage() -> None:
         if not isinstance(admission_path, str) or not isinstance(post_path, str):
             continue
         admission = json.loads((ROOT / admission_path).read_text(encoding="utf-8"))
+        _check_successful_linkage_coverage(case, admission)
         post_execution = json.loads((ROOT / post_path).read_text(encoding="utf-8"))
         admission_block = post_execution.get("admission")
         if not isinstance(admission_block, dict):
             continue
-        explicitly_broken_digest = any(
-            isinstance(check, dict)
-            and check.get("kind") == "admission_digest"
-            and check.get("expect_match") is False
-            for check in case.get("linkage_checks", [])
+        digest_checks = [
+            check for check in case.get("linkage_checks", [])
+            if isinstance(check, dict) and check.get("kind") == "admission_digest"
+        ]
+        explicitly_broken_digest = (
+            any(check.get("expect_match") is False for check in digest_checks)
+            if digest_checks else conformance.explicit_digest_mismatch(case, admission)
         )
-        digest_matches = admission_block.get("digest") == conformance.digest_descriptor(admission)
+        digest_matches = conformance.digest_descriptors_match(
+            admission_block.get("digest"), conformance.digest_descriptor(admission)
+        )
         if digest_matches == explicitly_broken_digest:
             expected_state = "mismatch" if explicitly_broken_digest else "match"
             raise RuntimeError(
@@ -1902,8 +1941,14 @@ def check_post_execution_linkage_kind_coverage() -> None:
     }
     missing = sorted(required_kinds - observed_kinds)
     if missing:
-        raise RuntimeError(f"post-execution linkage cases are missing explicit linkage kinds: {missing}")
+        raise RuntimeError(f"{corpus}: post-execution linkage cases are missing explicit linkage kinds: {missing}")
 
+
+def check_post_execution_linkage_kind_coverage() -> None:
+    for corpus in ("al2-vate-v0.3", "request-binding-v1"):
+        _check_corpus_linkage_coverage(corpus)
+
+    conformance = load_vate_conformance_module()
     admission = json.loads((ROOT / "examples" / "receipts" / "admission-attenuate-max-amount.example.json").read_text())
     post_execution = json.loads((ROOT / "examples" / "receipts" / "post-execution-success.example.json").read_text())
     receipt_check = {
@@ -2637,7 +2682,7 @@ def check_status_freshness_boundary_coverage() -> None:
     checked_at = datetime.fromisoformat(context["checked_at"].replace("Z", "+00:00"))
     source_issued_at = datetime.fromisoformat(context["source_issued_at"].replace("Z", "+00:00"))
     max_age_seconds = context.get("max_age_seconds")
-    if (checked_at - source_issued_at).total_seconds() != max_age_seconds:
+    if checked_at - source_issued_at != timedelta(seconds=max_age_seconds):
         raise RuntimeError("allow-status-fresh-at-boundary must exercise the exact max_age_seconds boundary")
     if case.get("expected", {}).get("admission_decision") != "allow":
         raise RuntimeError("allow-status-fresh-at-boundary must allow the exact freshness boundary")
@@ -5909,7 +5954,7 @@ def check_p1_5_fixture_coverage() -> None:
     status_context = json.loads((ROOT / status_case["artifacts"]["status_context"]).read_text(encoding="utf-8"))
     checked_at = datetime.fromisoformat(status_context["checked_at"].replace("Z", "+00:00"))
     source_issued_at = datetime.fromisoformat(status_context["source_issued_at"].replace("Z", "+00:00"))
-    if (checked_at - source_issued_at).total_seconds() != status_context["max_age_seconds"] + 1:
+    if checked_at - source_issued_at != timedelta(seconds=status_context["max_age_seconds"] + 1):
         raise RuntimeError("deny-status-stale-just-over-boundary must be exactly one second beyond max_age_seconds")
 
     replay_case = json.loads((case_dir / "deny-replay-state-replayed.json").read_text(encoding="utf-8"))

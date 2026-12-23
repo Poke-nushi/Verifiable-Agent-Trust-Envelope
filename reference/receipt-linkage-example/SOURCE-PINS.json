@@ -1,7 +1,7 @@
 {
   "files": {
     "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
-    "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+    "scripts/_vate_conformance/json_codec.py": "9c66f9f24c0ef1b8bcd12959e5e9c37b7244239801c2084c453389919a171b09",
     "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
     "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c",
     "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",

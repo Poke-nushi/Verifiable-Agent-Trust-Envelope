@@ -2,21 +2,21 @@
   "receipt_pair": {
     "id": "receipt-linkage-example",
     "source_files": {
-      "reference/receipt-linkage-example/SOURCE-PINS.json": "d8e83cc96a1e1bba952ee36740538dcc8ec1dcb29626d78e353375335deb8980",
+      "reference/receipt-linkage-example/SOURCE-PINS.json": "428cff4bdd8ba1755cee0cd8b176dd03a260801adf5aa119e5f6b4125a383ad3",
       "reference/receipt-linkage-example/recipient_example.py": "528e8996fc3462234e36c57ff4c5d3dde1c0cee615978dc2608f2578319d29bc",
       "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
       "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
       "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
       "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
       "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
-      "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+      "scripts/_vate_conformance/json_codec.py": "9c66f9f24c0ef1b8bcd12959e5e9c37b7244239801c2084c453389919a171b09",
       "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c"
     }
   },
   "s3_observation": {
     "id": "vate-local-s3-observation-v1",
     "source_files": {
-      "reference/receipt-linkage-example/SOURCE-PINS.json": "d8e83cc96a1e1bba952ee36740538dcc8ec1dcb29626d78e353375335deb8980",
+      "reference/receipt-linkage-example/SOURCE-PINS.json": "428cff4bdd8ba1755cee0cd8b176dd03a260801adf5aa119e5f6b4125a383ad3",
       "reference/receipt-linkage-example/recipient_example.py": "528e8996fc3462234e36c57ff4c5d3dde1c0cee615978dc2608f2578319d29bc",
       "reference/s3-observation-example/SEAWEEDFS-PIN.json": "816b2c85f129d06afbf66249ba5943e33a67200af65ee7877e92fea30b4f24c9",
       "reference/s3-observation-example/assess_observation.py": "8c46963e62c2fa4eb390b846b6b0208e4c5f3c6eb501e5834a722f08e5058120",
@@ -31,7 +31,7 @@
       "schemas/admission-request.schema.json": "87de454f4160e4c7f40ad23254e54619072173ae0c05e53fb645a1fffa31b182",
       "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
       "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
-      "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+      "scripts/_vate_conformance/json_codec.py": "9c66f9f24c0ef1b8bcd12959e5e9c37b7244239801c2084c453389919a171b09",
       "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c"
     }
   }

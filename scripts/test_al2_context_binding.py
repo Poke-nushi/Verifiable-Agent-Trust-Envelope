@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from datetime import date
 import json
 from pathlib import Path
 import tempfile
@@ -275,6 +276,30 @@ class ContextCorrespondenceTests(unittest.TestCase):
                 self.context["checked_at"] = old.replace("05Z", "06Z")
                 self.assert_rejected("checked_at")
 
+    def test_freshness_and_evidence_result_share_exact_microsecond_boundaries(self):
+        limit = (date(2026, 1, 1) - date(1400, 1, 1)).days * 86400
+        for observed, maximum, fresh in (
+            ("2026-01-01T00:00:00.000001Z", limit, False),
+            ("2026-01-01T00:00:00Z", limit, True),
+            ("1400-01-01T00:00:00Z", 0, True),
+            ("1399-12-31T23:59:59.999999Z", 10**100, False),
+            ("2026-01-01T00:00:00.000001Z", 10**100, True),
+        ):
+            with self.subTest(observed=observed, maximum=maximum):
+                self.select_runtime_checks(fresh=fresh)
+                self.context.update(source_issued_at="1400-01-01T00:00:00Z", checked_at=observed,
+                                    max_age_seconds=maximum)
+                self.runtime_evidence["verification"]["checked_at"] = observed
+                self.assertEqual(self.evaluate(), [])
+                self.runtime_evidence["verification"]["result"] = "stale" if fresh else "verified"
+                self.assert_rejected("verification.result")
+
+    def test_explicit_inputs_choose_their_own_replay_evidence(self):
+        self.select("deny-ap2-hnp-replay")
+        self.assertIn("sut_inputs", self.case)
+        self.context["source"] = "status_bundle"
+        self.assertEqual(self.evaluate(), [])
+
     def test_equal_timestamp_instants_and_receipt_order(self):
         self.select("allow-valid-with-status-fresh")
         self.context["checked_at"] = "2026-07-01T09:00:05+09:00"
@@ -456,7 +481,17 @@ class ContextCorrespondenceTests(unittest.TestCase):
                 bindings.append(removed)
 
     def test_run_compare_and_bundle_reject_digest_consistent_context_mismatch(self):
-        self.select("allow-valid-admission")
+        for name, change, problem in (
+            ("allow-valid-admission", dict(expected="urn:unrelated", actual="urn:unrelated"), "subject.runtime"),
+            ("allow-valid-admission", dict(source="status_bundle"), "binding requires runtime_attestation"),
+            ("allow-replay-state-unused", dict(source="status_bundle"), "replay requires admission_request"),
+            ("allow-replay-state-unused", dict(source="runtime_attestation"), "replay requires admission_request"),
+        ):
+            with self.subTest(case=name, change=change):
+                self.select(name)
+                self.assert_context_mismatch(change, problem)
+
+    def assert_context_mismatch(self, change, problem):
         with tempfile.TemporaryDirectory(prefix="vate-context-binding-") as directory:
             root = Path(directory)
             corpus = root / "corpus"
@@ -486,19 +521,19 @@ class ContextCorrespondenceTests(unittest.TestCase):
             self.assertTrue(runner.run_corpus(corpus)["cases"][0]["pass"])
             saved = runner.compare_sut_results(corpus, sut_path)
             self.assertTrue(saved["cases"][0]["pass"])
-            self.context.update(expected="urn:unrelated", actual="urn:unrelated")
+            self.context.update(change)
             write(Path(self.case["artifacts"][self.context_key]), self.context)
-            with self.assertRaisesRegex(RuntimeError, "subject.runtime"):
+            with self.assertRaisesRegex(RuntimeError, problem):
                 runner.make_corpus_index(corpus)
             sut_path = fixture_result()
             run_report = runner.run_corpus(corpus)
             compared = runner.compare_sut_results(corpus, sut_path)
             self.assertFalse(run_report["cases"][0]["pass"])
             self.assertNotIn("fatal_errors", run_report)
-            self.assertIn("subject.runtime", " ".join(run_report["cases"][0]["failures"]))
+            self.assertIn(problem, " ".join(run_report["cases"][0]["failures"]))
             self.assertNotIn("sut_results", compared)
             self.assertEqual(compared["cases"], [])
-            self.assertIn("subject.runtime", " ".join(compared["fatal_errors"]))
+            self.assertIn(problem, " ".join(compared["fatal_errors"]))
 
             # Even a saved success with matching outer digests needs the live
             # context/receipt correspondence check during bundle verification.
@@ -516,7 +551,7 @@ class ContextCorrespondenceTests(unittest.TestCase):
             with self.subTest(mode="verify-bundle"):
                 self.assertEqual(bundle["status"], "fail")
                 self.assertEqual({c["name"] for c in bundle["checks"] if not c["pass"]}, {
-                    "al2_context.allow-valid-admission.correspondence", "corpus.fixture.allow-valid-admission",
+                    f"al2_context.{self.case['case_id']}.correspondence", f"corpus.fixture.{self.case['case_id']}",
                 })
 
 

@@ -600,6 +600,89 @@ class LinkageEvidenceTests(unittest.TestCase):
         self.case["expected"]["reason_codes"] = ["POLICY_MATCH", "EVIDENCE_VERIFIED"]
         self.assert_bad_admission_fixture("expected_reason_codes")
 
+    def invalid_admission_reasons(self):
+        allow = "post-execution-ap2-hnp-linkage-success"
+        deny = "post-execution-after-deny"
+        return (
+            (allow, ["EVIDENCE_VERIFIED", "FAIL_CLOSED"], "FAIL_CLOSED requires deny outcome"),
+            (SUCCESS, [*self.admission["decision"]["reason_codes"], "FAIL_CLOSED"],
+             "FAIL_CLOSED requires deny outcome"),
+            (allow, ["EVIDENCE_VERIFIED", "EVIDENCE_VERIFIED"], "duplicate reason codes are not allowed"),
+            (allow, ["POLICY_MATCH", "EVIDENCE_VERIFIED"], "POLICY_MATCH must be last for allow outcomes"),
+            (deny, ["FAIL_CLOSED", "AUDIENCE_MISMATCH"], "FAIL_CLOSED must be last"),
+            (deny, ["FAIL_CLOSED"], "FAIL_CLOSED must follow a primary denial reason"),
+        )
+
+    def test_linkage_admission_reasons_rejected_by_all_four_commands(self):
+        for name, codes, error in self.invalid_admission_reasons():
+            with self.subTest(name=name, codes=codes):
+                self.case_path.unlink(missing_ok=True)
+                self.load_case(name)
+                saved = self.compare()
+                self.assertEqual(saved["summary"]["passed"], 1, saved)
+                index = runner.make_corpus_index(self.corpus)
+                self.admission["decision"]["reason_codes"] = codes
+                self.post["admission"]["digest"] = runner.digest_descriptor(self.admission)
+                self.save_fixture("admission_receipt", self.admission)
+                self.save_fixture("post_execution_receipt", self.post)
+                if "a2a_metadata" in self.case["artifacts"]:
+                    metadata = runner.load_artifact(self.case, "a2a_metadata")
+                    metadata["admission_receipt"]["digest"] = runner.digest_descriptor(self.admission)
+                    metadata["post_execution_receipt"]["digest"] = runner.digest_descriptor(self.post)
+                    path = self.folder / "metadata.json"
+                    write(path, metadata)
+                    self.case["artifacts"]["a2a_metadata"] = str(path)
+                self.install()
+                problem = "admission_receipt.decision.reason_codes: " + error
+                with self.assertRaisesRegex(RuntimeError, problem):
+                    runner.make_corpus_index(self.corpus)
+                run = runner.run_corpus(self.corpus)
+                self.assertEqual(run["cases"][0]["failures"], [problem])
+                stopped = self.compare()
+                self.assertEqual(stopped["cases"], [])
+                self.assertIn(problem, str(stopped["fatal_errors"]))
+                # Recompute the outer descriptors so a stale digest cannot explain the rejection.
+                index["manifest"], index["digest"], errors = runner.corpus_manifest(self.corpus)
+                self.assertEqual(errors, [])
+                write(self.index, index)
+                saved["corpus"].update(digest=index["digest"], artifact_count=len(index["manifest"]))
+                saved["sut_results"]["digest"] = runner.digest_descriptor(self.sut)
+                self.save_reports(saved)
+                check = self.bundle_checks()["corpus.linkage." + name]
+                self.assertFalse(check["pass"])
+                self.assertEqual(check["actual"], [problem])
+
+    def test_generated_admission_reasons_are_checked_against_their_own_decision(self):
+        invalid = [(name, codes, "reason_codes: " + error)
+                   for name, codes, error in self.invalid_admission_reasons()]
+        invalid.extend((
+            (SUCCESS, None, "reason_codes: expected array"),
+            (SUCCESS, "POLICY_MATCH", "reason_codes: expected array"),
+            (SUCCESS, ["EVIDENCE_VERIFIED", 1], "reason_codes[1]: expected non-empty string"),
+        ))
+        for name, codes, error in invalid:
+            with self.subTest(name=name, codes=codes):
+                self.case_path.unlink(missing_ok=True)
+                self.load_case(name)
+                self.assertEqual(self.compare()["summary"]["passed"], 1)
+                refs = self.row["generated_artifacts"]
+                admission_path = self.folder / refs["admission_receipt"]["local_path"]
+                post_path = self.folder / refs["post_execution_receipt"]["local_path"]
+                admission, post = read(admission_path), read(post_path)
+                admission["decision"]["reason_codes"] = codes
+                post["admission"]["digest"] = runner.digest_descriptor(admission)
+                write(admission_path, admission)
+                write(post_path, post)
+                for ref in refs.values():
+                    ref["digest"]["value"] = runner.sha256_file(self.folder / ref["local_path"])
+                report = self.compare()
+                self.assertEqual(report["summary"]["failed"], 1)
+                failures = report["cases"][0]["failures"]
+                prefix = "generated_artifacts.admission_receipt.decision."
+                self.assertEqual([f for f in failures if f.startswith(prefix + "reason_codes")],
+                                 [prefix + error], failures)
+                self.assertNotIn("digest mismatch", str(failures))
+
     def test_named_fixture_contradictions_cannot_be_satisfied_by_reporting_pass(self):
         for name, expectation in (("result.policy_violations", "fail"),
                                   ("decision.outcome", "fail"), ("policy.policy_version", "absent")):
@@ -891,22 +974,47 @@ class LinkageEvidenceTests(unittest.TestCase):
                 result = runner.verify_report_bundle(self.corpus, self.report, self.impl, None)
                 self.assertIn("corpus.fixture." + name, [x["name"] for x in result["checks"] if not x["pass"]])
 
-    def test_execution_expectation_without_a_receipt(self):
+    def use_case_without_receipts(self):
         self.case = read(AL2 / "cases/deny-attenuation-malformed-money.json")
         self.case["artifacts"] = {"base_artifact": self.case["artifacts"]["bad_attenuation"], "mutation": {}}
         del self.case["attenuation_checks"]
         self.case["expected"]["checks"] = []
-        self.sut["results"] = [dict(case_id=self.case["case_id"], outcome="deny", should_execute=False,
-                                    reason_codes=self.case["expected"]["reason_codes"], status="completed")]
+        self.row = dict(case_id=self.case["case_id"], outcome="deny", should_execute=False,
+                        reason_codes=self.case["expected"]["reason_codes"], status="completed")
+        self.sut["results"] = [self.row]
+
+    def test_empty_expected_reasons_still_require_an_explicit_array(self):
+        self.use_case_without_receipts()
+        self.case["expected"]["reason_codes"] = []
+        self.row["reason_codes"] = []
+        saved = self.compare()
+        self.assertEqual(saved["summary"]["passed"], 1)
+        write(self.index, runner.make_corpus_index(self.corpus))
+        self.save_reports(saved)
+        self.assertTrue(all(c["pass"] for c in self.bundle_checks().values()))
+
+        del self.row["reason_codes"]
+        report = self.compare()
+        self.assertEqual(report["summary"]["failed"], 1)
+        self.assertEqual(report["cases"][0]["failures"], ["reason_codes: expected array"])
+        # The projected reasons are unchanged. Even a refreshed digest cannot
+        # make the omitted field valid in the original passing comparison.
+        saved["sut_results"]["digest"] = runner.digest_descriptor(self.sut)
+        self.save_reports(saved)
+        failures = {name: c["actual"] for name, c in self.bundle_checks().items() if not c["pass"]}
+        self.assertEqual(failures, {"sut_results.envelope": ["sut_results.results[0].reason_codes: expected array"]})
+
+    def test_execution_expectation_without_a_receipt(self):
+        self.use_case_without_receipts()
         self.assertEqual(self.compare()["summary"]["passed"], 1)
         # No receipts apply. An empty map does not hide any output paths.
-        self.sut["results"][0].update(artifact_mode="generated-receipts", generated_artifacts={})
+        self.row.update(artifact_mode="generated-receipts", generated_artifacts={})
         self.install()
         self.cli("compare", "--sut-results", self.sut_path, "--report", self.report, success=True)
         self.assertEqual(read(self.report)["summary"]["passed"], 1)
         self.case["expected"]["should_execute"] = True
         for execute in (True, False):
-            self.sut["results"][0]["should_execute"] = execute
+            self.row["should_execute"] = execute
             result = self.compare()
             self.assertEqual(result["summary"]["total"], 0)
             self.assertIn("should_execute", str(result["fatal_errors"]))
@@ -959,6 +1067,31 @@ class LinkageEvidenceTests(unittest.TestCase):
         case["failures"] = ["unrelated failure"]
         self.save_reports(report)
         self.assertFalse(self.bundle_checks()["conformance_report.cases.sut_actual_projection"]["pass"])
+
+    def test_unsolicited_binding_still_requires_a_well_formed_manifest_reference(self):
+        ref = dict(uri="urn:binding", media_type="application/json", digest=runner.digest_descriptor({}))
+        self.row["request_binding_artifacts"] = ref
+        saved = self.compare()
+        write(self.index, runner.make_corpus_index(self.corpus))
+        self.save_reports(saved)
+        self.assertTrue(all(c["pass"] for c in self.bundle_checks().values()))
+        for value, field in (
+            (None, ":"), ([], ":"), (dict(ref, uri=""), ".uri"), (dict(ref, uri=1), ".uri"),
+            (dict(ref, local_path=""), ".local_path"), (dict(ref, local_path=None), ".local_path"),
+            (dict(ref, media_type=None), ".media_type"), (dict(ref, media_type=""), ".media_type"),
+            (dict(ref, media_type="text/plain"), ".media_type"), (dict(ref, digest=None), ".digest"),
+            (dict(ref, digest=dict(ref["digest"], value="bad")), ".digest.value"),
+        ):
+            with self.subTest(value=value):
+                self.row["request_binding_artifacts"] = value
+                failures = self.compare()["cases"][0]["failures"]
+                label = "request_binding_artifacts" + field
+                self.assertEqual(sum(f.startswith(label) for f in failures), 1, failures)
+                saved["sut_results"]["digest"] = runner.digest_descriptor(self.sut)
+                self.save_reports(saved)
+                checks = self.bundle_checks()
+                self.assertEqual([k for k, v in checks.items() if not v["pass"]], ["sut_results.envelope"])
+                self.assertIn(f"sut_results.results[0].{label}", str(checks["sut_results.envelope"]["actual"]))
 
     def test_lost_case_still_checks_declared_mode_and_does_not_follow_binding_links(self):
         report = self.compare()
@@ -1141,6 +1274,20 @@ class LinkageEvidenceTests(unittest.TestCase):
                     self.assertIn("cannot recompute", check["details"])
                     self.assertIn("saved failure was reproduced", check["details"])
 
+    def test_compare_requires_both_fixture_receipt_references(self):
+        self.row.pop("generated_artifacts")
+        self.row.pop("artifact_mode")
+        self.assertEqual(self.compare()["summary"]["passed"], 1)
+        for name in ("admission_receipt", "post_execution_receipt"):
+            with self.subTest(name=name), patch.dict(self.row["artifacts"]):
+                del self.row["artifacts"][name]
+                self.install()
+                self.cli("compare", "--sut-results", self.sut_path, "--report", self.report, success=False)
+                case = read(self.report)["cases"][0]
+                self.assertEqual(case["case_id"], self.row["case_id"])
+                self.assertFalse(case["pass"])
+                self.assertEqual(case["failures"], [f"artifacts.{name}: required for this case"])
+
     def test_wrong_submission_is_scored_and_a_failed_report_can_be_intact(self):
         self.row["reason_codes"] = [MISMATCH]
         for generated in (True, False):
@@ -1158,6 +1305,236 @@ class LinkageEvidenceTests(unittest.TestCase):
             self.assertEqual(read(self.impl)["status"], "fail")
             bundle = runner.verify_report_bundle(self.corpus, self.report, self.impl, self.sut_path)
             self.assertEqual(bundle["status"], "pass", [c for c in bundle["checks"] if not c["pass"]])
+
+    def test_full_post_execution_linkage_reports_exact_field_and_window_failures(self):
+        check = runner.post_execution_linkage_failures
+        self.assertEqual(check(self.admission, self.post), [])
+        start, finish = (self.post["execution"][key] for key in ("started_at", "finished_at"))
+        issued, expiry = self.admission["issued_at"], self.admission["expires_at"]
+        for block, key, value, expected in (
+            ("execution", "transaction_id", "other", ["transaction_id mismatch"]),
+            ("execution", "runtime", "other", ["runtime mismatch"]),
+            ("admission", "receipt_id", "other", ["admission receipt_id mismatch"]),
+            ("admission", "decision", "allow", ["admission decision mismatch"]),
+            ("admission", "digest", runner.digest_descriptor({}), ["admission digest mismatch"]),
+            ("execution", HASH, self.admission["request"]["input_hash"], ["effective_request_hash mismatch"]),
+            ("execution", "finished_at", issued, ["execution finished before it started"]),
+            ("execution", "finished_at", start, []),
+            ("execution", "started_at", finish, []),
+            ("execution", "started_at", "2026-05-04T03:00:07.999999Z",
+             ["execution started before admission was issued"]),
+            ("execution", "started_at", issued, []),
+            ("execution", "finished_at", "2026-05-04T03:10:08.000001Z",
+             ["execution finished after admission expiry"]),
+            ("execution", "finished_at", expiry, []),
+            ("execution", "started_at", None, ["execution timestamps must be valid"]),
+            ("execution", "finished_at", "bad", ["execution timestamps must be valid"]),
+        ):
+            with self.subTest(block=block, key=key, value=value):
+                post = deepcopy(self.post)
+                post[block][key] = value
+                self.assertEqual(check(self.admission, post), expected)
+
+        # A start after expiry cannot also precede an in-window finish.
+        # Hold the finish just outside the window to isolate the start check.
+        post = deepcopy(self.post)
+        after = "2026-05-04T03:10:08.000001Z"
+        post["execution"].update(started_at=expiry, finished_at=expiry)
+        self.assertEqual(check(self.admission, post), [])
+        post["execution"]["finished_at"] = after
+        self.assertEqual(check(self.admission, post), ["execution finished after admission expiry"])
+        post["execution"]["started_at"] = after
+        self.assertEqual(check(self.admission, post), [
+            "execution started after admission expiry", "execution finished after admission expiry",
+        ])
+
+    def test_full_post_execution_linkage_propagates_admission_and_side_effect_failures(self):
+        check = runner.post_execution_linkage_failures
+        self.assertEqual(check(self.admission, self.post), [])
+        for field, value, expected in (
+            ("issued_at", None, ["admission timestamps must be valid"]),
+            ("expires_at", "invalid", ["admission timestamps must be valid"]),
+            ("require_new_permit", True, ["post-execution receipt must not link to an admission requiring a new permit"]),
+            ("mode", "require_new_permit", ["post-execution receipt must not link to an admission requiring a new permit"]),
+            (HASH, "same malformed hash", ["effective_request_hash mismatch"]),
+            ("amount", "25.00", []),
+            ("amount", "25.01", ["side_effects aggregate amount exceeds admitted max_amount"]),
+        ):
+            with self.subTest(field=field, value=value):
+                admission, post = deepcopy(self.admission), deepcopy(self.post)
+                if field == "amount":
+                    post["result"]["side_effects"][0]["amount"]["value"] = value
+                elif field in ("issued_at", "expires_at"):
+                    admission[field] = value
+                else:
+                    admission["attenuation"][field] = value
+                    if field == HASH:
+                        post["execution"][HASH] = value
+                post["admission"]["digest"] = runner.digest_descriptor(admission)
+                self.assertEqual(check(admission, post), expected)
+
+        self.load_case("post-execution-ap2-hnp-linkage-success")
+        self.assertEqual(check(self.admission, self.post), [])
+        self.admission["decision"]["outcome"] = self.post["admission"]["decision"] = "deny"
+        self.post["admission"]["digest"] = runner.digest_descriptor(self.admission)
+        self.assertEqual(check(self.admission, self.post), [
+            "post-execution receipt must not link to a denied admission",
+            "admission decision must be allow or attenuate for post-execution linkage",
+        ])
+
+    def test_full_post_execution_linkage_missing_artifacts_and_malformed_blocks(self):
+        check = runner.post_execution_linkage_failures
+        self.assertEqual(check(self.admission, self.post), [])
+        for admission, post in ((None, self.post), (self.admission, None), (None, None)):
+            self.assertEqual(check(admission, post), ["admission or post-execution artifact missing"])
+        for block in ("admission", "execution"):
+            for value in (None, [], "bad"):
+                with self.subTest(block=block, value=value):
+                    self.assertEqual(check(self.admission, dict(self.post, **{block: value})),
+                                     ["post-execution admission or execution block missing"])
+        for block, expected in (
+            ("admission", ["admission receipt_id mismatch", "admission decision mismatch", "admission digest mismatch"]),
+            ("execution", ["transaction_id mismatch", "runtime mismatch", "effective_request_hash mismatch",
+                           "execution timestamps must be valid"]),
+        ):
+            post = deepcopy(self.post)
+            del post[block]
+            self.assertEqual(check(self.admission, post), expected)
+
+    def test_success_coverage_requires_specific_positive_checks_only_for_full_linkage(self):
+        check = check_repo._check_successful_linkage_coverage
+        linked = ["ADMISSION_RECEIPT_LINKED", MATCH]
+        for reasons in (linked + ["NO_POLICY_VIOLATIONS"], linked):
+            if reasons == linked:
+                del self.post["result"]["policy_violations"]
+            self.assertEqual(runner.actual_linkage_reason_codes(self.case, self.admission, self.post), reasons)
+            self.case["expected"]["reason_codes"] = reasons
+            check(self.case, self.admission)
+            for kind in ("transaction_id", "runtime", "admission_time_window", "effective_constraints",
+                         "admission_digest", "effective_request_hash"):
+                for mutation in ("omitted", "negative"):
+                    with self.subTest(reasons=reasons, kind=kind, mutation=mutation):
+                        case = deepcopy(self.case)
+                        if mutation == "omitted":
+                            omit(case, kind)
+                        else:
+                            item = selected(case, kind)
+                            item["expect_valid" if "expect_valid" in item else "expect_match"] = False
+                        with self.assertRaisesRegex(RuntimeError, kind):
+                            check(case, self.admission)
+        self.load_case("rcl-006-occurrence-action-linkage-mismatch")
+        self.assertEqual(self.case["expected"]["post_execution_outcome"], "success")
+        omit(self.case, "runtime")
+        check(self.case, self.admission)
+        self.load_case("rcl-008-full-pipeline-acceptance-control")
+        check(self.case, self.admission)
+        self.admission["request"]["constraints"] = {"target_resource": "urn:resource"}
+        check(self.case, self.admission)
+        self.admission["request"]["constraints"]["max_amount"] = {"currency": "USD", "value": "25.00"}
+        with self.assertRaisesRegex(RuntimeError, "effective_constraints"):
+            check(self.case, self.admission)
+
+    def copied_linkage_repository(self):
+        for directory in ("conformance", "examples"):
+            check_repo.copy_fixture_tree(ROOT / directory, self.folder / directory)
+        return patch.object(check_repo, "ROOT", self.folder)
+
+    def test_repository_linkage_coverage_checks_both_shipped_corpora(self):
+        with self.copied_linkage_repository():
+            check_repo.check_post_execution_linkage_kind_coverage()
+            for family, name, kind in (
+                ("al2-vate-v0.3", SUCCESS, "runtime"),
+                ("request-binding-v1", "allow", "runtime"),
+                ("request-binding-v1", "attenuate", "effective_constraints"),
+                ("request-binding-v1", "allow", None),
+            ):
+                with self.subTest(family=family, name=name, kind=kind), ExitStack() as cleanup:
+                    path = self.folder / "conformance" / family / "cases" / f"{name}.json"
+                    cleanup.callback(path.write_bytes, path.read_bytes())
+                    case = read(path)
+                    if kind is None:
+                        del case["linkage_checks"]
+                    else:
+                        omit(case, kind)
+                    write(path, case)
+                    diagnostic = f"{case['case_id']}: missing positive linkage checks: .*{kind or 'runtime'}"
+                    with self.assertRaisesRegex(RuntimeError, diagnostic):
+                        check_repo.check_post_execution_linkage_kind_coverage()
+
+    def test_repository_direct_digest_match_takes_precedence_over_reported_mismatch(self):
+        self.load_case("post-execution-admission-digest-mismatch")
+        selected(self.case, "admission_digest")["expect_match"] = True
+        del self.case["artifact_reference_checks"]
+        self.post["admission"]["digest"] = runner.digest_descriptor(self.admission)
+        with self.copied_linkage_repository():
+            write(self.folder / "conformance/al2-vate-v0.3/cases" / self.case_path.name, self.case)
+            write(self.folder / self.case["artifacts"]["post_execution_receipt"], self.post)
+            check_repo.check_post_execution_linkage_kind_coverage()
+
+    def test_repository_linkage_coverage_accepts_alternate_digest_mismatch_declarations(self):
+        conformance = check_repo.load_vate_conformance_module()
+        with self.copied_linkage_repository(), patch.object(conformance, "ROOT", self.folder):
+            cases = self.folder / "conformance/al2-vate-v0.3/cases"
+            case = read(cases / "post-execution-admission-digest-mismatch.json")
+            omit(case, "admission_digest")
+            del case["artifact_reference_checks"]
+            case["case_id"] = "legacy-policy-only"
+            write(cases / "legacy-policy-only.json", case)
+            check_repo.check_post_execution_linkage_kind_coverage()
+
+            path = cases / "rcl-006-occurrence-action-linkage-mismatch.json"
+            case = read(path)
+            omit(case, "admission_digest")
+            ref = next(c for c in case["artifact_reference_checks"] if c["artifact"] == "admission_receipt")
+            ref["expect_match"] = False
+            # This relative source exists only under the copied runner ROOT.
+            artifacts = case["artifacts"]
+            write(self.folder / "local-admission.json", read(self.folder / artifacts["admission_receipt"]))
+            artifacts["admission_receipt"] = "local-admission.json"
+            post_path = self.folder / artifacts["post_execution_receipt"]
+            post = read(post_path)
+            post["admission"]["digest"]["value"] = "0" * 64
+            write(post_path, post)
+            write(path, case)
+            check_repo.check_post_execution_linkage_kind_coverage()
+            ref["artifact"] = "other_action"
+            write(path, case)
+            with self.assertRaisesRegex(RuntimeError, f"{case['case_id']}: admission digest must match"):
+                check_repo.check_post_execution_linkage_kind_coverage()
+
+    def test_repository_requires_explicit_linkage_kinds_in_each_corpus(self):
+        with self.copied_linkage_repository():
+            for family in ("al2-vate-v0.3", "request-binding-v1"):
+                with self.subTest(family=family), ExitStack() as cleanup:
+                    for path in (self.folder / "conformance" / family / "cases").glob("*.json"):
+                        case = read(path)
+                        if "linkage_checks" in case:
+                            cleanup.callback(path.write_bytes, path.read_bytes())
+                            omit(case, "admission_receipt_id", "admission_decision")
+                            write(path, case)
+                    with self.assertRaisesRegex(RuntimeError, f"{family}.*admission_decision.*admission_receipt_id"):
+                        check_repo.check_post_execution_linkage_kind_coverage()
+
+    def test_repository_linkage_coverage_compares_only_digest_identity(self):
+        with self.copied_linkage_repository():
+            path = self.folder / self.case["artifacts"]["post_execution_receipt"]
+            post = read(path)
+            post["admission"]["digest"]["x_note"] = "ok"
+            write(path, post)
+            check_repo.check_post_execution_linkage_kind_coverage()
+            post["admission"]["digest"]["value"] = "0" * 64
+            write(path, post)
+            with self.assertRaisesRegex(RuntimeError, f"{SUCCESS}: admission digest must match"):
+                check_repo.check_post_execution_linkage_kind_coverage()
+
+    def test_linkage_coverage_handles_incomplete_case_and_check_fields(self):
+        check = check_repo._check_successful_linkage_coverage
+        check({"category": "linkage"}, self.admission)
+        check(dict(self.case, expected={}), self.admission)
+        omit(self.case, "runtime")
+        self.case["linkage_checks"].extend([None, {}, {"kind": [], "expect_match": True}])
+        with self.assertRaisesRegex(RuntimeError, "runtime"):
+            check(self.case, self.admission)
 
     def test_gate_and_limits_are_distinct_from_hash_equality(self):
         self.post["result"]["side_effects"][0]["amount"]["value"] = "120.00"
