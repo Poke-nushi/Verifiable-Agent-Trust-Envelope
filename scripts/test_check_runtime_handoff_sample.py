@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import sync_runtime_handoff_sample as handoff
 
 from check_runtime_handoff_sample import (
     EXPECTED, SAMPLE, SUCCESS_REASONS, test_count, verify_scenarios, verify_shared_boundaries,
@@ -44,6 +47,61 @@ class CheckerTests(unittest.TestCase):
         verify_shared_boundaries(source)
         verify_inventory(source)
         return source
+
+    def test_sync_preflights_the_whole_tree_before_any_replacement(self):
+        for location in (".", "scripts", "scripts/_vate_conformance", "scripts/vate_inputs.py",
+                         "sample/SOURCE-PINS.json", "SOURCE-MANIFEST.json"):
+            with self.subTest(location=location), tempfile.TemporaryDirectory() as folder:
+                source = self.source_copy(folder).resolve()
+                target = source / location
+                outside = source.parent / "outside"
+                target.rename(outside)
+                target.symlink_to(outside, target_is_directory=outside.is_dir())
+                # A separate, earlier change must remain pending on any rejection.
+                first = source / "reference/receipt-linkage-example/recipient_example.py"
+                first.write_bytes(b"pending")
+                with patch.object(handoff, "SAMPLE", source):
+                    for check in (True, False):
+                        with self.assertRaisesRegex(ValueError, "without symlinks"):
+                            handoff.sync(check=check)
+                self.assertTrue(target.is_symlink())
+                self.assertEqual(first.read_bytes(), b"pending")
+
+    def test_sync_replaces_a_shared_inode_without_writing_through_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = self.source_copy(folder).resolve()
+            name = "scripts/vate_inputs.py"
+            target = source / name
+            expected = target.read_bytes()
+            target.write_bytes(b"shared")
+            target.chmod(0o640)
+            other = source.parent / "other"
+            other.hardlink_to(target)
+            with patch.object(handoff, "SAMPLE", source):
+                self.assertEqual(handoff.sync(check=True), [name])
+                self.assertEqual(target.read_bytes(), b"shared")
+                self.assertEqual(handoff.sync(check=False), [name])
+                self.assertEqual(handoff.sync(check=True), [])
+            self.assertEqual(target.read_bytes(), expected)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(other.read_bytes(), b"shared")
+            verify_inventory(source)
+
+    def test_sample_pin_names_cannot_select_paths_or_omit_required_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = self.source_copy(folder).resolve()
+            pins = source / "sample/SOURCE-PINS.json"
+            original = json.loads(pins.read_bytes())
+            for extra in (None, "../LICENSE", "/nonexistent/outside"):
+                changed = dict(original)
+                del changed["fixture.py"]
+                if extra:
+                    changed[extra] = "0" * 64
+                pins.write_text(json.dumps(changed))
+                with self.subTest(extra=extra), patch.object(handoff, "SAMPLE", source):
+                    with self.assertRaisesRegex(ValueError, "sample source pin inventory"):
+                        handoff.sync(check=False)
+                    self.assertEqual(json.loads(pins.read_bytes()), changed)
 
     def repin_manifest(self, source):
         path = source / "SOURCE-MANIFEST.json"

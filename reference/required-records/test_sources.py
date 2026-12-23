@@ -7,12 +7,15 @@ import tempfile
 import unittest
 import subprocess
 import sys
+from unittest.mock import patch
 
 from fixture_inputs import Inputs, ROOT, HERE
 from required_records import Reviewer, Problem
 
 
 class SourceDiagnostics(unittest.TestCase):
+    # The isolated child ignores PYTHONPYCACHEPREFIX.
+    @patch.object(sys, "pycache_prefix", None)
     def test_stale_bytecode_does_not_claim_the_new_source_hash(self):
         changes=(('required_records.py',b'MIB = 1024*1024',b'MIB = 1023*1024'),
                  ('native_bridge.py',b'OUTPUT_CAP = 2*MIB',b'OUTPUT_CAP = 3*MIB'))

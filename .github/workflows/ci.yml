@@ -715,7 +715,11 @@ jobs:
         run: bash scripts/check_workflows.sh
 
       - name: Compile Python scripts
-        run: python -m py_compile scripts/vate_conformance.py scripts/check_repo.py scripts/check_repo_strict.py
+        run: |
+          python -m py_compile \
+            scripts/vate_conformance.py scripts/vate_inputs.py scripts/_vate_conformance/*.py \
+            scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
+            scripts/sync_runtime_handoff_sample.py scripts/check_repo.py scripts/check_repo_strict.py
 
       - name: Test standard-library preparation boundaries
         run: python -B -m unittest discover -s scripts -p test_prepare_ci_stdlib.py -v

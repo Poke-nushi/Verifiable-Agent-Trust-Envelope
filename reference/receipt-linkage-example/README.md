@@ -2,8 +2,8 @@
 
 Check whether a stored admission receipt and a post-execution receipt describe
 the same admitted operation under VATE's existing receipt checks. This example
-reuses the reference core, schemas and runner to distinguish a matching pair,
-a mismatch, and inputs that cannot be assessed.
+reuses the reference core, schemas and the runner's receipt rules to distinguish
+a matching pair, a mismatch, and inputs that cannot be assessed.
 
 ## Run the examples
 
@@ -140,17 +140,19 @@ Five originals are copied byte-for-byte from the published
 member paths, original hashes and the synthetic change. The original operation
 and external SUT are not rerun by this example.
 
-[SOURCE-PINS.json](SOURCE-PINS.json) fixes the six core, runner, input, schema and
-registry dependencies by raw-file SHA-256. The example stops if one differs;
+[SOURCE-PINS.json](SOURCE-PINS.json) pins seven files by raw-file SHA-256.
+They include the verifier core, both receipt schemas, the evidence vocabulary
+registry and three modules in `scripts/_vate_conformance/` (`json_codec.py`,
+`contracts.py` and `receipt_rules.py`). The example stops if any file differs.
 `source_files` in each result identifies the bytes used. These dependency pins
 are not a signature or a digest of the entire example directory. When updating
 a dependency, review its effect before updating the pins and expected results.
 [expected-results.json](expected-results.json) contains the complete four-case
 output, reproduced byte-for-byte by the tests.
 
-Keep `scripts/vate_inputs.py` beside `scripts/vate_conformance.py` when
-copying the selected sources. Saved assessments retain the source identities
-under which they were issued; replay fixed historical inputs with their
+Keep the relative paths in `SOURCE-PINS.json` when copying the selected sources.
+Saved assessments retain the source identities under which they were issued.
+Replay fixed historical inputs with their
 [recorded runtime](../historical-runtime/README.md).
 
 Run the tests:

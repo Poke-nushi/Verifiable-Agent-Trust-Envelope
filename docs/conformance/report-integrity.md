@@ -147,7 +147,8 @@ the submitted rows. Use `compare` for a new assessment.
 
 Keep the original corpus, manifest, submitted files, reports, verification
 output and runner source tree together. Record the exact commit and
-SHA-256 of the runner and its helpers, including `scripts/vate_inputs.py`
+SHA-256 of `scripts/vate_conformance.py` and its helpers, including
+`scripts/vate_inputs.py` and each module in `scripts/_vate_conformance/`
 when present. The [artifact label](artifact-versioning.md#comparing-results-across-runner-revisions)
 alone cannot identify the runner. To reproduce the original assessment,
 use that version with those inputs. Save a new verification result and

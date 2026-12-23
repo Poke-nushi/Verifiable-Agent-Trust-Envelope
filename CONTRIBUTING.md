@@ -156,6 +156,59 @@ bytecode writes by test processes. They permit reading the prepared standard
 library. Isolated workers retain their empty private bytecode prefix.
 Local development does not require running this CI-only helper.
 
+## Maintaining the Reference Runner and Source Pins
+
+`scripts/vate_conformance.py` is the CLI and Python entry point. It loads
+`scripts/_vate_conformance/` in the dependency order declared in `_LAYERS`.
+The receipt evaluator pins `json_codec.py`, `contracts.py` and
+`receipt_rules.py`. These three modules perform no file I/O. The other layers
+handle operations such as reading artifacts and publishing reports. The separate
+`seams.py` helper lets tests patch selected functions through the entry point.
+
+Update module and test registrations before syncing.
+
+- Place a new runner module after the three receipt modules and its other
+  dependencies in `_LAYERS`. Declare its exports in `__all__` and any retained
+  private entry points in `_PRIVATE`. Reserve names defined by the entry point
+  in `_FACADE_EXPORTS`. Each name must have one owner.
+- Record the defining module of each new patch point in `_DEFINING_MODULE`
+  in `seams.py`. Update `scripts/test_runner_modularization.py` for changes
+  to exports or patch points.
+- When adding, renaming or removing a layer, update `_LAYERS`, `added_files`
+  in `scripts/runtime_handoff_inventory.json`, `REQUIRED` in
+  `reference/runtime-handoff-sample/check_environment.py` and the layer
+  count in `ROADMAP.md`.
+- For a rename or removal, also remove the old path from `files` in
+  `reference/runtime-handoff-sample/SOURCE-MANIFEST.json` and delete the
+  old file under `reference/runtime-handoff-sample/` before running the
+  sync script. It rejects unexpected manifest entries and leaves old files
+  on disk.
+- Register each new `scripts/test_*.py` by module name in `RUNNER_TESTS` in
+  `scripts/check_repo.py`. For a test run only in a separate CI step, use
+  `CI_ONLY_TESTS` and add its command to `.github/workflows/ci.yml`.
+  Use either `python -B -m unittest discover -s scripts -p 'test_example.py'`
+  or `python -B scripts/test_example.py` with the actual filename so
+  `check_repo.py` can match the command to the registered test.
+
+Run the following steps from the repository root after changing runner code.
+Keep `reference/historical-runtime/`, the archived `BASELINE.json` and
+`reference/request-binding/request_binding.py` unchanged during this refresh.
+
+1. If any of the three receipt modules changed, run
+   `python3 -B scripts/sync_evaluator_pins.py` and review the updated source
+   hashes. For changes confined to other runner code, run
+   `python3 -B scripts/sync_evaluator_pins.py --check` and expect no changes.
+2. Run `python3 -B scripts/sync_runtime_handoff_sample.py` to refresh the
+   distribution. With the [sample's locked dependencies](reference/runtime-handoff-sample/requirements.lock)
+   installed, run `python3 -B scripts/check_runtime_handoff_sample.py`.
+3. Copy `source_sha256["SOURCE-MANIFEST.json"]` from the successful check
+   to the **Unreleased** runtime handoff entry in `CHANGELOG.md`. Keep the
+   validation results there specific to the package you tested.
+4. Run `python3 -B scripts/check_runner_structure.py` to check dependencies,
+   exports, patch targets and source inventories. Run
+   `python3 -B scripts/check_repo.py` for the repository checks, including
+   test registration, both sync checks and the changelog hash.
+
 ## Related Documents
 
 - `README.md`

@@ -9,6 +9,8 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import stat
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "reference/runtime-handoff-sample"
@@ -21,6 +23,31 @@ ADDED = tuple(INVENTORY["added_files"])
 PACKAGE_FILES = frozenset(INVENTORY["package_files"])
 DISTRIBUTION_FILES = frozenset(ORIGINAL) | frozenset(ADDED) | PACKAGE_FILES
 
+SAMPLE_SOURCES = (
+    "dependencies.py", "fixture.py", "handoff_contract.py", "handoff_model.py",
+    "handoff_provider.py", "handoff_reader.py", "run_demo.py", "test_handoff.py",
+)
+
+
+def regular_path(root: Path, name: str) -> Path:
+    """Allow missing additions, but never follow links into other trees."""
+    relative = Path(name)
+    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        raise ValueError("invalid source path: " + name)
+    path = root
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError(f"expected directory without symlinks: {root}")
+    for part in relative.parts:
+        path /= part
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return root / relative
+        valid = stat.S_ISREG(mode) if path == root / relative else stat.S_ISDIR(mode)
+        if not valid:
+            raise ValueError(f"expected regular source without symlinks: {path}")
+    return path
+
 
 def encoded(value):
     return (json.dumps(value, indent=2) + "\n").encode()
@@ -32,6 +59,8 @@ def digest(raw):
 
 def expected_files(sample=SAMPLE):
     """Build the selected bytes without mutating the source or distribution."""
+    for name in DISTRIBUTION_FILES | {"SOURCE-MANIFEST.json"}:
+        regular_path(sample, name)
     upstream = json.loads((sample / "UPSTREAM-SOURCES.json").read_bytes())
     unchanged, patched = upstream.get("unchanged_files"), upstream.get("patched_files")
     if (not isinstance(unchanged, dict) or not isinstance(patched, dict)
@@ -50,10 +79,7 @@ def expected_files(sample=SAMPLE):
         raise ValueError("unexpected distribution inventory")
     selected = {}
     for name in sorted(set(ORIGINAL) | set(ADDED)):
-        path = Path(name)
-        if path.is_absolute() or ".." in path.parts or (name not in manifest["files"] and name not in ADDED):
-            raise ValueError("invalid selected source path: " + name)
-        selected[name] = (ROOT / path).read_bytes()
+        selected[name] = regular_path(ROOT, name).read_bytes()
     unchanged, patched = {}, {}
     for name, old in ORIGINAL.items():
         current = digest(selected[name])
@@ -65,25 +91,44 @@ def expected_files(sample=SAMPLE):
         "unchanged_files": unchanged, "patched_files": patched,
         "added_files": {name: digest(selected[name]) for name in ADDED}})
     pins = json.loads((sample / "sample/SOURCE-PINS.json").read_bytes())
-    selected["sample/SOURCE-PINS.json"] = encoded({name: digest((sample / "sample" / name).read_bytes()) for name in pins})
+    if not isinstance(pins, dict) or set(pins) != set(SAMPLE_SOURCES):
+        raise ValueError("unexpected sample source pin inventory")
+    selected["sample/SOURCE-PINS.json"] = encoded({
+        name: digest((sample / "sample" / name).read_bytes()) for name in SAMPLE_SOURCES
+    })
     manifest["files"] = {name: digest(selected[name] if name in selected else (sample / name).read_bytes())
                          for name in sorted(DISTRIBUTION_FILES)}
     selected["SOURCE-MANIFEST.json"] = encoded(manifest)
     return selected
 
 
+def sync(*, check: bool) -> list[str]:
+    if SAMPLE.is_symlink() or SAMPLE.resolve(strict=True) != SAMPLE:
+        raise ValueError("expected sample root without symlinks")
+    expected = expected_files(SAMPLE)
+    changed = [name for name, raw in expected.items()
+               if not (SAMPLE / name).is_file() or (SAMPLE / name).read_bytes() != raw]
+    if not check:
+        for name in changed:
+            path = regular_path(SAMPLE, name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+            # Replace the entry, leaving any other hard link's contents intact.
+            with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+                staged = Path(directory) / path.name
+                staged.write_bytes(expected[name])
+                staged.chmod(mode)
+                staged.replace(regular_path(SAMPLE, name))
+    return changed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="report drift without writing files")
     args = parser.parse_args()
-    expected = expected_files()
-    changed = [name for name, raw in expected.items() if not (SAMPLE / name).is_file() or (SAMPLE / name).read_bytes() != raw]
-    if not args.check:
-        for name in changed:
-            path = SAMPLE / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(expected[name])
-    print(json.dumps({"status": "drift" if args.check and changed else "ok", "mode": "check" if args.check else "sync", "changed": changed}))
+    changed = sync(check=args.check)
+    print(json.dumps({"status": "drift" if args.check and changed else "ok",
+                      "mode": "check" if args.check else "sync", "changed": changed}))
     return 1 if args.check and changed else 0
 
 

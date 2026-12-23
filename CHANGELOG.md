@@ -52,17 +52,29 @@ This file records dated public changes to the discussion draft.
   match without comparing both hashes. Keep the original runner and inputs
   to reproduce that result. A [new bundle check](docs/conformance/report-integrity.md#rechecking-a-saved-comparison)
   can reject the old fixture or confirm an intact record of a failed comparison.
-- When packaging `scripts/vate_conformance.py`, include its new sibling
-  `scripts/vate_inputs.py` in addition to the corpus, registries and
-  reference helpers. A purchase fixture read failure retains its original
+- Package `scripts/vate_conformance.py` with `scripts/vate_inputs.py` and
+  the full `scripts/_vate_conformance/` directory. Keep the corpus,
+  registries and reference helpers alongside them. Of the runner modules,
+  the [receipt linkage example](reference/receipt-linkage-example/README.md)
+  pins only `json_codec.py`, `contracts.py` and `receipt_rules.py`.
+- A purchase fixture read failure retains its original
   diagnostic when the same file also appears in the manifest.
+- Before publication, the runner checks each report's resolved path,
+  directories, staged file, destination and any backup. If the second
+  write fails, it rechecks the first output and its backup before rolling
+  back. If it detects a replacement, it leaves the other writer's file
+  in place and reports the affected path. The identity checks detect
+  changes of inode. In-place rewrites of the same inode go undetected.
+  The two writes are not atomic. Another writer can still change a file
+  between a check and the following replacement or removal. Use separate
+  output directories for concurrent runs.
 
 ### Runtime handoff sample
 
 The [validation instructions](reference/runtime-handoff-sample/VALIDATION.md)
 explain how to identify your copy. The updated package has
 `SOURCE-MANIFEST.json` SHA-256
-`57f7ec4046fd2f793bb07f2fa5dc3623b354777223573853d896c9fb10c1592b`.
+`c0c1ef8fabbe0acd4ae6e4d3250002918c28c84870d4656cd520e8a4a6e409d9`.
 On macOS with Python 3.14, the source inventory check, 118 tests across
 four suites, six synthetic histories and replay after moving the saved
 evidence passed for this package. The November 18 results below apply

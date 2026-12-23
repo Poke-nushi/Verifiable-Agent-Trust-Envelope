@@ -1558,8 +1558,9 @@ class LinkageEvidenceTests(unittest.TestCase):
                     return original(*args, **kwargs)
 
             with self.subTest(role=role):
-                with patch.object(runner, phase, evaluate):
+                with patch.object(runner, phase, wraps=evaluate) as evaluation:
                     stable = runner.compare_sut_results(self.corpus, self.sut_path)
+                evaluation.assert_called_once()
                 self.assertEqual(stable["summary"]["passed"], 1)
                 self.assertEqual(reads, [])
                 with patch.object(Path, "open", interrupt_once):
@@ -1605,9 +1606,13 @@ class LinkageEvidenceTests(unittest.TestCase):
                 self.use_admission_case()
             self.save_reports(self.compare())
             write(self.index, runner.make_corpus_index(self.corpus))
-            with self.subTest(category=category), patch.object(runner, "generated_sut_artifact_failures", grade):
+            with self.subTest(category=category), patch.object(
+                    runner, "generated_sut_artifact_failures", wraps=grade) as grading:
                 report = runner.compare_sut_results(self.corpus, self.sut_path)
+                grading.assert_called_once()
+                grading.reset_mock()
                 checks = self.bundle_checks()
+                grading.assert_called_once()
                 self.assertEqual(unexpected, [])
                 self.assertEqual(report["summary"]["passed"], 1, report)
                 self.assertEqual([k for k, c in checks.items() if not c["pass"]], [])
@@ -2029,8 +2034,9 @@ class LinkageEvidenceTests(unittest.TestCase):
                     with patch.object(Path, method, fail_once):
                         return evaluate(*args, **kwargs)
 
-                with patch.object(runner, phase, interrupted):
+                with patch.object(runner, phase, side_effect=interrupted) as entered:
                     self.assertEqual(self.run_main()[0], 0)
+                entered.assert_called()
                 self.assertEqual(hits, [])
                 before = [path.read_bytes() for path in (self.report, self.impl)]
                 acquire = runner._CorpusSnapshot.__init__
@@ -2100,9 +2106,10 @@ class LinkageEvidenceTests(unittest.TestCase):
                     with patch.object(adapter, "read_raw", fail_once):
                         return evaluate(*args, **kwargs)
 
-                with patch.object(runner, "evaluate_request_binding", interrupted):
+                with patch.object(runner, "evaluate_request_binding", side_effect=interrupted) as entered:
                     status, message = self.run_main()
                 self.assertEqual(status, 0)
+                entered.assert_called()
                 self.assertEqual(hits, [])
                 before = [path.read_bytes() for path in (self.report, self.impl)]
                 opener = Path.open

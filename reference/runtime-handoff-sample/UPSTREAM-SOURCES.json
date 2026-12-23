@@ -24,19 +24,19 @@
     },
     "reference/receipt-linkage-example/SOURCE-PINS.json": {
       "upstream_sha256": "fc2f2757e944fadd25123ec31595b4a428cd4e0d1642c307bc64100c1352c868",
-      "sha256": "e4efdafe6c9ad871393877e0e64f1faa255b3cea035441124ca8a8ce80140780"
+      "sha256": "d8e83cc96a1e1bba952ee36740538dcc8ec1dcb29626d78e353375335deb8980"
     },
     "reference/receipt-linkage-example/recipient_example.py": {
       "upstream_sha256": "e91a4c1755a0f264b854c08788dc60e3b8681f111acbcf7b35554d2e8ee322cf",
-      "sha256": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3"
+      "sha256": "528e8996fc3462234e36c57ff4c5d3dde1c0cee615978dc2608f2578319d29bc"
     },
     "reference/recipient-assessment/EVALUATOR-SOURCES.json": {
       "upstream_sha256": "d9a0a12e8abd2dfbeef64dc4e5a6bf7bc9219e9e01424cc775d17d22c1fdb3d1",
-      "sha256": "0893a85d30ca782a5eb6b2aab9b5c0b746c4239310b01d57c96daf9cecf55dd0"
+      "sha256": "6f3169c57d83ceedb9994114a9d2120ab988f27eee6527a371d0bf8b9f720ee9"
     },
     "reference/recipient-assessment/vate_recipient.py": {
       "upstream_sha256": "9d0da7995805cde1266f94da59ba1be3787776835895546884ba0db39d19afa8",
-      "sha256": "25268a645bc30b851f966d1afb08b00118470f063ac735ce918474d730790cea"
+      "sha256": "8effdac02a4e4b575b7213fcf67aa408750b40c5e0ab5ae0a1786265f6cd491b"
     },
     "reference/recipient-inbox/recipient_inbox.py": {
       "upstream_sha256": "674bef741737d6fc49b1defc0220dd76e98fa875665680110bcf6a14e93c02e9",
@@ -44,19 +44,19 @@
     },
     "reference/recipient-signature-authority/recipient_trial.py": {
       "upstream_sha256": "c91b6b2ddb9c7199c1193db5934af2e6f1c21c11abea74e9ce585a512210b4d4",
-      "sha256": "9612158cc3a1d8244d519497a4a799eefd11b2268abc198a6ec60dcde9de1285"
+      "sha256": "0200114db208584f49cb0504e9ba820169f5c788cdac53d8ae69c0d27b8577d9"
     },
     "reference/required-records/NATIVE-SOURCES.json": {
       "upstream_sha256": "5f0564b5b67a93456c179b7d5ec3d529b4de20756f34b592018e38e61de5b5bc",
-      "sha256": "81d3990814472f2dd86639028b1ba13bd552eb7ca12230a4148b5a80f897e170"
+      "sha256": "4c61bd8447ee50009f12c1f08ac2defb0143028f0f63e4e43cb49e35704a048f"
     },
     "reference/required-records/native_bridge.py": {
       "upstream_sha256": "9f4c7efc4915b298c09e05e226cc956f5331694213fcfd90530ee0930059357d",
-      "sha256": "8f62434c3391929a7ea1d11cb816876f5b88ac500bc0bf2e019b9399c5fedf56"
+      "sha256": "a3430c4b7c77c533877140565ebd2d3459647942a43ce77d73ba34a1c2ade780"
     },
     "reference/s3-observation-example/contract.py": {
       "upstream_sha256": "4049c8b92ef1709f96abffc5ac7adab2461be1f1aee29347838b766a8335a935",
-      "sha256": "3385370299a7478b024883e551f4811443d19b47f228ca1763027b45f3de1654"
+      "sha256": "4ce2c398121bc23606f52d8f0f99e9c16b52a5b934a329bd98e5b91a50a50c88"
     },
     "reference/vate-verifier-core/vate_verifier_core.py": {
       "upstream_sha256": "ead16bebda908187485cf095f71538b23102ec32ea94c6efca0d7e0a44849e84",
@@ -76,16 +76,29 @@
     },
     "scripts/vate_conformance.py": {
       "upstream_sha256": "25ca786e5e5e5e6dd3b985dad62154dd0c61673ec9e749b02b41275de9db8054",
-      "sha256": "d42079ae97dcc5a97a7bef728b2e24993fd0f180e3ea95be328ce70ae189f431"
+      "sha256": "388c8828949f2ae287eca632489a7d73ac1c6008e8fd0f281d4716c48a9b9254"
     }
   },
   "added_files": {
     "reference/request-binding/caller_authority.py": "4077530e26c4fa58b127070fa3022ddec2b6f758dc796c0dd3723deb9a6cb3a8",
     "reference/request-binding/durable_state.py": "4a9622eb23dbd9a9b45735d276a3cf6de8f88e99b143704c03fae243afae36ca",
     "reference/request-binding/request_binding.py": "4f574258362fff4017206225dafc5e373979982897799c1f649810c9becbd9bc",
-    "reference/request-binding/runner_binding.py": "aa0afcbc8616f43ca3707306d1734017dd88964b0da64ee046dd3038919c1ed0",
-    "reference/required-records/test_native_bridge.py": "9c9de8b0fa9a11754df489cd0475b88108be524792564dff5905436b612d9f2b",
-    "scripts/runtime_handoff_inventory.json": "98dde1d81accada5865041f94845de8ad5366f2f522de4e2c5409fbce5f2d310",
+    "reference/request-binding/runner_binding.py": "2e56e49259f7643acf6de781ccb2449cac0b6de95d9b7aa340544f6f82d38616",
+    "reference/required-records/test_native_bridge.py": "e5e0b49dcfbc1770e4612a6b63f4eee2e39e00664e056fc74d368841f16216f7",
+    "scripts/_vate_conformance/artifact_access.py": "f40a02f2693f009a743dcf38bb4a84a0ed5754c3d283ccc8e6b10934f41d6bd6",
+    "scripts/_vate_conformance/binding.py": "192dd3c43d2d3a6908e0cd20a6e781a6747bb779a7b88b423c2de2a18a5ec7d4",
+    "scripts/_vate_conformance/bundle.py": "7a58c4acf3e44116d7ef45f79aa8a4cce432a7b583541f3eaba4d2924f20bcd5",
+    "scripts/_vate_conformance/comparison.py": "0d956083221ec045ab6f551ab3ce598f326961a0be222656feb42bd4625222eb",
+    "scripts/_vate_conformance/contracts.py": "0b170898049d9893330a8f14b475927b14413489b427f353919ae761146b0782",
+    "scripts/_vate_conformance/corpus.py": "09207856b40d2c17bb36fff7395226f6d267a65683597ad05bda3270753a82c5",
+    "scripts/_vate_conformance/evidence_checks.py": "a3b60c550e1b2dd85d91f5293fe8c16f8f56a8e1f3983c5b948304401a644d56",
+    "scripts/_vate_conformance/fixtures.py": "6a0b94e2a383d595bcbb834d55feb41ef1f2b9ed169f955bd6c30517c2cd0ce5",
+    "scripts/_vate_conformance/json_codec.py": "63276218ba462d7a691666509f71681f89218ed528c93f6bcc48728fb3c96678",
+    "scripts/_vate_conformance/publication.py": "a1463336d7fb016087b482261575bf3c4d4750315a6f3cda82ec025717f32efb",
+    "scripts/_vate_conformance/receipt_rules.py": "5e23ff27adf16f9871ca78057bcbaabc9f1a23be6115992cd92effa5acc5d29c",
+    "scripts/_vate_conformance/seams.py": "887cbbfd781d479eb20de4cee82b79404e3f907522e17ced1bdd8ebecd5441af",
+    "scripts/_vate_conformance/sut_artifacts.py": "8c0c39d5173c3aed1fd69321f085311528331240e5b1c4ebaf7a297254995b86",
+    "scripts/runtime_handoff_inventory.json": "6163804f922b9a8a017ccbec568fb828e40f5c4fb52da364f022c083e5c2b932",
     "scripts/vate_inputs.py": "bf1842314a7bbab37a65effd9b8976b824c368461abcd4565bb42f195bb2e513"
   }
 }

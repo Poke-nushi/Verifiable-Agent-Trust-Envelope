@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+from importlib.machinery import ModuleSpec
 import json
 import math
 from itertools import chain
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -70,12 +72,54 @@ def parse_receipt(raw: bytes) -> dict:
     return value
 
 
-def load_module(name: str, path: Path):
+def _pinned(verified: dict[str, bytes], relative: str) -> bytes:
+    if relative not in verified:
+        raise ValueError("missing pinned receipt source: " + relative)
+    return verified[relative]
+
+
+def _verified_module(name: str, relative: str, verified: dict[str, bytes]):
+    path = ROOT / relative
     spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ValueError("missing pinned receipt source: " + relative)
+    source = _pinned(verified, relative)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    if spec.parent:
+        sys.modules[name] = module
+    # A standard loader can use stale bytecode even with -B. Execute the
+    # same bytes whose digest was checked, without a second filesystem read.
+    exec(compile(source, str(path), "exec", dont_inherit=True), vars(module))
     return module
 
+
+_RULES = ("json_codec", "contracts", "receipt_rules")
+_VOCABULARY = "registries/evidence-vocabulary.v0.3.json"
+
+
+def _load_rules(verified):
+    """Use only the checked source bytes, without probing an import directory."""
+    name = "_vate_recipient_rules_" + uuid4().hex
+    spec = ModuleSpec(name, loader=None, is_package=True)
+    spec.submodule_search_locations = []
+    package = importlib.util.module_from_spec(spec)
+    sys.modules[name] = package
+    try:
+        for part in _RULES:
+            relative = f"scripts/_vate_conformance/{part}.py"
+            module = _verified_module(f"{name}.{part}", relative, verified)
+            setattr(package, part, module)
+            if part == "contracts":
+                text = _pinned(verified, _VOCABULARY).decode("utf-8")
+                module._initialize_vocabulary(package.strict_json_loads(text))
+            for key in module.__all__:
+                setattr(package, key, getattr(module, key))
+        return package
+    finally:
+        # All relative imports are complete. Do not retain previous reviewers.
+        for part in _RULES:
+            sys.modules.pop(f"{name}.{part}", None)
+        sys.modules.pop(name, None)
 
 
 # Local diagnostic presentation limits; receipt/schema semantics are unchanged.
@@ -154,11 +198,18 @@ class RecipientExample:
         if ROOT is None:
             raise ValueError("keep this example inside the supplied VATE repository tree")
         self.sources = json.loads((HERE / "SOURCE-PINS.json").read_text())
-        for relative, expected in self.sources["files"].items():
-            if digest((ROOT / relative).read_bytes()) != expected:
+        verified = {}
+        files = self.sources.get("files") if isinstance(self.sources, dict) else None
+        if not isinstance(files, dict):
+            raise ValueError("missing pinned receipt source: files")
+        for relative, expected in files.items():
+            verified[relative] = (ROOT / relative).read_bytes()
+            if digest(verified[relative]) != expected:
                 raise ValueError("reference source changed: " + relative)
-        self.core = load_module("local_recipient_core", ROOT / "reference/vate-verifier-core/vate_verifier_core.py")
-        self.runner = load_module("local_recipient_runner", ROOT / "scripts/vate_conformance.py")
+        self.core = _verified_module(
+            "local_recipient_core", "reference/vate-verifier-core/vate_verifier_core.py", verified,
+        )
+        self.runner = _load_rules(verified)
         self.verifier = self.core.VateVerifier(verifier_id="urn:vate:local-receipt-review")
         format_checker = FormatChecker()
 
@@ -170,7 +221,7 @@ class RecipientExample:
 
         self.validators = {
             role: Draft202012Validator(
-                json.loads((ROOT / f"schemas/{schema}.schema.json").read_text()),
+                json.loads(_pinned(verified, f"schemas/{schema}.schema.json")),
                 format_checker=format_checker,
             )
             for role, schema in (("admission", "admission-receipt"), ("post", "post-execution-receipt"))

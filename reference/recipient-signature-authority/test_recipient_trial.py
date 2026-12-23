@@ -65,8 +65,11 @@ class TrialTests(unittest.TestCase):
         current = deepcopy(result["receipt_assessment"])
         for field in ("wrapper", "evaluator", "native_result"):
             observed_sources = current[field].pop("source_files")
-            additions = set() if field == "wrapper" else {"scripts/vate_inputs.py"}
-            self.assertEqual(set(observed_sources), set(before[field]["source_files"]) | additions)
+            prior = set(before[field]["source_files"])
+            rules = {"scripts/_vate_conformance/" + name for name in
+                     ("json_codec.py", "contracts.py", "receipt_rules.py")}
+            self.assertEqual(prior - observed_sources.keys(), set() if field == "wrapper" else {"scripts/vate_conformance.py"})
+            self.assertEqual(observed_sources.keys() - prior, set() if field == "wrapper" else rules)
             self.assertEqual(observed_sources, {name: trial.sha((trial.ROOT / name).read_bytes()) for name in observed_sources})
             before[field].pop("source_files")
         self.assertEqual(trial.encoded(current), trial.encoded(before))
@@ -100,18 +103,18 @@ class TrialTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "changed beyond verified source identities"):
             run_trial.check_current_response(current, baseline)
 
-    def test_current_source_extension_is_required_and_does_not_accept_unrelated_files(self):
+    def test_current_source_replacement_is_exact(self):
         current = self.assess()["receipt_assessment"]
         baseline = json.loads((trial.HERE / "BASELINE.json").read_bytes())["receipt_pair"]
+        extras = {"scripts/check_repo.py", "scripts/vate_conformance.py", "scripts/vate_inputs.py"}
         for field in ("evaluator", "native_result"):
-            for change in ("missing-helper", "extra-file"):
+            for name in sorted(run_trial.RECEIPT_RULES | extras):
                 altered = deepcopy(current)
-                if change == "missing-helper":
-                    del altered[field]["source_files"]["scripts/vate_inputs.py"]
-                else:
-                    name = "scripts/check_repo.py"
+                if name in extras:
                     altered[field]["source_files"][name] = trial.sha((trial.ROOT / name).read_bytes())
-                with self.subTest(field=field, change=change), self.assertRaisesRegex(AssertionError, "current source set changed"):
+                else:
+                    del altered[field]["source_files"][name]
+                with self.subTest(field=field, name=name), self.assertRaisesRegex(AssertionError, "current source set changed"):
                     run_trial.check_current_response(altered, baseline)
 
     def test_shipped_policy_matches_generated_fixture_policy(self):

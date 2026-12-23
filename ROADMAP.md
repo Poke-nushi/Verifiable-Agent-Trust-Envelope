@@ -34,6 +34,14 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   Repository regression tests in [scripts/check_repo.py](scripts/check_repo.py)
   also check explicit effective-request-hash coverage across shipped
   linkage-success fixtures.
+- **Reference-runner modularization** separates corpus loading, receipt
+  evaluation, report generation and bundle verification across
+  [12 layered modules](scripts/_vate_conformance/). A separate helper,
+  [seams.py](scripts/_vate_conformance/seams.py), supports test patches. The
+  [receipt linkage example](reference/receipt-linkage-example/README.md)
+  reuses three of these modules. The four commands (`index`, `run`,
+  `compare`, `verify-bundle`), `2026-09` report formats and corpus digests
+  are unchanged.
 - **Post-quantum status migration and execution-key recovery**: the
   [post-admission runtime-key revocation sample](reference/post-admission-revocation-sample/README.md)
   adds status-authority signature migration from `ES256` to `ML-DSA-65`
@@ -135,13 +143,6 @@ outside their scope.
 
 ### Next Technical Work
 
-- **Reference-runner modularization:** building on the
-  [`scripts/vate_inputs.py`](scripts/vate_inputs.py) extraction, split
-  [scripts/vate_conformance.py](scripts/vate_conformance.py) into smaller
-  standard-library modules separating corpus snapshot loading, semantic and
-  linkage evaluation, and report generation/verification while preserving the
-  existing CLI commands (`index`, `run`, `compare`, `verify-bundle`),
-  `2026-09` report schemas, and corpus digests.
 - **Independent receiver selection, collection inventories, and signer authority:**
   exercise [Recipient Assessment API](reference/recipient-assessment/README.md),
   [Recipient Inbox](reference/recipient-inbox/README.md),
