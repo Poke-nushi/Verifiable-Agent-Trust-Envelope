@@ -8,6 +8,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      preview_main:
+        description: Run the main push checks with one macOS runner
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -26,9 +31,11 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.14"]
-        include:
-          - os: macos-15
-            python: "3.14"
+        # PRs and default manual runs add a Mac to each of the five matrices.
+        # Pushes to main and manual previews use the platform job instead.
+        include: &full-macos >-
+          ${{ fromJSON((github.event_name == 'push' || inputs.preview_main)
+              && '[]' || '[{"os":"macos-15","python":"3.14"}]') }}
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -69,9 +76,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.10", "3.12", "3.14"]
-        include:
-          - os: macos-15
-            python: "3.14"
+        include: *full-macos
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -221,9 +226,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.10", "3.12", "3.14"]
-        include:
-          - os: macos-15
-            python: "3.14"
+        include: *full-macos
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -431,9 +434,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13", "3.14"]
-        include:
-          - os: macos-15
-            python: "3.14"
+        include: *full-macos
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -637,9 +638,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13", "3.14"]
-        include:
-          - os: macos-15
-            python: "3.14"
+        include: *full-macos
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -959,10 +958,14 @@ jobs:
   receiving-examples:
     uses: ./.github/workflows/receiving-examples.yml
 
+  macos-platform:
+    if: github.event_name == 'push' || inputs.preview_main
+    uses: ./.github/workflows/macos-platform.yml
+
   ci-complete:
-    name: CI complete
+    name: ${{ inputs.preview_main && 'Main CI preview' || 'CI complete' }}
     if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples]
+    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples, macos-platform]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -981,6 +984,8 @@ jobs:
           AMEP_HANDOFF_RESULT: ${{ needs.amep-handoff.result }}
           ADC_RESULT: ${{ needs.adc-fixed-pack.result }}
           RECEIVING_RESULT: ${{ needs.receiving-examples.result }}
+          PLATFORM_RESULT: ${{ needs.macos-platform.result }}
+          EXPECTED_PLATFORM: ${{ (github.event_name == 'push' || inputs.preview_main) && 'success' || 'skipped' }}
           A2A_PURCHASE_RESULT: ${{ needs.a2a-purchase.result }}
         run: |
           test "$MIGRATION_RESULT" = success
@@ -996,4 +1001,5 @@ jobs:
           test "$AMEP_HANDOFF_RESULT" = success
           test "$ADC_RESULT" = success
           test "$RECEIVING_RESULT" = success
+          test "$PLATFORM_RESULT" = "$EXPECTED_PLATFORM"
           test "$A2A_PURCHASE_RESULT" = success
