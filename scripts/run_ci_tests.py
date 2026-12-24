@@ -1,0 +1,88 @@
+"""Run registered CI checks or the macOS-specific suites with no silent skips."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import os
+from pathlib import Path
+import sys
+import unittest
+
+import check_repo
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MAC_PATHS = ("scripts", "test_corpus_references.py", (
+    "test_corpus_references.CorpusReferenceTests.test_mac_tmp_artifact_keeps_system_parent_alias_outside_the_corpus",
+))
+MAC_SUITES = (
+    MAC_PATHS,
+    ("reference/authority-keychain", "test_*.py", (
+        "test_native_keychain.NativeKeychainTests.test_native_signatures_verified_independently_by_node",
+    )),
+    ("reference/request-binding", "test_*.py", (
+        "test_runner_binding.RunnerBindingTests.test_first_fixture_error_survives_manifest_collection_in_both_temp_spellings",
+        "test_runner_binding.RunnerBindingTests.test_manifest_first_receipt_failure_keeps_errno_and_role",
+    )),
+)
+
+
+class RecordedResult(unittest.TextTestResult):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.passed = Counter()
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.passed[test.id()] += 1
+
+
+def test_ids(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from test_ids(test)
+        else:
+            yield test.id()
+
+
+def run_suite(suite, required=()):
+    planned = Counter(test_ids(suite))
+    if not planned or any(count != 1 for count in planned.values()):
+        raise RuntimeError("empty suite or duplicate test identifiers")
+    missing = set(required) - planned.keys()
+    if missing:
+        raise RuntimeError(f"missing required tests: {sorted(missing)}")
+    result = unittest.TextTestRunner(verbosity=2, resultclass=RecordedResult).run(suite)
+    if not result.wasSuccessful() or result.skipped or result.passed != planned:
+        raise RuntimeError(f"expected every test to pass, missing {sorted(planned - result.passed)}")
+    return result.testsRun
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("group", choices=("checks", "macos", "macos-paths"))
+    args = parser.parse_args()
+    if args.group != "checks":
+        if sys.platform != "darwin":
+            parser.error("macos requires a macOS host")
+        suites = MAC_SUITES if args.group == "macos" else (MAC_PATHS,)
+    else:
+        check_repo.check_runner_test_registration()
+        suites = [("scripts", name + ".py", ()) for name in check_repo.CI_ONLY_TESTS]
+
+    total = 0
+    for directory, pattern, required in suites:
+        print(f"Checking {directory}/{pattern}", flush=True)
+        suite = unittest.TestLoader().discover(str(ROOT / directory), pattern=pattern)
+        total += run_suite(suite, required)
+    if not total:
+        raise RuntimeError("no tests registered")
+    print(f"{args.group}: {total} tests passed (suites: {len(suites)})")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write(f"{args.group}=passed\n")
+
+
+if __name__ == "__main__":
+    main()

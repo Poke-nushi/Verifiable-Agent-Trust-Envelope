@@ -1,0 +1,56 @@
+name: macOS platform comparison
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/macos-platform.yml
+      - scripts/run_ci_tests.py
+      - scripts/check_relocated_orders.sh
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    name: macOS paths, Keychain and order replay
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.14"
+          check-latest: true
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Prepare the schema validator and TypeScript verifier
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-dev.txt
+          python -B scripts/prepare_ci_stdlib.py
+          npm ci --ignore-scripts
+          npm run ts:check
+      - name: Check temporary paths, native Keychain operations and request binding
+        id: native
+        run: python -E -s -B scripts/run_ci_tests.py macos
+      - name: Replay relocated orders with the system OpenSSL
+        id: orders
+        run: bash scripts/check_relocated_orders.sh
+      - name: Require both platform checks
+        env:
+          TESTS: ${{ steps.native.outputs.macos }}
+          REPLAY: ${{ steps.orders.outcome }}
+        run: |
+          test "$TESTS" = passed
+          test "$REPLAY" = success

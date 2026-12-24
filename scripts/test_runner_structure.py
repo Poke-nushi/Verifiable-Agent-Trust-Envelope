@@ -338,7 +338,7 @@ class RunnerStructureTests(unittest.TestCase):
 
 
 class RunnerMaintenanceTests(unittest.TestCase):
-    def test_registration_covers_scripts_and_separate_ci_commands(self):
+    def test_registration_covers_runner_and_ci_scripts(self):
         check_repo.check_runner_test_registration()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -352,16 +352,6 @@ class RunnerMaintenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unregistered.*test_new"):
                 check_repo.check_runner_test_registration(root)
             extra.unlink()
-            workflow = root / ".github/workflows/ci.yml"
-            workflow.parent.mkdir(parents=True)
-            commands = [f"  run: python -B -m unittest discover -s scripts -p '{test}.py' -v\n"
-                        for test in check_repo.CI_ONLY_TESTS]
-            workflow.write_text("".join(commands))
-            check_repo.check_runner_test_registration(root)
-            workflow.write_text(f"  run: python -m py_compile scripts/{check_repo.CI_ONLY_TESTS[0]}.py\n"
-                                + "# " + "".join(commands))
-            with self.assertRaisesRegex(RuntimeError, check_repo.CI_ONLY_TESTS[0]):
-                check_repo.check_runner_test_registration(root)
             (scripts / "test_runner_structure.py").unlink()
             with self.assertRaisesRegex(RuntimeError, "missing files.*test_runner_structure"):
                 check_repo.check_runner_test_registration(root)

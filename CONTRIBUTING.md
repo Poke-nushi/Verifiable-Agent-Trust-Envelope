@@ -143,6 +143,35 @@ CI runs this command in `Repository checks`, whose result is required by
 When updating actionlint, update the version and all four archive checksums
 in the script from the same official release, and run the check again.
 
+## Comparing macOS checks
+
+The full CI matrix tests migration, receipts, source archives, revocation
+and handoff on macOS. The source archive job also checks how the runner
+handles the macOS system alias for `/tmp`.
+
+The [macOS platform comparison](.github/workflows/macos-platform.yml)
+checks temporary paths, the native Keychain, request binding and signed
+order replay after moving the files on a single Mac. It runs on pull
+requests to `main` that change the comparison workflow, `run_ci_tests.py`
+or `check_relocated_orders.sh`. You can also run it manually. Its result
+is independent of the required `CI complete` check.
+
+To reproduce the comparison on macOS, use Python 3.14 with
+`requirements-dev.txt` installed, Node.js 22, the Swift compiler, `jq`
+and `/usr/bin/openssl`. From a clean checkout with the virtual environment
+active, run the following commands.
+
+```bash
+npm ci --ignore-scripts
+npm run ts:check
+python -E -s -B scripts/run_ci_tests.py macos
+bash scripts/check_relocated_orders.sh
+```
+
+The [Keychain tests](reference/authority-keychain/README.md) use disposable
+file-based keychains. To check only the corpus path suite, run
+`python -E -s -B scripts/run_ci_tests.py macos-paths`.
+
 ## CI Python Startup
 
 The execution-evidence and source-archive jobs prepare standard-library
@@ -185,10 +214,10 @@ Update module and test registrations before syncing.
   on disk.
 - Register each new `scripts/test_*.py` by module name in `RUNNER_TESTS` in
   `scripts/check_repo.py`. For a test run only in a separate CI step, use
-  `CI_ONLY_TESTS` and add its command to `.github/workflows/ci.yml`.
-  Use either `python -B -m unittest discover -s scripts -p 'test_example.py'`
-  or `python -B scripts/test_example.py` with the actual filename so
-  `check_repo.py` can match the command to the registered test.
+  `CI_ONLY_TESTS`. Run `python3 -E -s -B scripts/run_ci_tests.py checks` with
+  OpenSSL on PATH. This command discovers each registered CI suite and
+  checks that every discovered test passes exactly once. Empty suites and
+  skips fail the check. `CI complete` requires the result from this step.
 
 Run the following steps from the repository root after changing runner code.
 Keep `reference/historical-runtime/`, the archived `BASELINE.json` and
