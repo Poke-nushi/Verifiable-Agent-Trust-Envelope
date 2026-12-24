@@ -54,11 +54,18 @@ class ResultChecks(unittest.TestCase):
                             'exec "' + real + '" "$@"\n')
             tool.chmod(0o700)
             env = {**os.environ, "PATH": directory + os.pathsep + os.environ.get("PATH", "")}
-            process = subprocess.run([sys.executable, "-E", "-s", "-B", str(SCRIPT), "--ml-dsa-65", "required"],
-                                     env=env, capture_output=True, text=True, timeout=300)
+            # Exercise the capability check even after local Python runs left
+            # bytecode in the checkout. The checker still verifies all 80 files.
+            sample = Path(directory) / "sample"
+            shutil.copytree(checker.SAMPLE, sample, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
+            process = subprocess.run(
+                [sys.executable, "-E", "-s", "-B", str(SCRIPT), "--sample-root", str(sample),
+                 "--ml-dsa-65", "required"],
+                env=env, capture_output=True, text=True, timeout=300,
+            )
         self.assertNotEqual(process.returncode, 0)
         self.assertNotIn('"status": "pass"', process.stdout)
-        self.assertIn("ML-DSA-65", process.stderr)
+        self.assertIn("this OpenSSL does not provide ML-DSA-65", process.stderr)
 
 
 if __name__ == "__main__":

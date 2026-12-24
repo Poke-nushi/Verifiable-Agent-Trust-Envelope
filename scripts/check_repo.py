@@ -6751,6 +6751,7 @@ RUNNER_TESTS = (
 )
 CI_ONLY_TESTS = (
     "test_prepare_ci_stdlib", "test_check_post_admission_revocation_sample", "test_check_npm_audit",
+    "test_ci_execution",
 )
 
 
@@ -6762,18 +6763,6 @@ def check_runner_test_registration(root: Path = ROOT) -> None:
     if files != registered:
         raise RuntimeError(f"scripts test registration mismatch: unregistered {sorted(files - registered)}, "
                            f"missing files {sorted(registered - files)}")
-    workflow = root / ".github/workflows/ci.yml"
-    if workflow.is_file():
-        # Match Python commands, ignoring comments and step labels. Temporary
-        # fixture trees and some source archives do not include workflows.
-        invoked = set(re.findall(
-            r"(?m)^[ \t]*(?:- )?(?:run: *)?python3?[ \t]+(?:-[a-zA-Z]+[ \t]+)*"
-            r"""(?:-m unittest discover -s scripts -p ['"]?|['"]?scripts/)(test_\w+)\.py(?=['"\s]|$)""",
-            workflow.read_text(encoding="utf-8"),
-        ))
-        missing = set(CI_ONLY_TESTS) - invoked
-        if missing:
-            raise RuntimeError(f"missing scripts test commands in {workflow}: {sorted(missing)}")
 
 
 def check_runner_maintenance() -> None:

@@ -194,27 +194,7 @@ jobs:
 
       - name: Replay signed order reports from relocated buyer and delivery files
         if: (matrix.os == 'ubuntu-latest' && matrix.python == '3.12') || matrix.os == 'macos-15'
-        run: |
-          cli="$PWD/reference/mock-store/run_issuer_trial.py"
-          work="$(mktemp -d)"
-          if [ "$RUNNER_OS" = macOS ]; then
-            export VATE_TRIAL_OPENSSL=/usr/bin/openssl
-            VATE_TRIAL_OPENSSL_SHA256="$(shasum -a 256 "$VATE_TRIAL_OPENSSL" | awk '{print $1}')"
-            export VATE_TRIAL_OPENSSL_SHA256
-          fi
-          python -IB "$cli" capture "$work/capture" > "$work/expected.json"
-          mkdir "$work/recipient" "$work/transport"
-          mv "$work/capture/buyer" "$work/recipient/saved"
-          mv "$work/capture/delivery" "$work/transport/reports"
-          rmdir "$work/capture"
-          cd "$work"
-          python -IB "$cli" replay recipient/saved transport/reports > replay.json
-          cmp expected.json replay.json
-          jq -e 'map_values(.conclusion) == {
-            merchant: "merchant_reported_acceptance",
-            observer: "observer_reported_readback",
-            merchant_without_grant: "withheld"
-          }' replay.json
+        run: bash scripts/check_relocated_orders.sh
 
       - name: Run the mock checkout from unpacked source
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
@@ -280,6 +260,17 @@ jobs:
         uses: actions/setup-node@v7.0.0
         with:
           node-version: "22"
+
+      - name: Check macOS system path aliases
+        id: paths
+        if: runner.os == 'macOS'
+        run: python -E -s -B scripts/run_ci_tests.py macos-paths
+
+      - name: Require the macOS path test result
+        if: runner.os == 'macOS'
+        env:
+          PATH_TESTS: ${{ steps.paths.outputs.macos-paths }}
+        run: test "$PATH_TESTS" = passed
 
       - name: Run execution evidence tests
         run: python -B -m unittest discover -s reference/execution-evidence-demo -p 'test_*.py' -v
@@ -693,6 +684,8 @@ jobs:
 
   validate:
     name: Repository checks
+    outputs:
+      tests: ${{ steps.registered.outputs.checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -719,16 +712,14 @@ jobs:
           python -m py_compile \
             scripts/vate_conformance.py scripts/vate_inputs.py scripts/_vate_conformance/*.py \
             scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
-            scripts/sync_runtime_handoff_sample.py scripts/check_repo.py scripts/check_repo_strict.py
+            scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py
 
-      - name: Test standard-library preparation boundaries
-        run: python -B -m unittest discover -s scripts -p test_prepare_ci_stdlib.py -v
+      - name: Run every registered CI test suite
+        id: registered
+        run: python -E -s -B scripts/run_ci_tests.py checks
 
       - name: Test handoff CI result checks
         run: python -E -s -B -m unittest discover -s scripts -p test_check_runtime_handoff_sample.py -v
-
-      - name: Test revocation-sample CI result checks
-        run: python -E -s -B -m unittest discover -s scripts -p test_check_post_admission_revocation_sample.py -v
 
       - name: Run quickstart demo
         run: python reference/quickstart-demo/run_demo.py
@@ -787,7 +778,6 @@ jobs:
 
       - name: Audit full and production npm dependencies
         run: |
-          python -B -m unittest discover -s scripts -p test_check_npm_audit.py -v
           python -B scripts/check_npm_audit.py
 
       - name: Check whitespace
@@ -981,6 +971,7 @@ jobs:
           MIGRATION_RESULT: ${{ needs.planned-migration.result }}
           CHECKOUT_RESULT: ${{ needs.execution-evidence.result }}
           ARCHIVE_RESULT: ${{ needs.execution-evidence-archive.result }}
+          REGISTERED_TESTS: ${{ needs.validate.outputs.tests }}
           REPOSITORY_RESULT: ${{ needs.validate.result }}
           MUSUBI_RESULT: ${{ needs.musubi-receiving.result }}
           REVOCATION_RESULT: ${{ needs.post-admission-revocation.result }}
@@ -996,6 +987,7 @@ jobs:
           test "$CHECKOUT_RESULT" = success
           test "$ARCHIVE_RESULT" = success
           test "$REPOSITORY_RESULT" = success
+          test "$REGISTERED_TESTS" = passed
           test "$MUSUBI_RESULT" = success
           test "$REVOCATION_RESULT" = success
           test "$STATUS_MIGRATION_RESULT" = success
