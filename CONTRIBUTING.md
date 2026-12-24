@@ -143,20 +143,28 @@ CI runs this command in `Repository checks`, whose result is required by
 When updating actionlint, update the version and all four archive checksums
 in the script from the same official release, and run the check again.
 
-## Comparing macOS checks
+## macOS checks
 
-The full CI matrix tests migration, receipts, source archives, revocation
-and handoff on macOS. The source archive job also checks how the runner
-handles the macOS system alias for `/tmp`.
+Pull requests to `main` run five macOS jobs covering migration, receipts,
+source archives, revocation and handoff. The source archive job also
+checks how the runner handles the macOS system alias for `/tmp`.
 
-The [macOS platform comparison](.github/workflows/macos-platform.yml)
-checks temporary paths, the native Keychain, request binding and signed
-order replay after moving the files on a single Mac. It runs on pull
-requests to `main` that change the comparison workflow, `run_ci_tests.py`
-or `check_relocated_orders.sh`. You can also run it manually. Its result
-is independent of the required `CI complete` check.
+After a push to `main`, `CI complete` requires the
+[platform checks](.github/workflows/macos-platform.yml) on a single Mac.
+They cover temporary paths, the native Keychain, request binding and
+replay of signed orders after moving the files. Both configurations run
+the same Linux checks.
 
-To reproduce the comparison on macOS, use Python 3.14 with
+To run the full matrix on a branch or release tag, start **CI** manually
+with `preview_main` off (the default). Turn it on to try the single-Mac
+configuration before merging. The preview reports `Main CI preview`
+separately from the required pull request check.
+
+The platform workflow also runs independently on pull requests that
+change that workflow, `run_ci_tests.py` or `check_relocated_orders.sh`.
+You can run it manually to check just the macOS subset.
+
+To reproduce the platform checks on macOS, use Python 3.14 with
 `requirements-dev.txt` installed, Node.js 22, the Swift compiler, `jq`
 and `/usr/bin/openssl`. From a clean checkout with the virtual environment
 active, run the following commands.

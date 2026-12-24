@@ -8,9 +8,11 @@ on:
       - scripts/run_ci_tests.py
       - scripts/check_relocated_orders.sh
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # A reusable workflow inherits the caller's workflow name. Keep its group separate.
+  group: macos-platform-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
