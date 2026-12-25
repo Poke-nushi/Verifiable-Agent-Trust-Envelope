@@ -68,7 +68,7 @@ jobs:
         run: python -B -m unittest discover -s reference/planned-migration -p 'test_*.py' -v
 
   execution-evidence:
-    name: Receipts and purchase evidence (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: ${{ matrix.suite || 'Receipts and purchase evidence' }} (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -76,6 +76,8 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.10", "3.12", "3.14"]
+        # Split Linux only. The extra Mac runs both suites in one job.
+        suite: [Receipts, Purchase evidence]
         include: *full-macos
     env:
       PYTHONDONTWRITEBYTECODE: "1"
@@ -107,16 +109,18 @@ jobs:
           npm run ts:check
 
       - name: Check the shared-budget reference examples
+        if: &run-purchase runner.os == 'macOS' || matrix.suite == 'Purchase evidence'
         run: python -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
 
       - name: Reconcile two mock checkouts against a shared budget
+        if: *run-purchase
         run: |
           python -IB reference/shared-budget-examples/mock-checkout/test_budget.py
           python -IB reference/shared-budget-examples/mock-checkout/run.py capture "$RUNNER_TEMP/shared-budget"
           python -IB reference/shared-budget-examples/mock-checkout/run.py replay "$RUNNER_TEMP/shared-budget"
 
       - name: Replay the fixed DPS refund recipient examples
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
+        if: matrix.os == 'ubuntu-latest' && matrix.suite == 'Receipts' && matrix.python == '3.14'
         working-directory: docs/interop/dps-scitt-refund
         run: |
           sha256sum -c SHA256SUMS
@@ -129,9 +133,11 @@ jobs:
           cmp RESULTS.json "$RUNNER_TEMP/dps-refund-results.json"
 
       - name: Run receipt linkage tests
+        if: &run-receipts runner.os == 'macOS' || matrix.suite == 'Receipts'
         run: python -B -m unittest discover -s reference/receipt-linkage-example -p 'test_*.py' -v
 
       - name: Replay S3 observations and run offline acceptance checks
+        if: *run-receipts
         run: |
           python -B reference/s3-observation-example/run_examples.py --runtime historical-e845a6a8
           python -B reference/s3-observation-example/test_assessment.py --synthetic-current
@@ -139,11 +145,13 @@ jobs:
           python -B -m unittest discover -s reference/s3-observation-example -p 'test_assess_cli.py' -v
 
       - name: Check the recipient assessment API and input vectors
+        if: *run-receipts
         run: |
           python -B reference/recipient-assessment/run_vectors.py
           python -B -m unittest discover -s reference/recipient-assessment -p 'test_*.py' -v
 
       - name: Replay A2A admissions and check receiver decisions
+        if: *run-receipts
         run: |
           python -IB reference/a2a-admission-replay/check.py > "$RUNNER_TEMP/a2a-admission-results.json"
           python -IBS reference/a2a-admission-replay/check.py --compare "$RUNNER_TEMP/a2a-admission-results.json"
@@ -164,24 +172,28 @@ jobs:
           echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
 
       - name: Check detached signatures and receiver-selected issuer authority
+        if: *run-receipts
         run: |
           python -B -m unittest discover -s reference/recipient-signature-authority -p 'test_*.py' -v
           output_dir="$(mktemp -d)"
           python -B reference/recipient-signature-authority/run_trial.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
 
       - name: Check JCS signatures with receiver-selected issuer authority
+        if: *run-receipts
         run: |
           python -B -m unittest discover -s reference/recipient-jcs-signature-authority -p 'test_*.py' -v
           output_dir="$(mktemp -d)"
           python -B reference/recipient-jcs-signature-authority/run_trial.py --output "$output_dir/run"
 
       - name: Check required records and receiver-selected review controls
+        if: *run-receipts
         run: |
           python -B -m unittest discover -s reference/required-records -p 'test_*.py' -v
           output_dir="$(mktemp -d)"
           python -B reference/required-records/run_examples.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
 
       - name: Check durable receipt intake, package collection, and historical replay
+        if: *run-receipts
         run: |
           python -B -m unittest discover -s reference/recipient-inbox -p 'test_*.py' -v
           output_dir="$(mktemp -d)"
@@ -190,19 +202,21 @@ jobs:
           python -B reference/recipient-inbox/package_intake.py --source-root "$PWD" --inventory "$output_dir/package-inputs/inventory.json" --membership "$output_dir/package-inputs/membership.json" --package "$output_dir/package-inputs/package" --due-at 2026-10-16T20:03:00Z --output "$output_dir/package-intake"
 
       - name: Replay purchase decisions before and after a result arrives
+        if: *run-purchase
         run: python -IB reference/recipient-inbox/purchase-late-result/run_example.py --output "$RUNNER_TEMP/purchase-late-result"
 
       - name: Reconcile mock checkout orders and replay the receiver's decisions
+        if: *run-purchase
         run: |
           python -IB reference/mock-store/run_example.py --output "$RUNNER_TEMP/mock-store"
           python -B -m unittest discover -s reference/mock-store -p 'test_*.py'
 
       - name: Replay signed order reports from relocated buyer and delivery files
-        if: (matrix.os == 'ubuntu-latest' && matrix.python == '3.12') || matrix.os == 'macos-15'
+        if: runner.os == 'macOS' || (matrix.os == 'ubuntu-latest' && matrix.suite == 'Purchase evidence' && matrix.python == '3.12')
         run: bash scripts/check_relocated_orders.sh
 
       - name: Run the mock checkout from unpacked source
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        if: matrix.os == 'ubuntu-latest' && matrix.suite == 'Purchase evidence' && matrix.python == '3.12'
         run: |
           archive_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$archive_dir"
@@ -210,6 +224,7 @@ jobs:
           python -IB "$archive_dir/reference/mock-store/run_example.py" --output "$RUNNER_TEMP/mock-store-archive"
 
       - name: Check NENRIN saved records and replay the pinned VATE cases
+        if: *run-receipts
         run: |
           output_dir="$(mktemp -d)"
           python -B reference/nenrin-s3-crosswalk-example/compare_records.py --output "$output_dir/saved.json"
@@ -218,7 +233,7 @@ jobs:
           python -B -m unittest discover -s reference/nenrin-s3-crosswalk-example/tests -p 'test_*.py' -v
 
   execution-evidence-archive:
-    name: Authority, execution and source archives (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: ${{ matrix.suite || 'Authority, execution and source archives' }} (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -226,6 +241,8 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python: ["3.10", "3.12", "3.14"]
+        # Split Linux only. The extra Mac runs both suites in one job.
+        suite: [Authority and execution, Source archives]
         include: *full-macos
     env:
       PYTHONDONTWRITEBYTECODE: "1"
@@ -276,33 +293,42 @@ jobs:
         run: test "$PATH_TESTS" = passed
 
       - name: Run execution evidence tests
+        if: &run-authority runner.os == 'macOS' || matrix.suite == 'Authority and execution'
         run: python -B -m unittest discover -s reference/execution-evidence-demo -p 'test_*.py' -v
 
       - name: Check request binding, source identity, and durable dispatch
+        if: *run-authority
         run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
 
       - name: Check signed runtime evidence through admission and dispatch
+        if: *run-authority
         run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v
 
       - name: Check signed caller authority and durable dispatch
+        if: *run-authority
         run: python -B -m unittest discover -s reference/caller-authority -p 'test_*.py' -v
 
       - name: Check authenticated authority intake and ordered updates
+        if: *run-authority
         run: python -B -m unittest discover -s reference/authority-updates -p 'test_*.py' -v
 
       - name: Check selected authority issuance and source failures
+        if: *run-authority
         run: python -B -m unittest discover -s reference/authority-issuer -p 'test_*.py' -v
 
       - name: Check persistent authority signing and publisher restarts
+        if: *run-authority
         run: python -B -m unittest discover -s reference/authority-keychain -p 'test_*.py' -v
 
       - name: Run execution evidence CLI from a source archive
+        if: &run-archives runner.os == 'macOS' || matrix.suite == 'Source archives'
         run: |
           archive_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$archive_dir"
           python -B "$archive_dir/reference/execution-evidence-demo/run_demo.py" --output-name ci
 
       - name: Run receipt linkage example from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$archive_dir"
@@ -310,6 +336,7 @@ jobs:
           python -B -m unittest discover -s "$archive_dir/reference/receipt-linkage-example" -p 'test_*.py' -v
 
       - name: Replay S3 observations from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$archive_dir"
@@ -319,6 +346,7 @@ jobs:
           python -B -m unittest discover -s "$archive_dir/reference/s3-observation-example" -p 'test_assess_cli.py' -v
 
       - name: Check the recipient API from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$archive_dir"
@@ -327,6 +355,7 @@ jobs:
           python -IB "$archive_dir/reference/a2a-admission-replay/check.py"
 
       - name: Check the NENRIN crosswalk from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           output_dir="$(mktemp -d)"
@@ -338,6 +367,7 @@ jobs:
           python -B -m unittest discover -s "$archive_dir/reference/nenrin-s3-crosswalk-example/tests" -p 'test_*.py' -v
 
       - name: Check signatures and issuer authority from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           output_dir="$(mktemp -d)"
@@ -347,6 +377,7 @@ jobs:
           python -B "$archive_dir/reference/recipient-signature-authority/run_trial.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
 
       - name: Check required records from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           output_dir="$(mktemp -d)"
@@ -356,6 +387,7 @@ jobs:
           python -B "$archive_dir/reference/required-records/run_examples.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
 
       - name: Check durable receipt intake from a source archive
+        if: *run-archives
         run: |
           archive_dir="$(mktemp -d)"
           output_dir="$(mktemp -d)"
@@ -485,8 +517,12 @@ jobs:
           python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --legacy-archive "$earlier_dir"
 
   post-admission-status-migration:
-    name: Status-signature migration (pinned OpenSSL with ML-DSA-65)
+    name: Status-signature migration (${{ matrix.suite }}, pinned OpenSSL with ML-DSA-65)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [recovery, distribution]
     timeout-minutes: 40
     env:
       PYTHONDONTWRITEBYTECODE: "1"
@@ -548,6 +584,7 @@ jobs:
           JS
 
       - name: Check runtime-key recovery across and after the signature cutover
+        if: &run-recovery matrix.suite == 'recovery'
         env:
           VATE_SAMPLE_ML_DSA_65: required
         run: |
@@ -556,6 +593,7 @@ jobs:
           done
 
       - name: Check the status-migration profile from a source archive
+        if: matrix.suite == 'distribution'
         run: |
           archive_dir="$(mktemp -d)"
           earlier_dir="$(mktemp -d)"
@@ -568,11 +606,13 @@ jobs:
           done
 
       - name: Set up Node.js 24 for the independent replay tests
+        if: *run-recovery
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24.24.0"
 
       - name: Check both replay profiles with Node.js 24 and the pinned OpenSSL
+        if: *run-recovery
         env:
           VATE_SAMPLE_ML_DSA_65: required
         run: |
