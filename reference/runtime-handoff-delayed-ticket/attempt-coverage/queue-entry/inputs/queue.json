@@ -1,0 +1,122 @@
+{
+  "entries": [
+    {
+      "kind": "x-vate-queue-entry",
+      "queue": "handoff-queue",
+      "seq": 1,
+      "prev": null,
+      "invocation": {
+        "kind": "invocation",
+        "id": "attempt-64938c7712754dfb95c6fef264edbf5f",
+        "t": 10,
+        "approval_ref": "ap-1",
+        "declared": {
+          "action": "demo.create_file_set",
+          "effect": "write_local",
+          "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+        },
+        "operation": "operation-one",
+        "actor": "urn:vate:demo:runtime-a",
+        "authority_ref": "mandate",
+        "interpretation_ref": "interp",
+        "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+        "proof": {
+          "kid": "runtime-a",
+          "alg": "Ed25519",
+          "v": 2,
+          "sig": "ab24514b6150c02a9cb79d34d6a680aff8626f3871f067ba8301c5e7ab89d3f1ac5702d3665a8b5baa6d0549a0fc8412f69536126567b17cdee624e1d6607c00"
+        }
+      },
+      "invocation_digest": "64884adb422642bb478836e82bfe0f9c3580681cc3dab3bf47e56fb8d40a547e",
+      "proof": {
+        "kid": "queue-log",
+        "alg": "Ed25519",
+        "v": 2,
+        "sig": "f116a5627785bb2bcbab294a92db3fbeab26ef939ce7051d6351d8ae252688d3a8b51de60f66522f0fbf26ad157b936ff85cf43ab45c5030025b5040d4d83f01"
+      }
+    },
+    {
+      "kind": "x-vate-queue-entry",
+      "queue": "handoff-queue",
+      "seq": 2,
+      "prev": "c6bf1287d40ebe11c61a04b5061ad4d58d3a86d8a660723bda16cab02fa3a14e",
+      "invocation": {
+        "kind": "invocation",
+        "id": "attempt-83776c6fb4d0445a87c6e97f07bb3106",
+        "t": 11,
+        "approval_ref": "ap-1",
+        "declared": {
+          "action": "demo.create_file_set",
+          "effect": "write_local",
+          "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+        },
+        "operation": "operation-one",
+        "actor": "urn:vate:demo:runtime-a",
+        "authority_ref": "mandate",
+        "interpretation_ref": "interp",
+        "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+        "proof": {
+          "kid": "runtime-a",
+          "alg": "Ed25519",
+          "v": 2,
+          "sig": "60dc278090c2a326ab4a05b7fc1ee1f77c401776c5c7acc906e7107f74cc7de24b68f0e0cb01791c65836d0d8fc013aae2f87bb64a3da153da05a07528f2cb08"
+        }
+      },
+      "invocation_digest": "ff68441adb0805983ae34c1c1f17617cbbba6ca4c5be13fe8284d925537d227f",
+      "proof": {
+        "kid": "queue-log",
+        "alg": "Ed25519",
+        "v": 2,
+        "sig": "bf9d3d30c899ef8f922eef24f90a5a2dd00f71ccc5c2ff318452f63a01c23e94d2d7fea866048718edfe7618ef21582d768020610e614df1e8e11b03fc5f7409"
+      }
+    },
+    {
+      "kind": "x-vate-queue-entry",
+      "queue": "handoff-queue",
+      "seq": 3,
+      "prev": "2d6d7b20ac97966af7ffb372d3092ac455b7960ecc35a2b770f29ca3a481c511",
+      "invocation": {
+        "kind": "invocation",
+        "id": "attempt-fe88a83f228d486599b852ac2e3eaddb",
+        "t": 30,
+        "approval_ref": "ap-1",
+        "declared": {
+          "action": "demo.create_file_set",
+          "effect": "write_local",
+          "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+        },
+        "operation": "operation-one",
+        "actor": "urn:vate:demo:runtime-a",
+        "authority_ref": "mandate",
+        "interpretation_ref": "interp",
+        "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+        "proof": {
+          "kid": "runtime-a",
+          "alg": "Ed25519",
+          "v": 2,
+          "sig": "c4aec3247479c2265939420ac63576130bc9e2a7260f852bb8a521df8fda842ee6b69d1fd345bb75d1a4d89214200a4750c28b87375dacd56d681c91e9483902"
+        }
+      },
+      "invocation_digest": "6a1b7aa81f0b58f08b40c157bb8d682f7a582f4955112052340489a3b0946fa3",
+      "proof": {
+        "kid": "queue-log",
+        "alg": "Ed25519",
+        "v": 2,
+        "sig": "536d27cf8aac8843283935a670ba609e3ce7ca5aa628b645921190be7cfdbde299855a102d27f6832891258854a620f67164b20f089c4be6a9b4b647d548670e"
+      }
+    }
+  ],
+  "checkpoint": {
+    "kind": "x-vate-queue-head",
+    "queue": "handoff-queue",
+    "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134",
+    "count": 3,
+    "head": "df8338eb4945fe431efcfb72b5fc36640ed77e0e2608e5989972a71d691ebf56",
+    "proof": {
+      "kid": "queue-log",
+      "alg": "Ed25519",
+      "v": 2,
+      "sig": "120e19e426502ed2b367df7578f2e6823865a7218c831c5f9dad3cfd1ab6e3c0636b16e02be1bd70cb78fee56d8536a92efdcb161bdd24f404b873d18fc26c07"
+    }
+  }
+}

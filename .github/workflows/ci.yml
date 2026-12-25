@@ -953,7 +953,7 @@ jobs:
           VATE_AMEP_CHECKOUT: ${{ github.workspace }}/amep
         run: |
           node replay.mjs --amep "$VATE_AMEP_CHECKOUT"
-          node --test test_replay.mjs
+          node --test test_replay.mjs queue-entry/test_queue.mjs
 
   receiving-examples:
     uses: ./.github/workflows/receiving-examples.yml
