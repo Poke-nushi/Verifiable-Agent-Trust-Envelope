@@ -143,6 +143,36 @@ CI runs this command in `Repository checks`, whose result is required by
 When updating actionlint, update the version and all four archive checksums
 in the script from the same official release, and run the check again.
 
+### MUSUBI acceptance inputs
+
+The `musubi-acceptance` job downloads the pinned acceptance inputs once, then
+runs the foreign-record and receiver-binding checks with Python 3.11, 3.12,
+3.13 and 3.14 on the same runner. Each interpreter revalidates the complete
+saved input tree before testing. The inputs stay in the runner's temporary
+directory and are removed after the job; they are not uploaded as artifacts
+or reused across workflow runs. `CI complete` requires this job and the
+existing MUSUBI portable receiving matrix to succeed.
+
+`scripts/prepare_musubi_acceptance_tests.py` retries HTTP 408, 429, 500, 502,
+503 and 504, temporary DNS failures, connection interruptions and timeouts.
+Each input has at most three attempts, with waits of two and four seconds.
+Requests use a timeout of at most 30 seconds and share a 180-second acquisition
+budget. That budget is checked between blocking operations; the CI preparation
+step also has a four-minute hard limit. Other HTTP errors, certificate errors,
+redirects, oversized inputs and hash mismatches fail without retry.
+
+The optional `--reuse-inputs DIRECTORY` reads a complete saved input tree
+without fetching missing or invalid files. Both acquisition paths enforce the
+same raw SHA-256 pins and 1 MiB size limit. Reuse additionally rejects missing
+or extra paths, symbolic links and non-regular files. All inputs must validate
+before the new `--output` directory is created.
+
+Run the acquisition regression tests without fetching or executing external code:
+
+```bash
+python -B -m unittest discover -s scripts -p test_prepare_musubi_acceptance_tests.py -v
+```
+
 ## macOS checks
 
 Pull requests to `main` run five macOS jobs covering migration, receipts,
