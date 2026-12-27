@@ -447,15 +447,81 @@ jobs:
           git archive HEAD | tar -x -C "$archive_dir"
           python -B "$archive_dir/scripts/check_musubi_sample.py" --vate-root "$RUNNER_TEMP/vate-musubi-source"
 
-      - name: Check pinned foreign records and receiver bindings from a source archive
+  musubi-acceptance:
+    name: MUSUBI pinned acceptance (Linux, Python 3.11–3.14)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        id: python311
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.11"
+          check-latest: true
+
+      - name: Set up Python 3.12
+        id: python312
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+          check-latest: true
+
+      - name: Set up Python 3.13
+        id: python313
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.13"
+          check-latest: true
+
+      - name: Set up Python 3.14
+        id: python314
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.14"
+          check-latest: true
+
+      - name: Prepare pinned acceptance inputs once from a source archive
+        timeout-minutes: 4
         run: |
-          archive_dir="$(mktemp -d)"
-          trap 'rm -rf "$archive_dir"' EXIT
+          archive_dir="$RUNNER_TEMP/musubi-acceptance-source"
+          mkdir "$archive_dir"
           git archive HEAD | tar -x -C "$archive_dir"
-          acceptance_data="$archive_dir/acceptance-test-data"
-          python -B "$archive_dir/scripts/prepare_musubi_acceptance_tests.py" --output "$acceptance_data"
-          python -B "$archive_dir/reference/musubi-set2-receiving-sample/verify_acceptance.py" --evidence-root "$acceptance_data"
-          python -B "$archive_dir/reference/musubi-set2-receiving-sample/verify_acceptance_integration.py" --evidence-root "$acceptance_data"
+          python -B "$archive_dir/scripts/prepare_musubi_acceptance_tests.py" --output "$RUNNER_TEMP/musubi-acceptance-inputs"
+
+      - name: Check acquisition, pinned foreign records and receiver bindings on every Python
+        env:
+          PYTHON_311: ${{ steps.python311.outputs.python-path }}
+          PYTHON_312: ${{ steps.python312.outputs.python-path }}
+          PYTHON_313: ${{ steps.python313.outputs.python-path }}
+          PYTHON_314: ${{ steps.python314.outputs.python-path }}
+        run: |
+          archive_dir="$RUNNER_TEMP/musubi-acceptance-source"
+          status=0
+          for interpreter in "$PYTHON_311" "$PYTHON_312" "$PYTHON_313" "$PYTHON_314"; do
+            "$interpreter" --version
+            "$interpreter" -B -m unittest discover -s "$archive_dir/scripts" -p test_prepare_musubi_acceptance_tests.py -v || status=1
+            acceptance_data="$(mktemp -d)"
+            if "$interpreter" -B "$archive_dir/scripts/prepare_musubi_acceptance_tests.py" \
+                --reuse-inputs "$RUNNER_TEMP/musubi-acceptance-inputs" --output "$acceptance_data/evidence"; then
+              "$interpreter" -B "$archive_dir/reference/musubi-set2-receiving-sample/verify_acceptance.py" --evidence-root "$acceptance_data/evidence" || status=1
+              "$interpreter" -B "$archive_dir/reference/musubi-set2-receiving-sample/verify_acceptance_integration.py" --evidence-root "$acceptance_data/evidence" || status=1
+            else
+              status=1
+            fi
+            rm -rf "$acceptance_data"
+          done
+          exit "$status"
+
+      - name: Remove local acceptance inputs
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/musubi-acceptance-source" "$RUNNER_TEMP/musubi-acceptance-inputs"
 
   post-admission-revocation:
     name: Post-admission revocation (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -1005,7 +1071,7 @@ jobs:
   ci-complete:
     name: ${{ inputs.preview_main && 'Main CI preview' || 'CI complete' }}
     if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples, macos-platform]
+    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, musubi-acceptance, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples, macos-platform]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -1017,6 +1083,7 @@ jobs:
           REGISTERED_TESTS: ${{ needs.validate.outputs.tests }}
           REPOSITORY_RESULT: ${{ needs.validate.result }}
           MUSUBI_RESULT: ${{ needs.musubi-receiving.result }}
+          MUSUBI_ACCEPTANCE_RESULT: ${{ needs.musubi-acceptance.result }}
           REVOCATION_RESULT: ${{ needs.post-admission-revocation.result }}
           STATUS_MIGRATION_RESULT: ${{ needs.post-admission-status-migration.result }}
           STATUS_UNSUPPORTED_RESULT: ${{ needs.post-admission-status-migration-unsupported.result }}
@@ -1034,6 +1101,7 @@ jobs:
           test "$REPOSITORY_RESULT" = success
           test "$REGISTERED_TESTS" = passed
           test "$MUSUBI_RESULT" = success
+          test "$MUSUBI_ACCEPTANCE_RESULT" = success
           test "$REVOCATION_RESULT" = success
           test "$STATUS_MIGRATION_RESULT" = success
           test "$STATUS_UNSUPPORTED_RESULT" = success
