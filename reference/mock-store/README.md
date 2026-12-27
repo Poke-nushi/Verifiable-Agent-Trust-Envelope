@@ -33,6 +33,8 @@ The repository CI workflow runs this example and its tests on Ubuntu with Python
 
 The fixture's purchase limit is JPY 5,000. The JPY 6,000 price-change case ends with the old approval refused. Purchasing on new terms would require an authorization and a policy that permit those terms.
 
+If a new agent takes over after a lost reply, [check which order it can confirm](ORDER-HANDOFF.md) while comparing a later delivery offer at the same price.
+
 ## Check the result against the purchase the recipient selected
 
 The harness acts for buyer A and saves the request reference, offer, approval and chosen readback source in the buyer's own file, `buyer/selection.json`, before checkout. The fixture supplies the approved terms. The agent-side fixture builds its unsigned result from the checkout response. A separate read-only session retrieves A's recorded order from the merchant. The receiver keeps its original selection when a result or an observation arrives later.
