@@ -33,7 +33,7 @@ The repository CI workflow runs this example and its tests on Ubuntu with Python
 
 The fixture's purchase limit is JPY 5,000. The JPY 6,000 price-change case ends with the old approval refused. Purchasing on new terms would require an authorization and a policy that permit those terms.
 
-If a new agent takes over after a lost reply, [check which order it can confirm](ORDER-HANDOFF.md) while comparing a later delivery offer at the same price.
+If a new agent takes over after a lost reply, [check which order it can confirm](ORDER-HANDOFF.md) while comparing a later delivery offer at the same price. If the store charges for a copy of the reservation, [check whether the next agent can request it](LOOKUP-HANDOFF.md).
 
 ## Check the result against the purchase the recipient selected
 
