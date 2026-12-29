@@ -8,10 +8,11 @@ import multiprocessing
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import request_binding as b
 import test_runtime_evidence as fixtures
@@ -627,6 +628,75 @@ class DurableStateTests(unittest.TestCase):
         self.assertTrue(removed)
         self.verifier.dispatch(self.verifier.restore_admission(self.request_id))
         self.assertEqual(len(self.calls), 1)
+
+    def sidecar_stat(self, links, mode=stat.S_IFREG, *, inode=1):
+        fields = list((self.directory / "state.sqlite3").lstat())
+        fields[stat.ST_MODE] = mode | 0o600
+        fields[stat.ST_NLINK] = links
+        fields[stat.ST_INO] = inode
+        return os.stat_result(fields)
+
+    def test_unlinked_journal_before_and_after_callback(self):
+        bound = self.admit()
+        journal = self.directory / "state.sqlite3-journal"
+        unlinked = self.sidecar_stat(0)
+        original = Path.lstat
+        observed = set()
+
+        def inspect(path, *args, **kwargs):
+            # Once before the claim and once while recording the callback's return.
+            if path == journal and len(self.calls) not in observed:
+                observed.add(len(self.calls))
+                return unlinked
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, "lstat", inspect):
+            self.verifier.dispatch(bound)
+        self.assertEqual(observed, {0, 1})
+        self.assertEqual(len(self.calls), 1)
+        restarted = self.reopen()
+        self.assertEqual(restarted.dispatch_status(self.request_id).state, "callback_returned")
+        self.rejection(lambda: restarted.restore_admission(self.request_id), "DURABLE_OPERATION_ALREADY_ATTEMPTED")
+
+    def test_unlinked_journal_recheck_is_bounded_and_validates_the_new_entry(self):
+        self.admit()
+        original = Path.lstat
+        unlinked = self.sidecar_stat(0)
+        replacement = self.sidecar_stat(0, inode=2)
+        invalid = "STATE_SIDECAR_INVALID"
+        for suffix, observations, reason in (
+            ("-journal", [unlinked, self.sidecar_stat(1, inode=2)], None),
+            ("-journal", [unlinked, self.sidecar_stat(0)], invalid),
+            ("-journal", [unlinked, replacement, FileNotFoundError()], None),
+            ("-journal", [unlinked, replacement, self.sidecar_stat(1)], None),
+            ("-journal", [unlinked, replacement, self.sidecar_stat(0, inode=3)], invalid),
+            ("-journal", [unlinked, replacement, self.sidecar_stat(1, stat.S_IFLNK)], invalid),
+            ("-journal", [unlinked, replacement, self.sidecar_stat(2)], invalid),
+            ("-journal", [unlinked, replacement, PermissionError()], "STATE_UNAVAILABLE"),
+            ("-journal", [unlinked, self.sidecar_stat(1, stat.S_IFLNK, inode=2)], invalid),
+            ("-journal", [unlinked, self.sidecar_stat(2, inode=2)], invalid),
+            ("-journal", [unlinked, PermissionError()], "STATE_UNAVAILABLE"),
+            ("-journal", [self.sidecar_stat(0, stat.S_IFLNK)], invalid),
+            ("-journal", [self.sidecar_stat(2)], invalid),
+            ("-wal", [unlinked], invalid),
+            ("-shm", [unlinked], invalid),
+        ):
+            with self.subTest(suffix=suffix, observations=observations):
+                sidecar = self.directory / ("state.sqlite3" + suffix)
+                read = Mock(side_effect=observations)
+
+                def inspect(path, *args, **kwargs):
+                    if path == sidecar and (reason is not None or read.call_count < len(observations)):
+                        return read()
+                    return original(path, *args, **kwargs)
+
+                with patch.object(Path, "lstat", inspect):
+                    if reason is None:
+                        self.assertEqual(self.status().state, "ready")
+                    else:
+                        with patch.object(sqlite3, "connect", side_effect=AssertionError("opened invalid store")):
+                            self.rejection(self.status, reason)
+                self.assertEqual(read.call_count, len(observations))
 
     def test_unreadable_sidecar_metadata_still_stops_dispatch(self):
         bound = self.admit()

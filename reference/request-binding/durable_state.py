@@ -180,6 +180,10 @@ def record_digest(request_id: str, operation_id: str, configuration: bytes,
         "artifacts": {name: sha(raw) if raw is not None else None for name, raw in zip(VALUE_NAMES, values)}}))
 
 
+def _unlinked_regular(item: os.stat_result) -> bool:
+    return stat.S_ISREG(item.st_mode) and item.st_nlink == 0
+
+
 class DurableStateStore:
     def __init__(self, directory: str | Path, *, expected_anchor: bytes, timeout: float = 2.0):
         require(type(timeout) in (int, float) and 0 < timeout <= 30 and math.isfinite(timeout),
@@ -249,9 +253,16 @@ class DurableStateStore:
             path = Path(str(db) + suffix)
             try:
                 item = path.lstat()
+                # On macOS a journal being removed at COMMIT can appear
+                # with zero links. Recheck it once. A different journal
+                # can already be disappearing too. Allow one replacement.
+                if suffix == "-journal" and _unlinked_regular(item):
+                    first = item
+                    item = path.lstat()
+                    if _unlinked_regular(item) and not os.path.samestat(first, item):
+                        item = path.lstat()
             except FileNotFoundError:
-                # SQLite may remove a rollback journal after another writer's
-                # COMMIT. Inspect once; a prior existence check races that removal.
+                # A prior existence check would race SQLite's removal.
                 continue
             require(stat.S_ISREG(item.st_mode) and item.st_nlink == 1, "STATE_SIDECAR_INVALID")
         return db
