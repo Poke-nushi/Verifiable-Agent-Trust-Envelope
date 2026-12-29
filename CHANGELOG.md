@@ -86,12 +86,27 @@ This file records dated public changes to the discussion draft.
   between a check and the following replacement or removal. Use separate
   output directories for concurrent runs.
 
+### Durable dispatch
+
+On macOS, SQLite can remove a rollback journal while another process checks
+it. The [local Python store](reference/request-binding/DURABLE-STATE.md)
+now rechecks the path when it sees a regular file with zero links. If a
+different journal is already disappearing, the store checks once more.
+Dispatch can continue if the journal is gone or the file at that path passes
+the usual checks.
+
+Review pending admissions with the original version before upgrading.
+[Restoring an admission](reference/request-binding/DURABLE-STATE.md#admission-and-restore)
+requires the same store code that issued it. A store created by a
+[planned migration](reference/planned-migration/README.md) to an earlier
+build is pinned to that build and will refuse to open with this one.
+
 ### Runtime handoff sample
 
 The [validation instructions](reference/runtime-handoff-sample/VALIDATION.md)
 explain how to identify your copy. The updated package has
 `SOURCE-MANIFEST.json` SHA-256
-`9e6390577dd0d90e1c43d3bf24ca819f3e70d99b465b4da0ad2f92ace87a4e74`.
+`bb35f0b46e65894dafc3e883ccf78f08556326bc6636d07060f4fff33e0d8991`.
 On macOS with Python 3.14, the source inventory check, 118 tests across
 four suites, six synthetic histories and replay after moving the saved
 evidence passed for this package. The November 18 results below apply

@@ -81,7 +81,7 @@
   },
   "added_files": {
     "reference/request-binding/caller_authority.py": "4077530e26c4fa58b127070fa3022ddec2b6f758dc796c0dd3723deb9a6cb3a8",
-    "reference/request-binding/durable_state.py": "4a9622eb23dbd9a9b45735d276a3cf6de8f88e99b143704c03fae243afae36ca",
+    "reference/request-binding/durable_state.py": "cbb17c4423a8ec9e87867504411b9bf47488028ea02be63ddbaac347083d1322",
     "reference/request-binding/request_binding.py": "4f574258362fff4017206225dafc5e373979982897799c1f649810c9becbd9bc",
     "reference/request-binding/runner_binding.py": "2e56e49259f7643acf6de781ccb2449cac0b6de95d9b7aa340544f6f82d38616",
     "reference/required-records/test_native_bridge.py": "e5e0b49dcfbc1770e4612a6b63f4eee2e39e00664e056fc74d368841f16216f7",
