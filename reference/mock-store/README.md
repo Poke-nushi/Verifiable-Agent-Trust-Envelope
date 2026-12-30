@@ -31,7 +31,7 @@ The repository CI workflow runs this example and its tests on Ubuntu with Python
 
 `checkout/SUMMARY.json` records the four original checkout cases. Its late-result control constructs a receipt from the store's own ledger. `merchant/SUMMARY.json` records the two-buyer trial and the HTTP outcomes. The store checks its current terms inside the SQLite transaction that writes the order. Its own order records and VATE's durable attempt records are separate. In `consumed_without_row`, the store has neither an order nor a refusal, so it returns 202. In `concurrent_merchant_decline`, the attempt was also consumed and the store recorded a refusal before insertion. Both submissions return 403. When dispatch rejects an unused admission with `DISPATCH_OUTSIDE_WINDOW`, the store returns 503 before the order callback runs.
 
-The fixture's purchase limit is JPY 5,000. The JPY 6,000 price-change case ends with the old approval refused. Purchasing on new terms would require an authorization and a policy that permit those terms.
+The fixture's purchase limit is JPY 5,000. The JPY 6,000 price-change case ends with the old approval refused. Purchasing on new terms would require an authorization and a policy that permit those terms. [Compare a new purchase approval with one that resolves an earlier hold](../request-binding/PURCHASE-REAUTHORIZATION.md).
 
 If a new agent takes over after a lost reply, [check which order it can confirm](ORDER-HANDOFF.md) while comparing a later delivery offer at the same price. If the store charges for a copy of the reservation, [check whether the next agent can request it](LOOKUP-HANDOFF.md).
 
