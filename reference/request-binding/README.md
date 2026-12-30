@@ -39,6 +39,8 @@ and a different expiry, or pair one purchase's admission with the other's result
 To replay the six cases offline, download the [ZIP](https://vate.rognalia.com/downloads/purchase-receiver-selection/2026-11-27/vate-purchase-receiver-selection-v2.zip)
 and [checksum](https://vate.rognalia.com/downloads/purchase-receiver-selection/2026-11-27/vate-purchase-receiver-selection-v2.zip.sha256).
 
+If the merchant stops an order and requires a new permit, [check whether the buyer’s next approval resolves that hold](PURCHASE-REAUTHORIZATION.md).
+
 For a result delivered after the first assessment, [replay both purchase decisions with Recipient Inbox](../recipient-inbox/purchase-late-result/README.md).
 
 To check what a merchant actually recorded after a checkout response was lost, [run the mock store and compare its order with the recipient's saved purchase](../mock-store/README.md).
