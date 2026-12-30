@@ -117,24 +117,33 @@ def review(*, principal, current_offer, permit, authorized_permit_ref, request_i
     b.need(b.payload_within_constraints(original), "OUTSIDE_CAP")
     offer = _offer(current_offer, original)
     issued, now, end = map(_time, (approval["issued_at"], at, approval["expires_at"]))
+    deadline = min(end, _time(offer["expires_at"]))
     if later is None and later_receipt_ref is not None:
-        return "admission_missing"
-    # Before admission, check at the receiver's clock. After it, reconstruct the decision at issuance.
-    decision_at = now
-    if later is not None:
-        receipt, eligible = _bound(later, later_receipt_ref)
-        decision_at = _time(receipt["issued_at"])
-        b.need(decision_at <= now, "ADMISSION_OUT_OF_ORDER")
-    b.need(issued <= decision_at <= min(end, _time(offer["expires_at"])), "OUTSIDE_APPROVAL_WINDOW")
+        b.validate_reference(later_receipt_ref)
+        # A valid admission time must be possible by now. The actual time is unknown.
+        b.need(issued <= min(now, deadline), "OUTSIDE_APPROVAL_WINDOW")
+        decision_at = None
+    else:
+        decision_at = now
+        if later is not None:
+            receipt, eligible = _bound(later, later_receipt_ref)
+            decision_at = _time(receipt["issued_at"])
+            b.need(decision_at <= now, "ADMISSION_OUT_OF_ORDER")
+        b.need(issued <= decision_at <= deadline, "OUTSIDE_APPROVAL_WINDOW")
+
     prior = None
     if approval["held_receipt_ref"] is not None:
         b.validate_reference(approval["held_receipt_ref"])
         prior, revised = _held(held, held_receipt_ref, held_statement, approval,
                                original, offer, request_id)
-        b.need(decision_at <= _time(prior["expires_at"]), "HOLD_EXPIRED")
+        if decision_at is None:
+            b.need(later_receipt_ref != held_receipt_ref, "OTHER_ADMISSION")
+            b.need(issued <= _time(prior["expires_at"]), "HOLD_EXPIRED")
+        else:
+            b.need(decision_at <= _time(prior["expires_at"]), "HOLD_EXPIRED")
 
     if later is None:
-        return "admission_required"
+        return "admission_missing" if decision_at is None else "admission_required"
     b.need(later.offer == current_offer, "OTHER_SUBMISSION")
     check_submission(later.request, later.original, offer=offer, approval=approval,
                      request_id=request_id, at=decision_at)

@@ -31,8 +31,11 @@ before its hold. All signed requests, including the first one, must end by
 the expiry of the corresponding offer.
 
 A linked permit names the held receipt. A standalone permit explicitly sets
-`held_receipt_ref` to `null`. Losing the old record cannot convert one permit
-into the other. The tests also cover a JPY 4,000 pen set. For
+`held_receipt_ref` to `null`. Attaching an old receipt leaves a standalone
+purchase independent. Losing the named receipt cannot turn a linked permit
+into a standalone one.
+
+The tests also cover a JPY 4,000 pen set. For
 `hold_resolved_with_revision`, the merchant must give the changed offer a
 higher revision on the same order and the buyer must approve those exact
 terms. The approved limit can be lower than the proposed limit if it still
@@ -44,6 +47,8 @@ covers the price.
    and the permit reference from trusted sources. In this fixture one local
    operator supplies them. The receiver trusts the source to select receipts
    from the right store. A matching verifier ID alone cannot establish that.
+   The source selecting the permit must confirm that the buyer's approval
+   was still in force at admission. The permit carries no revocation history.
    The agent's statement and a successful admission alone leave approval
    unconfirmed. The example does not authenticate buyers or distribute trust.
 2. Match the selected permit to the offer and purchase instruction. The shop's
@@ -76,6 +81,11 @@ covers the price.
 | `approval_unconfirmed` | The permit or a trusted selection of it |
 | `admission_missing` | A copy of the selected later admission |
 | `not_accepted_as_approved` | A positive decision on the new request |
+
+Before returning `admission_missing`, the reader checks the reference,
+the permit and any hold the permit names. If the permit began after the
+hold expired, no admission could have resolved it. A late lookup alone
+cannot establish that the admission was late.
 
 An invalid comparison raises `Invalid`. For example, `OTHER_HOLD` can mean
 the named hold is unavailable or a different hold was selected. Check the

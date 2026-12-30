@@ -79,6 +79,34 @@ class ReauthorizationTests(unittest.TestCase):
         self.reject("OTHER_HOLD", held_receipt_ref=self.copies["later_receipt_ref"])
         self.reject("OTHER_BUYER", principal="another-buyer")
 
+    def test_missing_admission_does_not_mask_conflicting_selections(self):
+        held_ref = self.copies["held_receipt_ref"]
+        self.reject("SCHEMA_INVALID", later=None, later_receipt_ref="not-a-reference")
+        malformed = {**self.copies["later_receipt_ref"], "uri": "urn:other"}
+        self.reject("SCHEMA_INVALID", later=None, later_receipt_ref=malformed)
+        permit = edit(self.copies["permit"], held_receipt_ref=malformed)
+        self.reject("SCHEMA_INVALID", later=None, permit=permit, authorized_permit_ref=b.reference(permit))
+        self.reject("OTHER_HOLD", later=None, held_receipt_ref=self.copies["later_receipt_ref"])
+        self.reject("OTHER_HOLD", later=None, held=None)
+        self.reject("OTHER_ADMISSION", later=None, later_receipt_ref=held_ref)
+        self.reject("UNSELECTED_RECEIPT", later=None, held=replace(self.copies["held"], receipt=b"{}"))
+
+    def test_missing_admission_still_requires_a_possible_approval_window(self):
+        self.reject("OUTSIDE_APPROVAL_WINDOW", later=None, at=at(1))
+        for fields, reason in [
+            ({"expires_at": at(1)}, "OUTSIDE_APPROVAL_WINDOW"),
+            ({"issued_at": at(-1)}, "PERMIT_BEFORE_HOLD"),
+            ({"issued_at": at(10)}, "HOLD_EXPIRED"),
+        ]:
+            with self.subTest(fields=fields):
+                permit = edit(self.copies["permit"], **fields)
+                self.reject(reason, later=None, at=at(120), permit=permit,
+                            authorized_permit_ref=b.reference(permit))
+        end = b.decode(self.copies["held"].receipt)["expires_at"]
+        permit = edit(self.copies["permit"], issued_at=end, expires_at=end)
+        result = self.check(later=None, at=at(120), permit=permit, authorized_permit_ref=b.reference(permit))
+        self.assertEqual(result, "admission_missing")
+
     def test_another_selected_permit_or_another_order(self):
         for fields, reason in [
             ({"held_receipt_ref": self.copies["later_receipt_ref"]}, "OTHER_HOLD"),
@@ -137,6 +165,9 @@ class ReauthorizationTests(unittest.TestCase):
                       held=None, held_receipt_ref=None, later=None, later_receipt_ref=None)
         self.assertEqual(self.check(**inputs, at=at(5)), "admission_required")
         self.reject("OUTSIDE_APPROVAL_WINDOW", **inputs, at=at(6))
+        late = edit(permit, issued_at=at(6))
+        self.reject("OUTSIDE_APPROVAL_WINDOW", current_offer=offer, permit=late,
+                    authorized_permit_ref=b.reference(late), later=None, at=at(120))
 
     def test_even_a_selected_hold_must_agree_with_the_bound_request(self):
         held = self.copies["held"]
@@ -218,6 +249,15 @@ class AdmissionTests(unittest.TestCase):
         self.permit = edit(self.permit, held_receipt_ref=None)
         records = readmit(self.shop, "A", self.permit, self.issue(), selected=b.reference(self.permit))
         self.assertEqual(review(**records), "independent_admission")
+
+    def test_attached_expired_hold_does_not_change_an_independent_purchase(self):
+        self.shop.now += timedelta(seconds=9)
+        self.permit = approve(self.offer, self.shop.now, held_receipt_ref=None)
+        records = self.readmit(self.issue())
+        self.assertEqual(review(**{**records, "later": None, "at": at(120)}), "admission_missing")
+        self.assertEqual(review(**records), "independent_admission")
+        self.assertEqual(self.shop.verifier.dispatch_status(key(self.prior)).state, "not_executable")
+        self.assertEqual(self.shop.order_ids(), [])
 
     def test_clock_advance_before_submission(self):
         def delayed(*args, **kwargs):
