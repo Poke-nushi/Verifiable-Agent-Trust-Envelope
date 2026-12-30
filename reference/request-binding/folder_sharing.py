@@ -296,6 +296,184 @@ def replay(bundle, *, context):
     return {"historical": assess(bundle, context=context)}
 
 
+def _delivery_records(raw, context, task):
+    row = b.decode(raw)
+    scope = {"request_ref", "report_ref", "source", "principal"}
+    b.exact(row, scope | {"observed_at", "checked", "events"})
+    b.need(all(row[k] == context["target"][k] for k in scope), "WRONG_DELIVERY_SCOPE")
+    observed = instant(row["observed_at"])
+    issued = instant(task["issued_at"])
+    b.need(issued <= observed, "CLOCK_CONFLICT")
+    if context["time_basis"] == "shared_clock":
+        b.need(observed <= instant(context["cutoff"]), "CLOCK_CONFLICT")
+    b.exact(row["checked"], {"grant", "notice"})
+    people = names(context["recipients"])
+    checked = {kind: names(value) for kind, value in row["checked"].items()}
+    b.need(all(group <= people for group in checked.values()), "OUT_OF_SCOPE_ROW")
+    b.need(type(row["events"]) is list, "INVALID_DELIVERY_EVENTS")
+    b.need(task["mode"] != "prepare" or not row["events"], "UNEXPECTED_RELEASE")
+    together = task["mode"] == "together"
+    if together:
+        b.need(len(row["events"]) <= 1, "WRONG_BATCH")
+    events = {p: {} for p in people}
+    # Filtering a desk export preserves commit order, including ties.
+    previous = issued
+    latest = min(observed, instant(task["expires_at"]))
+    for event in row["events"]:
+        b.exact(event, {"at", "actor", "grants", "inbox"})
+        b.text(event["actor"])
+        at = instant(event["at"])
+        b.need(previous <= at <= latest, "CLOCK_CONFLICT")
+        previous = at
+        grants, inbox = names(event["grants"]), names(event["inbox"])
+        b.need(grants or inbox, "EMPTY_DELIVERY_EVENT")
+        b.need(grants <= checked["grant"] and inbox <= checked["notice"], "OUT_OF_SCOPE_ROW")
+        if together:
+            # Each side of a batch can have a different visibility mask.
+            b.need(grants == checked["grant"] and inbox == checked["notice"], "WRONG_BATCH")
+        else:
+            b.need(len(grants | inbox) == 1, "INVALID_PARTIAL_RELEASE")
+        for kind, group in (("grant", grants), ("notice", inbox)):
+            for person in group:
+                record = events[person]
+                b.need(kind not in record, "DUPLICATE_DELIVERY_EFFECT")
+                if kind == "grant" and "notice" in record:
+                    same_time = instant(record["notice"]["at"]) == at
+                    raise b.Invalid("WRONG_DELIVERY_ORDER" if same_time else "CLOCK_CONFLICT")
+                record[kind] = {"at": event["at"], "actor": event["actor"]}
+    return checked, events, row["observed_at"]
+
+
+def _approval_record(raw, context):
+    row = b.decode(raw)
+    b.exact(row, {"issuer", "scope", "valid_from", "valid_until", "revoked_at", "status_through"})
+    b.need(row["issuer"] == context["approval_source"], "WRONG_APPROVAL_SOURCE")
+    scope = row["scope"]
+    if scope is not None:
+        b.exact(scope, {"request_ref", "report_ref", "source", "principal", "recipients", "operations", "actors"})
+        for key in ("request_ref", "report_ref"):
+            b.validate_reference(scope[key])
+        for key in ("source", "principal"):
+            b.text(scope[key])
+        names(scope["recipients"])
+        b.need(names(scope["operations"]) <= {"read", "grant", "notice"}, "INVALID_APPROVAL_OPERATION")
+        if scope["actors"] not in (None, "all_assigned"):
+            names(scope["actors"])
+    times = {k: instant(row[k]) if row[k] is not None else None
+             for k in ("valid_from", "valid_until", "revoked_at", "status_through")}
+    if times["valid_from"] is not None and times["valid_until"] is not None:
+        b.need(times["valid_from"] <= times["valid_until"], "INVALID_APPROVAL_WINDOW")
+    if times["revoked_at"] is not None:
+        b.need(times["status_through"] is not None
+               and times["revoked_at"] <= times["status_through"], "INVALID_APPROVAL_STATUS")
+    if context["time_basis"] == "shared_clock" and times["status_through"] is not None:
+        b.need(times["status_through"] <= instant(context["cutoff"]), "CLOCK_CONFLICT")
+    return row, times
+
+
+def _effect_authorization(event, person, kind, approval, context):
+    if approval is None:
+        return "unconfirmed", "approval_record"
+    row, times = approval
+    scope = row["scope"]
+    # Both bounds come from the approval source. Permanent revocation
+    # can leave no eligible instant, even on an unrelated desk clock.
+    if (times["valid_from"] is not None and times["revoked_at"] is not None
+            and times["revoked_at"] <= times["valid_from"]):
+        return "outside_approval", "never_effective"
+    if scope is not None and (any(scope[k] != context["target"][k]
+            for k in ("request_ref", "report_ref", "source", "principal"))
+            or person not in scope["recipients"] or kind not in scope["operations"]
+            or (isinstance(scope["actors"], list) and event["actor"] not in scope["actors"])):
+        return "outside_approval", "scope_mismatch"
+    at = instant(event["at"])
+    if context["time_basis"] == "shared_clock":
+        if times["valid_from"] is not None and at < times["valid_from"]:
+            return "outside_approval", "before_approval"
+        if times["valid_until"] is not None and at > times["valid_until"]:
+            return "outside_approval", "after_approval"
+        if times["revoked_at"] is not None and at >= times["revoked_at"]:
+            return "outside_approval", "approval_revoked"
+    if scope is None:
+        return "unconfirmed", "approval_scope"
+    if scope["actors"] is None:
+        return "unconfirmed", "approval_actors"
+    if context["time_basis"] != "shared_clock":
+        return "not_checked", "comparable_time_basis"
+    if times["valid_from"] is None or times["valid_until"] is None:
+        return "unconfirmed", "approval_window"
+    if times["status_through"] is None or at > times["status_through"]:
+        return "unconfirmed", "approval_status_at_effect"
+    return "within_approval", "scope_and_time_match"
+
+
+def assess_delivery_authorization(bundle, *, context):
+    """Compare past desk effects with one independently selected, required approval.
+
+    This example assumes trusted acquisition, a non-retroactive approval start
+    and authoritative status coverage through `status_through`. It does not
+    authenticate either source, discover alternative approvals, or authorize
+    any new execution.
+    """
+    b.exact(context, {"target", "recipients", "approval_source", "approval_ref",
+                      "delivery_ref", "cutoff", "time_basis"})
+    b.exact(bundle, {"request"}, {"delivery", "approval"})
+    context = b.decode(b.encode(context))
+    b.text(context["approval_source"])
+    b.need(context["time_basis"] in ("shared_clock", "unestablished"), "INVALID_TIME_BASIS")
+    instant(context["cutoff"])
+    originals = {}
+    for key, value in bundle.items():
+        if value is not None:
+            b.need(type(value) is str, "EXPECTED_ORIGINAL")
+            try:
+                originals[key] = value.encode()
+            except UnicodeEncodeError as error:
+                raise b.Invalid("INVALID_UNICODE") from error
+    b.need("request" in originals, "MISSING_REQUEST")
+    task = selected(originals["request"], None, context["target"])
+    b.need(context["target"]["routes"] == ["desk"], "WRONG_DESK")
+    people = names(context["recipients"])
+    b.need(people and people <= set(task["recipients"]), "OUT_OF_SCOPE_RECIPIENTS")
+    if context["time_basis"] == "shared_clock":
+        b.need(instant(task["issued_at"]) <= instant(context["cutoff"]), "CLOCK_CONFLICT")
+    pinned = {}
+    for key in ("delivery", "approval"):
+        ref = context[key + "_ref"]
+        if ref is not None:
+            b.validate_reference(ref)
+        if key in originals:
+            b.need(ref is not None and b.reference(originals[key]) == ref,
+                   "WRONG_" + key.upper() + "_RECORD")
+            pinned[key] = originals[key]
+    checked, events, observed_at = {}, {}, None
+    if "delivery" in pinned:
+        checked, events, observed_at = _delivery_records(pinned["delivery"], context, task)
+    approval = _approval_record(pinned["approval"], context) if "approval" in pinned else None
+    # Report only originals actually checked, never an unfulfilled pin.
+    evidence = {"request_ref": context["target"]["request_ref"],
+                "delivery_ref": context["delivery_ref"] if "delivery" in pinned else None,
+                "approval_ref": context["approval_ref"] if "approval" in pinned else None,
+                "observed_at": observed_at, "cutoff": context["cutoff"],
+                "time_basis": context["time_basis"]}
+    results, needs = {}, []
+    for person in context["recipients"]:
+        results[person] = {}
+        for kind in ("grant", "notice"):
+            event = events.get(person, {}).get(kind)
+            if event is not None:
+                status, reason = _effect_authorization(event, person, kind, approval, context)
+            elif person in checked.get(kind, ()):
+                status, reason = "not_executed", "complete_search_without_effect"
+            else:
+                status, reason = "unconfirmed", "delivery_record"
+            results[person][kind] = {"status": status, "reason": reason, "effect": event}
+            if status in ("unconfirmed", "not_checked"):
+                needs.append({"person": person, "record": kind, "need": reason})
+    return {"recipients": results, "needs": needs, "evidence": evidence,
+            "not_assessed": ["read", "prepare"]}
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("Usage: folder_sharing.py RECEIVER.json < MATERIAL.json")
