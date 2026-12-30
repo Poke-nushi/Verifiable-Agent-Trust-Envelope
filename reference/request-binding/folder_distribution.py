@@ -179,6 +179,33 @@ class Distribution:
             b.need(type(record) is object and record in self._records, "UNKNOWN_RECORD")
             return self._records[record][:2]
 
+    def delivery_records(self, session, *, recipients):
+        """Release selected historical effects, subject to this job's current read grant.
+
+        The acquiring application pins these bytes. They report desk effects;
+        they do not assert that a separate authority approved those effects.
+        """
+        with self._lock:
+            self._require_read(session)
+            people = self._team(recipients)
+            b.need(people, "NO_RECIPIENTS")
+            checked = {kind: [p for p in people if (p, kind) not in self._hidden]
+                       for kind in ("grant", "notice")}
+            if self._task["mode"] == "together" and self._hide_batch:
+                # Report no batch coverage both before and after publication.
+                # Changing the checked lists on commit would reveal the release.
+                checked = {"grant": [], "notice": []}
+            events = []
+            for entry in self._releases:
+                grants = [p for p in entry["grants"] if p in checked["grant"]]
+                inbox = [p for p in entry["inbox"] if p in checked["notice"]]
+                if grants or inbox:
+                    events.append({"at": entry["at"], "actor": entry["actor"],
+                                   "grants": grants, "inbox": inbox})
+            return b.encode({**{k: self._target[k] for k in
+                                ("request_ref", "report_ref", "source", "principal")},
+                             "observed_at": self._clock, "checked": checked, "events": events})
+
     def adopt(self, session, record):
         """Choose the entire reviewed proposal by local identity, never by an edited result."""
         with self._lock:
