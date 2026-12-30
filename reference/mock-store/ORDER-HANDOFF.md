@@ -39,7 +39,9 @@ A later price comparison cannot establish what the manager approved. When both r
 
 This supplier accepts an order at or after submission and no later than posting. By default the buyer requires the supplier's reservation to establish acceptance. With the separate `posting_proves_acceptance` guarantee the buyer can use the entire interval from submission through posting. If the interval crosses a deadline or a withdrawal, the buyer needs more precise evidence. A supplier that records provisional orders before acceptance would need a different rule.
 
-The approval, delegation, offer and admission must all cover acceptance. Their earliest end is `valid_until`, exclusive. The buyer checks withdrawal history from the start of the delegation through acceptance. The approval time is an exact whole second. All other times retain their supplied precision up to microseconds. Withdrawal takes effect at its recorded instant, even if a later history report lists it as already in effect. If the journal is empty and the outcome is still `unresolved`, the reader can still report a known withdrawal before submission.
+The supplier can accept through the last instant of the [admission](../request-binding/DISPATCH.md) and the offer. The buyer requires acceptance strictly before the approval and delegation cutoffs. The earliest of the four times is `valid_until`. The reader sets `valid_until_inclusive` to true only when both buyer cutoffs come later. A cutoff tied with expiry therefore excludes that instant. The reader applies the same rule to submission, exact acceptance and both ends of a possible acceptance interval.
+
+The buyer checks withdrawal history from the start of the delegation through acceptance. The approval time is an exact whole second. All other times retain their supplied precision up to microseconds. Withdrawal takes effect at its recorded instant, even if a later history report lists it as already in effect. If the journal is empty and the outcome is still `unresolved`, the reader can still report a known withdrawal before submission.
 
 ## Limits of the example
 

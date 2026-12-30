@@ -144,6 +144,15 @@ def _selection(raw, job, principal):
     return choice
 
 
+@dataclass(frozen=True)
+class _AcceptanceEnd:
+    at: datetime
+    inclusive: bool
+
+    def covers(self, when):
+        return when < self.at or (self.inclusive and when == self.at)
+
+
 def _dispatch(raw, choice, now):
     """Restore the exact pre-send copy and check each role against the original admission."""
     b.need(b.reference(raw) == choice["dispatch_ref"], "OTHER_SUBMISSION")
@@ -183,8 +192,10 @@ def _dispatch(raw, choice, now):
     b.need(instant(copy["authority_from"]) <= approved <= instant(receipt["issued_at"])
            and instant(receipt["issued_at"]) <= instant(buyer.get("selected_at")) <= sent <= now,
            "DISPATCH_CLOCK_CONFLICT")
-    end = min(instant(v) for v in (approval["until"], copy["authority_until"],
-                                  receipt["expires_at"], offer["expires_at"]))
+    # A buyer cutoff wins a tie with the merchant's last valid instant.
+    cutoff = min(instant(approval["until"]), instant(copy["authority_until"]))
+    last = min(instant(receipt["expires_at"]), instant(offer["expires_at"]))
+    end = _AcceptanceEnd(min(cutoff, last), inclusive=last < cutoff)
     return copy, purchase, offer, approval, approved, end
 
 
@@ -281,7 +292,8 @@ def _assess(job, principal, now, read, evidence, result):
         return data
 
     result.update(ticket=copy["ticket"], route=copy["route"], submitted_terms=offer["terms"],
-                  dispatch_in_window=sent < end, valid_until=b.core.iso(end),
+                  dispatch_in_window=end.covers(sent), valid_until=b.core.iso(end.at),
+                  valid_until_inclusive=end.inclusive,
                   acceptance=None, authority="unconfirmed")
     posting = record("posting", {"checked", "readback"})
     checked, state, posted = _posting(posting, routes, copy["route"], purchase, offer, sent)
@@ -314,7 +326,7 @@ def _assess(job, principal, now, read, evidence, result):
         result["withdrawn_at"] = b.core.iso(withdrawn)
     if withdrawn and withdrawn <= lo:
         result["authority"] = "withdrawn"
-    elif lo >= end:
+    elif not end.covers(lo):
         result["authority"] = "outside_authority"
 
     result["display"] = "conflict"
@@ -332,7 +344,7 @@ def _assess(job, principal, now, read, evidence, result):
     if result["authority"] != "unconfirmed":
         return result["authority"], ["reconcile"]
     needs = []
-    narrow = not result["acceptance"] or hi >= end or (withdrawn is not None and hi >= withdrawn)
+    narrow = not result["acceptance"] or not end.covers(hi) or (withdrawn is not None and hi >= withdrawn)
     if narrow:
         needs.append("reservation")
     if not display:
