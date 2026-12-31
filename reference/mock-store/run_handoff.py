@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from authority import CHECKOUT_AT, NOW, PRINCIPAL, SECOND, b
+from authority import CHECKOUT_AT, NOW, PRINCIPAL, SECOND, SELECTED_AT, b
 from order_handoff import Observation, ReviewDesk
 from run_access_trial import buyer_selection
 from store import Store
@@ -40,6 +40,33 @@ class ScheduledStore(Store):
                             "principal": check["caller_authorization"]["principal"],
                             "accepted_at": b.core.iso(self.now)}
 
+    def posting(self, cart, *, observed_at, received_at):
+        """The journal reads its own checkpoint, independently of the reservation."""
+        view, check = self._execution_record(cart)
+        scope = {"ticket": "T-41", "route": "api", "receipt_ref": check["receipt_ref"],
+                 "principal": check["caller_authorization"]["principal"]}
+        readback = b.encode({"status": "recorded", "order": view["order"]})
+        return Observation(SUPPLIER, received_at, b.encode({**scope, "observed_at": observed_at,
+                           "checked": ["api"], "readback": readback.decode()}))
+
+
+def retain_submission(shop, *, selected_at, sent_at, authority_from, authority_until, permit_ref=None):
+    """Keep the buyer's selection and the exact checkout inputs before sending."""
+    row = shop.approval(JOB)
+    buyer = buyer_selection(shop, JOB, PRINCIPAL, selected_at=selected_at)
+    copy = {"selection": b.encode(buyer).decode(), "request": row["selected_request"].decode(),
+            "original": row["original"].decode(), "effective": row["effective"].decode(),
+            "admission": row["receipt"].decode(), "ticket": "T-41", "route": "api",
+            "sent_at": sent_at, "authority_from": authority_from, "authority_until": authority_until}
+    if permit_ref is not None:
+        b.need(permit_ref == b.reference(row["approval"]), "UNSELECTED_PERMIT")
+        copy["permit_ref"] = permit_ref
+    dispatch = b.encode(copy)
+    selection = b.encode({"job": JOB, "principal": PRINCIPAL, "source": SUPPLIER,
+                          "dispatch_ref": b.reference(dispatch), "routes": ["api", "web"],
+                          "posting_proves_acceptance": False, "final_empty": True})
+    return {"selection": selection, "dispatch": dispatch}
+
 
 def sample(*, shown_at=None, omit_delivery=False, approval_for=8, authority_for=12):
     with TemporaryDirectory() as tmp:
@@ -54,37 +81,23 @@ def sample(*, shown_at=None, omit_delivery=False, approval_for=8, authority_for=
                     "approver": "mock-store-operator", "approved_at": SECOND,
                     "until": at(approval_for), "display_ref": b.reference(display)}
         shop.provision_approval(JOB, approval, operator_offer=offer)
-        row = shop.approval(JOB)
-        # Keep the admission and the exact purchase inputs before the only submission.
-        dispatch = b.encode({"selection": b.encode(buyer_selection(shop, JOB, PRINCIPAL)).decode(),
-                             "request": row["selected_request"].decode(),
-                             "original": row["original"].decode(), "effective": row["effective"].decode(),
-                             "admission": row["receipt"].decode(), "ticket": "T-41", "route": "api",
-                             "sent_at": at(2), "authority_from": at(-2), "authority_until": at(authority_for)})
-        selection = b.encode({"job": JOB, "principal": PRINCIPAL, "source": SUPPLIER,
-                              "dispatch_ref": b.reference(dispatch), "routes": ["api", "web"],
-                              "posting_proves_acceptance": False, "final_empty": True})
+        records = retain_submission(shop, selected_at=SELECTED_AT, sent_at=at(2),
+                                    authority_from=at(-2), authority_until=at(authority_for))
         shop.now = CHECKOUT_AT
         shop.confirm(JOB)  # No result from this call is used by the successor.
         b.need(shop.order_ids() == [JOB], "FIXTURE_POSTING_FAILED")
-        view, check = shop._execution_record(JOB)
+        records["posting"] = shop.posting(JOB, observed_at=at(5), received_at=at(6))
         reservation = shop.reservation
-
-    # Read the journal's own checkpoint, whether or not the reservation is available.
-    scope = {"ticket": "T-41", "route": "api", "receipt_ref": check["receipt_ref"],
-             "principal": check["caller_authorization"]["principal"]}
 
     def entry(source, **values):
         return Observation(source, at(6), b.encode({"observed_at": at(5), **values}))
 
-    readback = b.encode({"status": "recorded", "order": view["order"]})
     old = offer["terms"]
     card = {"job": JOB, "principal": PRINCIPAL, "earlier": old, "alternative": {**old, "delivery_at": LATE},
             "observed_at": at(4)}
-    return {"selection": selection, "dispatch": dispatch, "comparison": Observation(PRINCIPAL, at(6), b.encode(card)),
+    return {**records, "comparison": Observation(PRINCIPAL, at(6), b.encode(card)),
             "display": Observation(PRINCIPAL, at(1), display),
-            "posting": entry(SUPPLIER, **scope, checked=["api"], readback=readback.decode()),
-            "history": entry(PRINCIPAL, dispatch_ref=b.reference(dispatch),
+            "history": entry(PRINCIPAL, dispatch_ref=b.reference(records["dispatch"]),
                              checked_from=at(-2), withdrawn_at=None),
             "reservation": entry(SUPPLIER, **reservation)}
 
