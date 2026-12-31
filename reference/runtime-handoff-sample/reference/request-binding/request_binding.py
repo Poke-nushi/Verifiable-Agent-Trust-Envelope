@@ -728,23 +728,34 @@ class _DispatchEntry:
     attempted: bool = False
 
 
+_optional_module_lock = RLock()
+
+
+def _load_optional_module(name: str, *, changed: str, unavailable: str) -> Any:
+    path = Path(__file__).with_name(name + ".py").resolve()
+    # Registration precedes execution so dataclasses can resolve their module.
+    # A second caller must wait for initialization or cleanup before reusing it.
+    with _optional_module_lock:
+        existing = sys.modules.get(name)
+        if existing is not None:
+            need(Path(getattr(existing, "__file__", "")).resolve() == path, changed)
+            return existing
+        spec = importlib.util.spec_from_file_location(name, path)
+        need(spec is not None and spec.loader is not None, unavailable)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)
+            raise
+        return module
+
+
 def durable_state_module() -> Any:
     """Load the optional installed store only when selected by the application."""
-    path = Path(__file__).with_name("durable_state.py").resolve()
-    existing = sys.modules.get("durable_state")
-    if existing is not None:
-        need(Path(getattr(existing, "__file__", "")).resolve() == path, "STATE_MODULE_CHANGED")
-        return existing
-    spec = importlib.util.spec_from_file_location("durable_state", path)
-    need(spec is not None and spec.loader is not None, "STATE_MODULE_UNAVAILABLE")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["durable_state"] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        sys.modules.pop("durable_state", None)
-        raise
-    return module
+    return _load_optional_module("durable_state", changed="STATE_MODULE_CHANGED",
+                                 unavailable="STATE_MODULE_UNAVAILABLE")
 
 
 def _store_call(function, *args, **kwargs):
@@ -755,21 +766,8 @@ def _store_call(function, *args, **kwargs):
 
 
 def caller_authority_module() -> Any:
-    path = Path(__file__).with_name("caller_authority.py").resolve()
-    existing = sys.modules.get("caller_authority")
-    if existing is not None:
-        need(Path(getattr(existing, "__file__", "")).resolve() == path, "CALLER_MODULE_CHANGED")
-        return existing
-    spec = importlib.util.spec_from_file_location("caller_authority", path)
-    need(spec is not None and spec.loader is not None, "CALLER_MODULE_UNAVAILABLE")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["caller_authority"] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        sys.modules.pop("caller_authority", None)
-        raise
-    return module
+    return _load_optional_module("caller_authority", changed="CALLER_MODULE_CHANGED",
+                                 unavailable="CALLER_MODULE_UNAVAILABLE")
 
 
 def _caller_configuration(verifier: Any) -> Any:

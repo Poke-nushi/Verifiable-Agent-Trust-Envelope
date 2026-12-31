@@ -86,6 +86,12 @@ This file records dated public changes to the discussion draft.
   between a check and the following replacement or removal. Use separate
   output directories for concurrent runs.
 
+### Concurrent first use of the Python store and caller checks
+
+Threads using the same Python `request_binding` module now wait for
+`durable_state` or `caller_authority` to finish loading. If initialization
+fails, the loader removes the incomplete module so a waiting thread can retry.
+
 ### Durable dispatch
 
 On macOS, SQLite can remove a rollback journal while another process checks
@@ -106,7 +112,7 @@ build is pinned to that build and will refuse to open with this one.
 The [validation instructions](reference/runtime-handoff-sample/VALIDATION.md)
 explain how to identify your copy. The updated package has
 `SOURCE-MANIFEST.json` SHA-256
-`bb35f0b46e65894dafc3e883ccf78f08556326bc6636d07060f4fff33e0d8991`.
+`d200658bde64d3548b3d7d57d11b1f94c0d2b84354f190f2d1794b98ed11d71e`.
 On macOS with Python 3.14, the source inventory check, 118 tests across
 four suites, six synthetic histories and replay after moving the saved
 evidence passed for this package. The November 18 results below apply
