@@ -4,8 +4,6 @@
 name: agentic-datacenter-verifier
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: '23 4 * * 1' # Weekly cases on ADC main
     - cron: '23 2 1 * *' # Frozen pack for the open season

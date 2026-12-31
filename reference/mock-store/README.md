@@ -14,7 +14,9 @@ example=reference/mock-store
 
 On success the command exits with status 0 and prints the final assessment for each of eight histories. The table shows binding to the selected request, the decision recorded at admission, receipt linkage, differences in the report or purchase terms, and clock conflicts. Open `$work/run/SUMMARY.json` for the report paths, tool versions, Python executable and SHA-256 hashes of the mock-store Python files checked before and after the run. All report paths below are relative to `$work/run`. Each run needs a fresh output directory. The order counts and assessment statuses repeat. Fresh signing keys can change the artifact digests.
 
-The repository CI workflow runs this example and its tests on Ubuntu with Python 3.10, 3.12 and 3.14 and on macOS with Python 3.14.
+The purchase job runs this example and its tests on Ubuntu with Python 3.12.
+Release runs use Python 3.10 and 3.14 and check relocated reports on macOS.
+[Focused checks](../../CONTRIBUTING.md#which-checks-run) cover changes confined to handoff, lookup or reauthorization.
 
 ## Find out whether to submit again
 

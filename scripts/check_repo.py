@@ -6752,7 +6752,7 @@ RUNNER_TESTS = (
 CI_ONLY_TESTS = (
     "test_prepare_ci_stdlib", "test_prepare_musubi_acceptance_tests",
     "test_check_post_admission_revocation_sample", "test_check_npm_audit",
-    "test_ci_execution",
+    "test_ci_execution", "test_ci_plan",
 )
 
 

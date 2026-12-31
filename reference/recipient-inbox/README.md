@@ -226,4 +226,4 @@ VATE_TRIAL_OPENSSL="$VATE_TRIAL_OPENSSL" .venv/bin/python -B -m unittest discove
 
 The suite includes restart and race controls, original/report preservation,
 capacity rejection, bounded diagnostics, update handling, and explicit
-historical replay. CI runs the checks from both a checkout and a source archive.
+historical replay. The receipt job runs the tests in a checkout. The archive job also exercises package intake from unpacked source.

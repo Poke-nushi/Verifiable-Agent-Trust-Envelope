@@ -137,21 +137,62 @@ If checksum verification fails, remove the named cached archive and retry.
 Optional ShellCheck and Pyflakes integrations are disabled so that installed
 tools do not change the check between machines. Workflow syntax, expressions,
 job dependencies, and matrix references are checked by actionlint itself.
-CI runs this command in `Repository checks`, whose result is required by
-`CI complete`. Runtime tests remain separate checks.
+The common pull request job runs this command before the selected jobs start.
 
 When updating actionlint, update the version and all four archive checksums
 in the script from the same official release, and run the check again.
 
+## Which checks run
+
+Open **Actions → CI → Select checks and run common tests** to see the changed
+paths and the selected groups. The [selector](scripts/ci_plan.py) compares
+GitHub's test merge with its first parent. Moving a file checks both paths.
+A pull request to `main` always runs the common tests, including source
+synchronization, the quickstart, a corpus run and report bundle verification.
+
+| Change | Additional checks |
+| --- | --- |
+| Introductory README or FAQ | Common tests only |
+| Order handoff or lookup | Both sets of tests and their command-line examples |
+| Folder sharing or purchase reauthorization | The corresponding tests, including the mock-store consumer for reauthorization |
+| Shared store or budget logic | Purchase examples, tests and relocated reports |
+| Runner, schema or corpus | Repository checks with history, strict validation and affected consumers |
+| A pinned comparison or its inputs | The associated comparison |
+| Shared workflow controls, the selector or an unknown top-level directory | All Linux groups |
+
+A change confined to the steps of an existing Linux job selects that job.
+Changes combine. The focused tests run in the common job. A broader suite
+that already runs those tests takes precedence. When adding a test outside
+the discovery directories, register its invocation and update
+[the coverage checks](scripts/test_ci_plan.py). Run the registered checks with
+`python3 -E -s -B scripts/run_ci_tests.py checks`.
+
+The required `CI complete` job recomputes the selection. It checks the common
+test results and requires success from every selected job. Only unselected
+jobs may be skipped. A failed comparison or missing result blocks the check.
+
+After a push to `main`, only the common job runs in CI. The separate NENRIN
+crosswalk continues to run. Weekly CI runs the local Linux suites, archive
+examples and npm audit. The pinned OpenSSL build and unsupported-backend
+comparison run for changes to the affected examples, broad Linux checks
+and manual status runs. ADC tracking keeps its weekly and monthly schedules. A regression outside the selected groups can first
+surface in a later run.
+
+To add a check, open **Actions → CI → Run workflow**, select a branch or
+tag, and choose a scope. Choose `linux` for all Linux groups, `release` for
+the Linux groups with the supported version endpoints of the matrix jobs
+and the Mac checks, or `macos` for the platform checks. The other choices
+are `core`, `orders`, `authority`, `status` and `external`. Manual runs report
+separately from the required pull request check. Use `release` on the
+candidate ref before publishing a release.
+
 ### MUSUBI acceptance inputs
 
-The `musubi-acceptance` job downloads the pinned acceptance inputs once, then
-runs the foreign-record and receiver-binding checks with Python 3.11, 3.12,
-3.13 and 3.14 on the same runner. Each interpreter revalidates the complete
-saved input tree before testing. The inputs stay in the runner's temporary
-directory and are removed after the job; they are not uploaded as artifacts
-or reused across workflow runs. `CI complete` requires this job and the
-existing MUSUBI portable receiving matrix to succeed.
+When selected, `musubi-acceptance` downloads the pinned inputs once. It
+checks foreign records and receiver bindings with Python 3.12, or with
+3.11 and 3.14 in a release run. Each interpreter revalidates the saved
+input tree. The job removes the inputs from its temporary directory
+afterwards.
 
 `scripts/prepare_musubi_acceptance_tests.py` retries HTTP 408, 429, 500, 502,
 503 and 504, temporary DNS failures, connection interruptions and timeouts.
@@ -175,35 +216,29 @@ python -B -m unittest discover -s scripts -p test_prepare_musubi_acceptance_test
 
 ## macOS checks
 
-Pull requests to `main` run five macOS jobs covering migration, receipts,
-source archives, revocation and handoff. The source archive job also
-checks how the runner handles the macOS system alias for `/tmp`.
-
-After a push to `main`, `CI complete` requires the
-[platform checks](.github/workflows/macos-platform.yml) on a single Mac.
-They cover temporary paths, the native Keychain, request binding and
-replay of signed orders after moving the files. Both configurations run
-the same Linux checks.
-
-To run the full matrix on a branch or release tag, start **CI** manually
-with `preview_main` off (the default). Turn it on to try the single-Mac
-configuration before merging. The preview reports `Main CI preview`
-separately from the required pull request check.
-
-The platform workflow also runs independently on pull requests that
-change that workflow, `run_ci_tests.py` or `check_relocated_orders.sh`.
-You can run it manually to check just the macOS subset.
+Changes to platform-specific paths select the corresponding checks on
+[one Mac](.github/workflows/macos-platform.yml). These cover system path
+aliases and request binding, native Keychain signatures, relocated order
+reports and the file operations used in recovery. Changes to the Mac
+workflow or the shared test driver select all four. The native issuer
+and migration commands load their entry points with `--help`. Running the
+full local IAM example requires the separate binaries listed in the
+[migration instructions](reference/planned-migration/README.md).
 
 To reproduce the platform checks on macOS, use Python 3.14 with
-`requirements-dev.txt` installed, Node.js 22, the Swift compiler, `jq`
-and `/usr/bin/openssl`. From a clean checkout with the virtual environment
+`requirements-dev.txt` installed, Node.js 22, the Swift compiler, `jq`,
+Homebrew OpenSSL 3, and `/usr/bin/openssl`. From a clean checkout with the virtual environment
 active, run the following commands.
 
 ```bash
 npm ci --ignore-scripts
 npm run ts:check
 python -E -s -B scripts/run_ci_tests.py macos
+python -B reference/authority-issuer/run_native.py --help
+python -B reference/planned-migration/run_native.py --help
+python -B -m unittest discover -s reference/mock-store -p test_order_replay.py -v
 bash scripts/check_relocated_orders.sh
+PATH="$(brew --prefix openssl@3)/bin:$PATH" python -E -s -B reference/runtime-key-recovery/run_recovery_tests.py
 ```
 
 The [Keychain tests](reference/authority-keychain/README.md) use disposable
@@ -212,7 +247,7 @@ file-based keychains. To check only the corpus path suite, run
 
 ## CI Python Startup
 
-The execution-evidence and source-archive jobs prepare standard-library
+Several Linux jobs and the macOS job prepare standard-library
 bytecode once in their disposable setup-python interpreter. This lets ordinary
 test subprocesses reuse Python's compiled modules when the runner's interpreter
 has no usable bytecode cache. The helper excludes third-party

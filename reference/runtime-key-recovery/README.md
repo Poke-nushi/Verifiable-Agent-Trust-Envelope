@@ -325,10 +325,10 @@ an OpenSSL command without ML-DSA-65. Node still checks its own capability.
 The [test runner](run_recovery_tests.py) runs the suite once. It requires
 the independent ES256 tests to run without skips. In `required` mode it
 also requires the ML-DSA-65 approval tests to run without skips. The
-[required CI job](../../.github/workflows/ci.yml) selects Node.js 22.24.0
+[status migration job](../../.github/workflows/ci.yml) selects Node.js 22.24.0
 and OpenSSL 3.5.10 and checks Node's verification capability before the suite.
 It then runs the two independent replay profiles with Node.js 24.24.0,
-Python 3.14 and the same OpenSSL. The `--replay-only` option uses the same
+Python 3.12 and the same OpenSSL. The `--replay-only` option uses the same
 checks for missing or skipped tests in these profiles.
 
 ```sh
