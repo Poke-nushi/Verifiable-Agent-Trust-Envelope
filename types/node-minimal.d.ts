@@ -35,6 +35,10 @@ declare module "node:path" {
   export function resolve(...paths: string[]): string;
 }
 
+declare module "node:util/types" {
+  export function isUint8Array(value: unknown): value is Uint8Array;
+}
+
 declare const process: {
   cwd(): string;
 };

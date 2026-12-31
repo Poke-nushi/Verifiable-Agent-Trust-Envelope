@@ -7,8 +7,10 @@ from copy import deepcopy
 from datetime import datetime
 from decimal import Decimal
 import importlib.util
+from math import isfinite
 from pathlib import Path
 import re
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -52,6 +54,7 @@ RAW = "POST_EXEC_UNVERIFIED_RAW_EFFECT"
 UNFULFILLED = "POST_EXEC_EFFECTIVE_TERM_UNFULFILLED"
 EXCEEDED = "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED"
 same = al2.json_value_equal
+_MISSING = object()
 
 
 def _check_reason(code):
@@ -430,6 +433,14 @@ def _check_context(receipt, request):
     return outcome
 
 
+class _Admission(NamedTuple):
+    receipt: dict
+    request: dict
+    original: dict
+    kind: str
+    effective: dict | None
+
+
 def _admission(receipt, artifacts, expected):
     need(expected is not None, "EXPECTED_ADMISSION_REQUEST_NOT_SUPPLIED")
     binding.validate_reference(expected)
@@ -440,17 +451,31 @@ def _admission(receipt, artifacts, expected):
     need(control["contract"] == CONTRACT and control["canonicalization"] == CANONICALIZATION
          and control["preimage_profile"] == PREIMAGE_PROFILE, "UNSUPPORTED_BINDING_PROFILE")
     need(same(control["admission_request_ref"], expected), "ADMISSION_REFERENCE_MISMATCH")
-    request = binding.resolve(expected, artifacts)
-    original = binding.resolve(control["original_ref"], artifacts)
+    # Mapping.__contains__ may itself consume a read. Fetch each URI once,
+    # including when an allow points both operation refs at the same bytes.
+    resolved = {}
+
+    def resolve(ref):
+        binding.validate_reference(ref)
+        uri = ref["uri"]
+        if uri not in resolved:
+            raw = artifacts.get(uri, _MISSING)
+            if raw is _MISSING:
+                raise binding.Unavailable("ARTIFACT_NOT_SUPPLIED")
+            resolved[uri] = binding.resolve(ref, {uri: raw})
+        return resolved[uri]
+
+    request = resolve(expected)
+    original = resolve(control["original_ref"])
     _validate_inputs(request, original)
     outcome = _check_context(receipt, request)
     summary = receipt["request"]
     if outcome == "deny":
         need("effective_ref" not in control and "action_binding" not in summary, "DENIED_EFFECTIVE_REQUEST")
         need(control["control_kind"] == DENY, "CONTROL_KIND_MISMATCH")
-        return DENY, None
+        return _Admission(receipt, request, original, DENY, None)
     need("effective_ref" in control, "EFFECTIVE_REFERENCE_NOT_SUPPLIED")
-    effective = binding.resolve(control["effective_ref"], artifacts)
+    effective = resolve(control["effective_ref"])
     validate_operation(effective)
     if outcome == "allow":
         need(same(original, effective), "ALLOW_REQUEST_CHANGED")
@@ -473,15 +498,34 @@ def _admission(receipt, artifacts, expected):
     need(same(summary.get("action_binding"), action_binding(effective)), "ACTION_BINDING_MISMATCH")
     expiry = effective["constraints"].get("expires_at", request["expires_at"])
     need(_instant(receipt["expires_at"]) <= _instant(expiry), "RECEIPT_WINDOW_EXCEEDS_REQUEST")
-    return kind, effective
+    return _Admission(receipt, request, original, kind, effective)
 
 
 def _layer(status="not_checked", passed=None, reasons=(), **fields):
     return {"status": status, "pass": passed, "reason_codes": list(reasons), **fields}
 
 
+def _option_numbers(value, depth=0):
+    # Parsed JS options cannot distinguish 1.0 from 1. Neither a flag nor
+    # a name accepts numbers. Keep the strict token rules for wire inputs.
+    need(depth <= binding.MAX_DEPTH, "JSON_DEPTH_EXCEEDED")
+    if type(value) is float:
+        # A large JSON integer can already be infinite in a JS option.
+        need(isfinite(value), "UNSAFE_JSON_INTEGER")
+        need(value.is_integer(), "UNSUPPORTED_JSON_VALUE")
+        value = int(value)
+    if type(value) is int:
+        need(abs(value) <= binding.MAX_SAFE_INTEGER, "UNSAFE_JSON_INTEGER")
+    if type(value) is list:
+        return [_option_numbers(item, depth + 1) for item in value]
+    if type(value) is dict:
+        need(all(isinstance(key, str) for key in value), "SCHEMA_INVALID")
+        return {key: _option_numbers(value[key], depth + 1) for key in sorted(value)}
+    return value
+
+
 def _caller(kind, effective, policy, changes):
-    policy = decode(encode(policy))
+    policy = decode(encode(_option_numbers(policy)))
     flags = ("allow_envelope_narrowing", "accept_partial")
     exact(policy, set(), {*flags, "required_fields", "required_terms"})
     need(policy and all(type(policy.get(flag, False)) is bool for flag in flags), "INVALID_CALLER_POLICY")
@@ -661,7 +705,7 @@ def _execution(receipt, effective, gate, caller, post_bytes):
 
 
 def _purpose(requirements, effective, execution):
-    requirements = decode(encode(requirements))
+    requirements = decode(encode(_option_numbers(requirements)))
     exact(requirements, set(), {"needed_fields", "needed_terms"})
     fields = _names(requirements.get("needed_fields", []), maximum=64)
     terms = _names(requirements.get("needed_terms", []), maximum=32)
@@ -687,6 +731,15 @@ def assess_attenuation_control(receipt_bytes: bytes, artifacts: Mapping[str, byt
                                post_execution_receipt: bytes | None = None,
                                purpose_requirements: dict | None = None) -> dict:
     """Assess an independently selected request. No network access or dispatch."""
+    report, _ = _assess(receipt_bytes, artifacts, expected_admission_request_ref=expected_admission_request_ref,
+                        caller_policy=caller_policy, post_execution_receipt=post_execution_receipt,
+                        purpose_requirements=purpose_requirements)
+    return report
+
+
+def _assess(receipt_bytes, artifacts, *, expected_admission_request_ref, caller_policy=None,
+            post_execution_receipt=None, purpose_requirements=None):
+    """Retain the validated inputs privately for subsequent permit checks."""
     summary = {"human_summary_authoritative": False, "outcome": None, "control_kind": None,
                "admitted_items": [], "narrowed_or_omitted": [], "gate_status": "not_checked",
                "verified_effects": []}
@@ -699,12 +752,13 @@ def assess_attenuation_control(receipt_bytes: bytes, artifacts: Mapping[str, byt
     }
     try:
         receipt = decode(receipt_bytes)
-        kind, effective = _admission(receipt, artifacts, expected_admission_request_ref)
+        checked = _admission(receipt, artifacts, expected_admission_request_ref)
     except Invalid as exc:
         report["admission_layer"] = _layer("checked", False, [exc.cause], verifier_gate_open=False,
                                            outcome=None, control_kind=None)
-        return report
+        return report, None
 
+    kind, effective = checked.kind, checked.effective
     gate = al2.actual_should_execute(receipt)
     outcome = receipt["decision"]["outcome"]
     changes = receipt.get("attenuation", {}).get("changes", [])
@@ -736,4 +790,4 @@ def assess_attenuation_control(receipt_bytes: bytes, artifacts: Mapping[str, byt
                                          "reason_visibility": c.get("reason_visibility", "disclosed")}
                                         for c in changes],
                    verified_effects=list(execution["verified_effects"]))
-    return report
+    return report, checked

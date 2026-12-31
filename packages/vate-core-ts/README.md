@@ -2,13 +2,12 @@
 
 ## Status
 
-This package provides request-binding receiver checks, digest, artifact-reference,
+This package provides request-binding and attenuation checks, digest, artifact-reference,
 SUT-result and explicitly selected JCS signature helpers for VATE draft
 implementation reviews.
 
 It is package-private and unpublished. Use the Python conformance runner for
-corpus checks and external SUT comparisons. This package is not a production
-verifier or a certification tool.
+corpus checks and external SUT comparisons.
 
 ## Scope
 
@@ -22,6 +21,7 @@ The package currently covers:
 - schema-shaped SUT result entries for `schemas/sut-result.schema.json`;
 - distinct `corpus-fixture-validation` and `generated-receipts` evidence fields;
 - explicit original/effective request binding for the purchase-cap v1 contract;
+- attenuation replay, caller acceptance, reported effects, purpose and permit lineage.
 
 `stableJsonString`, `stableJsonBytes`, and `digestDescriptorForJson` use the
 [limited Python fixture input contract](../../docs/conformance/digest-basis.md#typescript-object-helper-input-contract).
@@ -31,11 +31,11 @@ Parsing `1.0` or `1e0` into a JavaScript value loses information needed for this
 basis, so arbitrary source JSON must retain its original input for computation
 with the Python runner.
 
-The helper deliberately does not:
+This package does not:
 
 - fetch remote artifact URIs;
 - provide general JOSE, PKI, Sigstore, or signed git proof verification;
-- decide issuer trust, status freshness, replay, or local policy;
+- select trusted issuers, establish live status or enforce single use;
 - imply production readiness, endorsement, or general compatibility.
 
 ## Check Request Binding
@@ -88,6 +88,41 @@ The package implements the receiver check. Admission policy evaluation and the
 default `VateVerifier.admit` generation entry remain in Python. The parity tests invoke the
 Python checker and compare complete assessments for valid and mutated inputs.
 
+## Check Attenuation and Permit Lineage
+
+[`assessAttenuationControl`](src/attenuation-control.ts) takes the admission
+receipt bytes, a map from digest URIs to exact artifact bytes and the
+receiver's independently selected request reference. The optional layers
+use the [control contract](../../reference/attenuation-control/CONTRACT.md).
+
+```typescript
+import { assessAttenuationControl, assessHoldLineage, requestBindingReference } from "@vate/reference-core";
+
+const options = {
+  expectedAdmissionRequestRef: requestBindingReference(savedRequestBytes),
+  callerPolicy: { allow_envelope_narrowing: true, required_terms: ["quantity"] },
+  postExecutionReceipt: postBytes,
+  purposeRequirements: { needed_terms: ["quantity"] },
+};
+const report = assessAttenuationControl(receiptBytes, artifacts, options);
+const successor = assessHoldLineage(receiptBytes, artifacts, {
+  ...options,
+  permitBytes,
+  authorizedPermitRef,
+  priorAdmissionReceiptBytes,
+  priorArtifacts,
+  priorExpectedAdmissionRequestRef: requestBindingReference(savedPriorRequestBytes),
+  priorAttemptState: "not_executable",
+});
+```
+
+Select `authorizedPermitRef` only after checking the principal's authority.
+The [signature test](test/attenuation-control.test.ts) checks a detached
+JCS/ES256 proof and the signer's role separately. Read
+`successor.lineage_layer` alongside `successor.assessment`.
+The [comparison guide](../../reference/attenuation-control/COMPARISON.md)
+describes the five lineage outcomes and the tests that run both readers on the same bytes.
+
 ## Check an External JCS Reference
 
 Use `assessExternalJsonDigest` when an adjacent profile selects RFC 8785 JCS
@@ -96,8 +131,8 @@ explicit reference. The helper checks digest equality and retains both raw
 input and canonical digest identities. It does not select the preimage, verify
 a signature, or decide whether an action is permitted.
 
-From the repository root, build the package and check the pinned APS
-`action_ref` preimage example:
+From the repository root, build the package and check the pinned
+Agent Passport System (APS) `action_ref` preimage example.
 
 ```bash
 npm run ts:check

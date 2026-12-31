@@ -31,7 +31,7 @@ report execution.
 | Compare | What to inspect |
 | --- | --- |
 | [Order with a lower cap](examples/guardrail-cap-narrow.json) | The limit falls from USD 1,000 to USD 30. The order and the reported charge remain USD 25. |
-| [Seven requested](examples/permitted-fields-allow.json) and [ten requested](examples/partial-disclosure-accepted.json) | The same seven fields reach the caller. Only the second request needs attenuation. One omission carries a withheld reason. |
+| [Seven requested](examples/permitted-fields-allow.json) and [ten requested](examples/partial-disclosure-accepted.json) | The same seven fields reach the caller. Only the second request needs attenuation. For one omitted field, the verifier withholds the omission reason. |
 | [Ranking incomplete](examples/partial-disclosure-purpose-split.json) and [caller declines](examples/partial-disclosure-declined.json) | The same admission leaves the verifier gate open. Requiring peer sales before execution changes the caller's decision. |
 | [No releasable fields](examples/no-fields-denied.json) and [revised quantity](examples/substantive-term-hold.json) | Denial has no candidate. The proposal for 60 of 100 units returns to the principal for a fresh permit. The verifier gate stays closed in both cases. |
 | [Copied ledger row](examples/unapplied-term-raw-echo-trap.json) | A credit entry repeats the requested delivery date. AL2 linkage passes, but there is no transition showing a date change. |
@@ -50,8 +50,21 @@ report execution.
    needs. The [contract](CONTRACT.md) defines the inputs, comparison rules
    and the distinction between an omitted report and failed verification.
 
-The [Python implementation](attenuation_control.py) compares supplied records
-offline. The examples neither dispatch an order nor disclose store data.
+## Follow a hold or compare readers
+
+The [comparison](COMPARISON.md) follows the 60-unit proposal through a new
+permit and admission. A changed delivery date or a still-executable earlier
+attempt stops the order. The same package compares the Python and TypeScript
+readers and two ledger projections across 14 cases with synthetic adjacent
+evidence. It includes an [input and result format for other readers](COMPARISON.md#compare-another-reader).
+
+```sh
+python3 -I -B -S reference/attenuation-control/lineage_comparison.py --check
+```
+
+The [Python](attenuation_control.py) and
+[TypeScript](../../packages/vate-core-ts/src/attenuation-control.ts) readers
+compare supplied records offline. The examples neither dispatch an order nor disclose store data.
 Issuer identity, evidence authenticity and observations of external state
 require separate verification. This optional contract leaves the
 [AL2 v0.3 corpus](../../conformance/al2-vate-v0.3/) and the

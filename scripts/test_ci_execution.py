@@ -35,7 +35,14 @@ class ExecutionTests(unittest.TestCase):
         def skip():
             raise unittest.SkipTest("not run")
 
-        passed = unittest.FunctionTestCase(lambda: None)
+        def passing_tests():
+            tests = []
+            for name in ci.ATTENUATION_TESTS:
+                test = unittest.FunctionTestCase(lambda: None)
+                test.id = Mock(return_value=name)
+                tests.append(test)
+            return tests
+
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "result"
             with (
@@ -44,9 +51,10 @@ class ExecutionTests(unittest.TestCase):
                 patch.object(unittest.TestLoader, "discover") as discover,
                 redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()),
             ):
-                discover.side_effect = [unittest.TestSuite(), unittest.TestSuite([passed, unittest.FunctionTestCase(skip)]),
-                                        unittest.TestSuite([passed])]
-                for error in ("empty suite", "every test"):
+                discover.side_effect = [unittest.TestSuite(), unittest.TestSuite(passing_tests()[:-1]),
+                                        unittest.TestSuite([*passing_tests(), unittest.FunctionTestCase(skip)]),
+                                        unittest.TestSuite(passing_tests())]
+                for error in ("empty suite", "missing required", "every test"):
                     with self.assertRaisesRegex(RuntimeError, error):
                         ci.main()
                     self.assertFalse(output.exists())
@@ -67,6 +75,8 @@ class ExecutionTests(unittest.TestCase):
             ci.check_repo.main()
         run.assert_any_call([sys.executable, "-bb", "-E", "-s", "-B",
                              str(ci.ROOT / "scripts/run_ci_tests.py"), "attenuation-control"])
+        run.assert_any_call([sys.executable, "-I", "-B", "-S",
+                             str(ci.check_repo.ATTENUATION_CONTROL / "lineage_comparison.py"), "--check"])
 
     def focused_patterns(self, groups):
         with (

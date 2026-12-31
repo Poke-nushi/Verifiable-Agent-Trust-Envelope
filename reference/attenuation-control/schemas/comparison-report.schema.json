@@ -1,0 +1,467 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:attenuation-control:comparison-report:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "cases"],
+  "properties": {
+    "contract": {"const": "vate-attenuation-lineage-comparison-v1"},
+    "cases": {
+      "type": "object",
+      "required": ["C01", "C02", "C03", "C04", "C05", "C06", "C07",
+                   "C08", "C09", "C10", "C11", "C12", "C13", "C14"],
+      "maxProperties": 14,
+      "patternProperties": {
+        "^C(0[4-8]|13)$": {"properties": {
+          "lineage_layer": {"type": "object"},
+          "vate": {"properties": {"lineage_layer": {"type": "object"}}}
+        }}
+      },
+      "additionalProperties": {"properties": {
+        "lineage_layer": {"type": "null"},
+        "vate": {"properties": {"lineage_layer": {"type": "null"}}}
+      }}
+    },
+    "summary": {"$ref": "#/$defs/summary"}
+  },
+  "if": {"required": ["summary"]},
+  "then": {"properties": {"cases": {"additionalProperties": {"$ref": "#/$defs/comparison"}}}},
+  "else": {"properties": {"cases": {"additionalProperties": {"$ref": "#/$defs/reader"}}}},
+  "$defs": {
+    "summary": {
+      "type": "object", "additionalProperties": false,
+      "required": ["plain_ledger_full_matches", "plain_ledger_conventional"],
+      "properties": {
+        "plain_ledger_full_matches": {"type": "integer", "minimum": 0, "maximum": 14},
+        "plain_ledger_conventional": {
+          "type": "object", "additionalProperties": false,
+          "required": ["false_executions", "false_report_acceptances", "false_rejections", "insufficient_purpose"],
+          "properties": {
+            "false_executions": {"type": "integer", "minimum": 0, "maximum": 14},
+            "false_report_acceptances": {"type": "integer", "minimum": 0, "maximum": 14},
+            "false_rejections": {"type": "integer", "minimum": 0, "maximum": 28},
+            "insufficient_purpose": {"type": "integer", "minimum": 0, "maximum": 14}
+          }
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "vate", "decision", "plain_ledger_full", "plain_ledger_conventional"],
+      "if": {"properties": {"decision": {"properties": {"should_execute": {"const": true}}}}},
+      "then": {"properties": {"vate": {"properties": {
+        "lineage_layer": {"properties": {"pass": {"const": true}}},
+        "assessment": {"properties": {
+          "caller_acceptance_layer": {"properties": {"caller_should_execute": {"const": true}}}
+        }}
+      }}}},
+      "properties": {
+        "slug": {"type": "string", "minLength": 1},
+        "vate": {"$ref": "#/$defs/reader"},
+        "decision": {"$ref": "#/$defs/judgment"},
+        "plain_ledger_full": {"$ref": "#/$defs/judgment"},
+        "plain_ledger_conventional": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["should_execute", "accept_report", "purpose_satisfied", "false_pass",
+                       "false_rejections", "insufficient", "required_additional_observation"],
+          "if": {"properties": {"should_execute": {"const": false}}},
+          "then": {"properties": {"accept_report": {"type": "null"}}},
+          "properties": {
+            "should_execute": {"type": "boolean"},
+            "accept_report": {"type": ["boolean", "null"]},
+            "purpose_satisfied": {"type": "null"},
+            "false_pass": {"$ref": "#/$defs/questions"},
+            "false_rejections": {"$ref": "#/$defs/questions"},
+            "insufficient": {"$ref": "#/$defs/questions"},
+            "required_additional_observation": {
+              "type": "array", "uniqueItems": true, "minItems": 1,
+              "items": {"enum": [
+                "prior_gate_and_closure", "hold_receipt_and_issuance_time", "held_and_resubmitted_targets",
+                "selected_permit_subject_hash_window_and_cap", "original_effective_diff_and_caller_acceptance",
+                "admitted_and_disclosed_fields", "conditional_transition_and_oracle",
+                "retained_prices_and_completed_transitions", "purpose_requirements"
+              ]}
+            }
+          }
+        }
+      }
+    },
+    "questions": {
+      "type": "array", "uniqueItems": true,
+      "items": {"enum": ["should_execute", "accept_report", "purpose_satisfied"]}
+    },
+    "judgment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["should_execute", "accept_report", "purpose_satisfied"],
+      "properties": {
+        "should_execute": {"type": "boolean"},
+        "accept_report": {"type": ["boolean", "null"]},
+        "purpose_satisfied": {"type": ["boolean", "null"]}
+      },
+      "if": {"properties": {"should_execute": {"const": false}}},
+      "then": {"properties": {"accept_report": {"type": "null"}, "purpose_satisfied": {"type": "null"}}},
+      "else": {
+        "if": {"properties": {"accept_report": {"enum": [false, null]}}},
+        "then": {"properties": {"purpose_satisfied": {"type": "null"}}}
+      }
+    },
+    "reader": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "assessment", "lineage_layer"],
+      "if": {"properties": {"lineage_layer": {
+        "type": "object", "properties": {"lineage_status": {"const": "hold_resolved"}}
+      }}},
+      "then": {"properties": {"assessment": {"properties": {
+        "admission_layer": {"properties": {"control_kind": {"enum": ["unattenuated_allow", "envelope_narrowing"]}}}
+      }}}},
+      "properties": {
+        "contract": {"const": "vate-attenuation-lineage-comparison-v1"},
+        "assessment": {"$ref": "#/$defs/assessment"},
+        "lineage_layer": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/lineage"}]}
+      }
+    },
+    "lineage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["lineage_status", "pass", "reason_codes"],
+      "properties": {
+        "lineage_status": {"type": "string"},
+        "pass": {"type": "boolean"},
+        "reason_codes": {"type": "array", "maxItems": 1}
+      },
+      "oneOf": [
+        {"properties": {"lineage_status": {"enum": ["hold_resolved", "independent_reauthorization"]},
+                        "pass": {"const": true}, "reason_codes": {"maxItems": 0}}},
+        {"properties": {"lineage_status": {"const": "blocked_by_open_predecessor"},
+                        "pass": {"const": false}, "reason_codes": {"const": ["UNFENCED_EXECUTABLE_PREDECESSOR"]}}},
+        {"properties": {"lineage_status": {"const": "approval_unconfirmed"}, "pass": {"const": false},
+                        "reason_codes": {"minItems": 1, "items": {"enum": [
+                          "PERMIT_NOT_SELECTED", "PERMIT_SCHEMA_INVALID", "PERMIT_SUBJECT_MISMATCH",
+                          "PERMIT_AFTER_SUBMISSION", "SUBMISSION_OUTLASTS_PERMIT", "PERMIT_BEFORE_HOLD",
+                          "PERMIT_OPERATION_MISMATCH", "PERMIT_AMOUNT_MISMATCH"
+                        ]}}}},
+        {"properties": {"lineage_status": {"const": "candidate_or_hold_mismatch"}, "pass": {"const": false},
+                        "reason_codes": {"minItems": 1, "items": {"enum": [
+                          "HOLD_REFERENCE_MISMATCH", "NOT_A_HOLD", "PRIOR_ATTEMPT_STATE_UNCONFIRMED",
+                          "PERMIT_CANDIDATE_MISMATCH", "SUCCESSOR_NOT_EXECUTABLE"
+                        ]}}}}
+      ]
+    },
+    "assessment": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:vate:schema:attenuation-control:assessment:v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract", "admission_layer", "caller_acceptance_layer", "execution_effect_layer",
+        "purpose_layer", "deterministic_summary"
+      ],
+      "properties": {
+        "contract": {"const": "vate-attenuation-control-assessment-v1"},
+        "admission_layer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "pass", "reason_codes", "verifier_gate_open", "control_kind", "outcome"],
+          "properties": {
+            "status": {"const": "checked"},
+            "pass": {"type": "boolean"},
+            "reason_codes": {"$ref": "#/$defs/codes"},
+            "verifier_gate_open": {"type": "boolean"},
+            "control_kind": {"$ref": "#/$defs/kind"},
+            "outcome": {"$ref": "#/$defs/outcome"}
+          },
+          "oneOf": [
+            {"properties": {"pass": {"const": false}, "reason_codes": {"minItems": 1},
+                            "verifier_gate_open": {"const": false}, "control_kind": {"type": "null"},
+                            "outcome": {"type": "null"}}},
+            {"properties": {"pass": {"const": true}, "reason_codes": {"maxItems": 0}},
+             "oneOf": [
+               {"properties": {"control_kind": {"const": "denied"}, "outcome": {"const": "deny"},
+                               "verifier_gate_open": {"const": false}}},
+               {"properties": {"control_kind": {"const": "unattenuated_allow"}, "outcome": {"const": "allow"},
+                               "verifier_gate_open": {"const": true}}},
+               {"properties": {"control_kind": {"const": "substantive_term_hold"}, "outcome": {"const": "attenuate"},
+                               "verifier_gate_open": {"const": false}}},
+               {"properties": {"control_kind": {"enum": ["envelope_narrowing", "partial_scope_projection"]},
+                               "outcome": {"const": "attenuate"}, "verifier_gate_open": {"const": true}}}
+             ]}
+          ]
+        },
+        "caller_acceptance_layer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "pass", "reason_codes", "caller_should_execute"],
+          "properties": {
+            "status": {"type": "string"},
+            "pass": {"type": ["boolean", "null"]},
+            "reason_codes": {"$ref": "#/$defs/codes"},
+            "caller_should_execute": {"type": ["boolean", "null"]}
+          },
+          "oneOf": [
+            {"properties": {"status": {"const": "not_checked"}, "pass": {"type": "null"},
+                            "caller_should_execute": {"type": "null"}, "reason_codes": {"maxItems": 0}}},
+            {"properties": {"pass": {"const": false}, "caller_should_execute": {"const": false},
+                            "reason_codes": {"minItems": 1}},
+             "oneOf": [
+               {"properties": {"status": {"const": "blocked_by_denial"},
+                               "reason_codes": {"const": ["ADMISSION_DENIED"]}}},
+               {"properties": {"status": {"const": "hold_for_fresh_permit"},
+                               "reason_codes": {"const": ["FRESH_PERMIT_REQUIRED"]}}},
+               {"properties": {"status": {"const": "decline_attenuation"},
+                               "reason_codes": {"items": {"enum": [
+                                 "CALLER_REQUIRED_FIELD_OMITTED", "CALLER_REQUIRED_TERM_OMITTED",
+                                 "CALLER_ENVELOPE_NARROWING_DISALLOWED", "CALLER_PARTIAL_SCOPE_DISALLOWED"
+                               ]}}}},
+               {"properties": {"status": {"const": "invalid_policy"}}}
+             ]},
+            {"properties": {"status": {"enum": ["proceed", "proceed_with_narrowed_envelope",
+                                                "accept_partial_and_proceed"]},
+                            "pass": {"const": true}, "caller_should_execute": {"const": true},
+                            "reason_codes": {"maxItems": 0}}}
+          ]
+        },
+        "execution_effect_layer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "pass", "reason_codes", "verified_effects"],
+          "properties": {
+            "status": {"enum": ["checked", "not_checked"]},
+            "pass": {"type": ["boolean", "null"]},
+            "reason_codes": {"$ref": "#/$defs/codes"},
+            "verified_effects": {"$ref": "#/$defs/effects"},
+            "outcome": {"enum": ["success", "partial_success", "failed", "cancelled"]}
+          },
+          "oneOf": [
+            {"required": ["outcome"], "properties": {"status": {"const": "checked"}, "pass": {"const": true},
+                                                     "reason_codes": {"maxItems": 0}},
+             "if": {"properties": {"outcome": {"const": "success"}}},
+             "then": {"properties": {"verified_effects": {"minItems": 1}}}},
+            {"not": {"required": ["outcome"]}, "properties": {"verified_effects": {"maxItems": 0}},
+             "oneOf": [
+               {"properties": {"status": {"const": "checked"}, "pass": {"const": false},
+                               "reason_codes": {"minItems": 1}}},
+               {"properties": {"status": {"const": "not_checked"}, "pass": {"type": "null"},
+                               "reason_codes": {"maxItems": 0}}}
+             ]}
+          ]
+        },
+        "purpose_layer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "pass", "reason_codes", "purpose_status", "missing_for_purpose"],
+          "properties": {
+            "status": {"enum": ["checked", "not_checked", "invalid_requirements"]},
+            "pass": {"type": ["boolean", "null"]},
+            "reason_codes": {"$ref": "#/$defs/codes"},
+            "purpose_status": {"enum": ["satisfied", "unmet_despite_valid_execution", "not_executed", "not_checked"]},
+            "missing_for_purpose": {"$ref": "#/$defs/names"}
+          },
+          "oneOf": [
+            {"properties": {"status": {"const": "not_checked"}, "purpose_status": {"const": "not_checked"},
+                            "pass": {"type": "null"}, "missing_for_purpose": {"maxItems": 0}}},
+            {"properties": {"status": {"const": "invalid_requirements"}, "purpose_status": {"const": "not_checked"},
+                            "pass": {"const": false}, "reason_codes": {"minItems": 1}, "missing_for_purpose": {"maxItems": 0}}},
+            {"properties": {"status": {"const": "checked"}, "purpose_status": {"const": "satisfied"},
+                            "pass": {"const": true}, "reason_codes": {"maxItems": 0}, "missing_for_purpose": {"maxItems": 0}}},
+            {"properties": {"status": {"const": "checked"}, "pass": {"const": false}, "reason_codes": {"maxItems": 0},
+                            "purpose_status": {"enum": ["unmet_despite_valid_execution", "not_executed"]},
+                            "missing_for_purpose": {"minItems": 1}}}
+          ]
+        },
+        "deterministic_summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "human_summary_authoritative", "outcome", "control_kind", "admitted_items",
+            "narrowed_or_omitted", "gate_status", "verified_effects"
+          ],
+          "properties": {
+            "human_summary_authoritative": {"const": false},
+            "outcome": {"$ref": "#/$defs/outcome"},
+            "control_kind": {"$ref": "#/$defs/kind"},
+            "admitted_items": {"$ref": "#/$defs/names", "maxItems": 64},
+            "verified_effects": {"$ref": "#/$defs/effects"},
+            "gate_status": {"enum": ["open", "closed", "not_checked"]},
+            "narrowed_or_omitted": {
+              "type": "array",
+              "maxItems": 68,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "reason_code", "reason_visibility"],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^(/constraints/(max_amount(/value)?|tool_allowlist|target_resource|expires_at)|/target/requested_fields(/[0-9]+)?|/target/requested_terms/.+)(?![\\s\\S])"
+                  },
+                  "reason_code": {"$ref": "#/$defs/code"},
+                  "reason_visibility": {"enum": ["disclosed", "opaque", "withheld"]}
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"admission_layer": {"properties": {"pass": {"const": false}}}}},
+          "then": {"properties": {
+            "caller_acceptance_layer": {"$ref": "#/$defs/unchecked"},
+            "execution_effect_layer": {"$ref": "#/$defs/unchecked"},
+            "purpose_layer": {"$ref": "#/$defs/unchecked", "properties": {"purpose_status": {"const": "not_checked"}}},
+            "deterministic_summary": {"properties": {
+              "outcome": {"type": "null"}, "control_kind": {"type": "null"},
+              "gate_status": {"const": "not_checked"}, "admitted_items": {"maxItems": 0},
+              "narrowed_or_omitted": {"maxItems": 0}, "verified_effects": {"maxItems": 0}
+            }}
+          }},
+          "else": {"oneOf": [
+            {"properties": {
+              "admission_layer": {"properties": {"control_kind": {"const": "denied"}}},
+              "caller_acceptance_layer": {"properties": {"status": {
+                "enum": ["not_checked", "invalid_policy", "blocked_by_denial"]
+              }}},
+              "deterministic_summary": {"properties": {
+                "control_kind": {"const": "denied"}, "outcome": {"const": "deny"},
+                "gate_status": {"const": "closed"}, "admitted_items": {"maxItems": 0},
+                "narrowed_or_omitted": {"maxItems": 0}
+              }}
+            }},
+            {"properties": {
+              "admission_layer": {"properties": {"control_kind": {"const": "unattenuated_allow"}}},
+              "caller_acceptance_layer": {"properties": {"status": {
+                "enum": ["not_checked", "invalid_policy", "decline_attenuation", "proceed"]
+              }}},
+              "deterministic_summary": {"properties": {
+                "control_kind": {"const": "unattenuated_allow"}, "outcome": {"const": "allow"},
+                "gate_status": {"const": "open"}, "admitted_items": {"minItems": 1},
+                "narrowed_or_omitted": {"maxItems": 0}
+              }}
+            }},
+            {"properties": {
+              "admission_layer": {"properties": {"control_kind": {"const": "envelope_narrowing"}}},
+              "caller_acceptance_layer": {"properties": {"status": {
+                "enum": ["not_checked", "invalid_policy", "decline_attenuation", "proceed_with_narrowed_envelope"]
+              }}},
+              "deterministic_summary": {"$ref": "#/$defs/attenuated", "properties": {
+                "control_kind": {"const": "envelope_narrowing"}, "gate_status": {"const": "open"},
+                "narrowed_or_omitted": {
+                  "maxItems": 4,
+                  "items": {"properties": {"path": {"pattern": "^/constraints/"}}}
+                }
+              }}
+            }},
+            {"properties": {
+              "admission_layer": {"properties": {"control_kind": {"const": "partial_scope_projection"}}},
+              "caller_acceptance_layer": {"properties": {"status": {
+                "enum": ["not_checked", "invalid_policy", "decline_attenuation", "accept_partial_and_proceed"]
+              }}},
+              "deterministic_summary": {"$ref": "#/$defs/attenuated", "properties": {
+                "control_kind": {"const": "partial_scope_projection"}, "gate_status": {"const": "open"},
+                "narrowed_or_omitted": {
+                  "contains": {"properties": {"path": {"pattern": "^/target/"}}}
+                }
+              }}
+            }},
+            {"properties": {
+              "admission_layer": {"properties": {"control_kind": {"const": "substantive_term_hold"}}},
+              "caller_acceptance_layer": {"properties": {"status": {
+                "enum": ["not_checked", "invalid_policy", "hold_for_fresh_permit"]
+              }}},
+              "deterministic_summary": {"$ref": "#/$defs/attenuated", "properties": {
+                "control_kind": {"const": "substantive_term_hold"}, "gate_status": {"const": "closed"}
+              }}
+            }}
+          ]}
+        },
+        {
+          "if": {"properties": {"admission_layer": {"properties": {"verifier_gate_open": {"const": false}}}}},
+          "then": {"properties": {
+            "caller_acceptance_layer": {"properties": {"caller_should_execute": {"not": {"const": true}}}},
+            "execution_effect_layer": {"$ref": "#/$defs/noPass"}
+          }}
+        },
+        {
+          "if": {"properties": {"caller_acceptance_layer": {"properties": {"caller_should_execute": {"const": false}}}}},
+          "then": {"properties": {"execution_effect_layer": {"$ref": "#/$defs/noPass"}}}
+        },
+        {
+          "if": {"properties": {"execution_effect_layer": {"properties": {"status": {"const": "checked"}}}}},
+          "then": {"allOf": [
+            {
+              "if": {"properties": {"admission_layer": {"properties": {"verifier_gate_open": {"const": false}}}}},
+              "then": {"properties": {"execution_effect_layer": {"$ref": "#/$defs/admissionViolation"}}},
+              "else": {"properties": {"execution_effect_layer": {"not": {"$ref": "#/$defs/admissionViolation"}}}}
+            },
+            {
+              "if": {"properties": {"caller_acceptance_layer": {"properties": {"caller_should_execute": {"const": false}}}}},
+              "then": {"properties": {"execution_effect_layer": {"$ref": "#/$defs/callerViolation"}}},
+              "else": {"properties": {"execution_effect_layer": {"not": {"$ref": "#/$defs/callerViolation"}}}}
+            }
+          ]}
+        },
+        {
+          "if": {"properties": {"execution_effect_layer": {"properties": {"pass": {"const": false}}}}},
+          "then": {"properties": {"purpose_layer": {"properties": {
+            "status": {"const": "not_checked"}, "purpose_status": {"const": "not_checked"},
+            "reason_codes": {"const": ["EXECUTION_UNVERIFIED"]}
+          }}}},
+          "else": {"properties": {"purpose_layer": {
+            "if": {"properties": {"status": {"const": "not_checked"}}},
+            "then": {"properties": {"reason_codes": {"maxItems": 0}}}
+          }}}
+        },
+        {
+          "if": {"properties": {"execution_effect_layer": {"properties": {"status": {"const": "not_checked"}}}}},
+          "then": {"properties": {"purpose_layer": {"properties": {
+            "purpose_status": {"enum": ["not_executed", "not_checked"]}
+          }}}},
+          "else": {"properties": {"purpose_layer": {"properties": {
+            "purpose_status": {"not": {"const": "not_executed"}}
+          }}}}
+        },
+        {
+          "if": {"properties": {"execution_effect_layer": {
+            "required": ["outcome"], "properties": {"outcome": {"enum": ["failed", "cancelled"]}}
+          }}},
+          "then": {"properties": {
+            "execution_effect_layer": {"properties": {"verified_effects": {"maxItems": 0}}},
+            "purpose_layer": {"properties": {"purpose_status": {"enum": ["unmet_despite_valid_execution", "not_checked"]}}}
+          }}
+        },
+        {
+          "if": {"properties": {"execution_effect_layer": {"properties": {"verified_effects": {"maxItems": 0}}}}},
+          "then": {"properties": {
+            "deterministic_summary": {"properties": {"verified_effects": {"maxItems": 0}}},
+            "purpose_layer": {"properties": {"purpose_status": {"not": {"const": "satisfied"}}}}
+          }},
+          "else": {"properties": {"deterministic_summary": {"properties": {"verified_effects": {"minItems": 1}}}}}
+        }
+      ],
+      "$defs": {
+        "unchecked": {"properties": {"status": {"const": "not_checked"}, "reason_codes": {"maxItems": 0}}},
+        "noPass": {"properties": {"pass": {"not": {"const": true}}}},
+        "admissionViolation": {"properties": {
+          "reason_codes": {"contains": {"const": "POST_EXEC_ADMISSION_NOT_EXECUTABLE"}}
+        }},
+        "callerViolation": {"properties": {
+          "reason_codes": {"contains": {"const": "POST_EXEC_CALLER_ACCEPTANCE_VIOLATED"}}
+        }},
+        "attenuated": {"properties": {
+          "outcome": {"const": "attenuate"}, "admitted_items": {"minItems": 1},
+          "narrowed_or_omitted": {"minItems": 1}
+        }},
+        "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*(?![\\s\\S])"},
+        "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}, "uniqueItems": true},
+        "effects": {"$ref": "#/$defs/names", "maxItems": 64},
+        "names": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "outcome": {"enum": ["allow", "attenuate", "deny", null]},
+        "kind": {
+          "enum": ["unattenuated_allow", "envelope_narrowing", "partial_scope_projection",
+                   "substantive_term_hold", "denied", null]
+        }
+      }
+    }
+  }
+}

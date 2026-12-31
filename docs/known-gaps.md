@@ -290,13 +290,19 @@ policy accepting the local collector and storage assumptions. Independent
 observation, durable recovery and concurrent execution remain open; replaying
 the capture does not perform a new upload or authorize a retry.
 
+The [attenuation comparison](../reference/attenuation-control/COMPARISON.md)
+tests a typed link from a held proposal through a fresh permit to a new
+request and receipt. The Python and TypeScript readers share one repository.
+The receiver supplies permit selection and prior closure observations.
+
 Remaining work includes:
 
 - deciding whether future profiles keep `require_new_permit` as an `attenuate`
   outcome with `should_execute: false`, or introduce a deny/defer-style outcome
-- standardizing and fixture-testing a typed predecessor/successor relationship
+- evaluating the typed predecessor/successor relationship across independently
+  maintained implementations before standardizing the link
   from a `require_new_permit: true` admission receipt to the fresh permit,
-  follow-on request, and later admission receipt; the existing generic
+  follow-on request, and later admission receipt. The existing generic
   `supersedes` properties in status and standalone attenuation-effect schemas
   do not define or validate that re-admission lineage
 - extending execution-gate checks beyond fixture-level admission receipts into

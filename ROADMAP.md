@@ -68,6 +68,10 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   distinguishes a narrower authority envelope, partial disclosure or term
   omission, and a hold for a fresh permit. The examples check caller
   acceptance, derive reported state changes and identify unmet requester needs.
+  A [14-case comparison](reference/attenuation-control/COMPARISON.md)
+  checks in-repository Python and TypeScript reader parity, follows held
+  proposals through reauthorization and compares two ledger projections
+  using synthetic adjacent evidence.
 - **Order, budget, and cross-format recipient reconciliation**:
   bilateral pre-committed archive comparison on attenuated purchase linkage in
   [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md); local
@@ -147,13 +151,12 @@ outside their scope.
 
 ### Next Technical Work
 
-1. **Compare the three attenuation modes across implementations.** Replay
-   [bound operations](reference/attenuation-control/CONTRACT.md) with
-   independent issuers and readers. Use records from adjacent protocols,
-   including [A2A evidence](docs/a2a/evidence-reproduction.md), as evidence
-   inputs. Compare how each implementation evaluates attenuation and
-   derives disclosures and state transitions. Identify decisions that
-   require additional observations.
+1. **Compare all three attenuation modes with independently maintained
+   issuers and readers.** Use the [reader comparison](reference/attenuation-control/COMPARISON.md#compare-another-reader)
+   to check replay, permit lineage and reported effects against the same
+   snapshot. Test which additional observations each implementation needs
+   with records from adjacent protocols, including
+   [A2A evidence](docs/a2a/evidence-reproduction.md).
 2. **Establish unused authority after expiry and transfer unresolved attempts.**
    Test how a monotonic clock and control of execution slots can establish
    that a permit expired unused. Across operators, distinguish queue intake

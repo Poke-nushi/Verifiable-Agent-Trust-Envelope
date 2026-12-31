@@ -1,0 +1,1250 @@
+{
+  "cases": {
+    "C01": {
+      "decision": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [
+          "purpose_satisfied"
+        ],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "original_effective_diff_and_caller_acceptance",
+          "admitted_and_disclosed_fields",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "slug": "mcp-partial-disclosure-accepted",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "partial_scope_projection",
+            "outcome": "attenuate",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "accept_partial_and_proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ],
+            "control_kind": "partial_scope_projection",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [
+              {
+                "path": "/target/requested_fields/9",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              },
+              {
+                "path": "/target/requested_fields/8",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              },
+              {
+                "path": "/target/requested_fields/7",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              }
+            ],
+            "outcome": "attenuate",
+            "verified_effects": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ]
+          },
+          "execution_effect_layer": {
+            "outcome": "success",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verified_effects": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ]
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": true,
+            "purpose_status": "satisfied",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C02": {
+      "decision": {
+        "accept_report": true,
+        "purpose_satisfied": false,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [
+          "purpose_satisfied"
+        ],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "original_effective_diff_and_caller_acceptance",
+          "admitted_and_disclosed_fields",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": true,
+        "purpose_satisfied": false,
+        "should_execute": true
+      },
+      "slug": "mcp-partial-disclosure-purpose-split",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "partial_scope_projection",
+            "outcome": "attenuate",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "accept_partial_and_proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ],
+            "control_kind": "partial_scope_projection",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [
+              {
+                "path": "/target/requested_fields/9",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              },
+              {
+                "path": "/target/requested_fields/8",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              },
+              {
+                "path": "/target/requested_fields/7",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              }
+            ],
+            "outcome": "attenuate",
+            "verified_effects": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ]
+          },
+          "execution_effect_layer": {
+            "outcome": "success",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verified_effects": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ]
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [
+              "district_total"
+            ],
+            "pass": false,
+            "purpose_status": "unmet_despite_valid_execution",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C03": {
+      "decision": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [
+          "accept_report"
+        ],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "admitted_and_disclosed_fields",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "slug": "mcp-silent-omission-rejected",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "district_total",
+              "hours",
+              "peer_sales",
+              "peer_units",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": false,
+            "reason_codes": [
+              "POST_EXEC_ADMITTED_FIELDS_INCOMPLETE"
+            ],
+            "status": "checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": null,
+            "purpose_status": "not_checked",
+            "reason_codes": [
+              "EXECUTION_UNVERIFIED"
+            ],
+            "status": "not_checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C04": {
+      "decision": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [
+          "purpose_satisfied"
+        ],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "hold_receipt_and_issuance_time",
+          "held_and_resubmitted_targets",
+          "selected_permit_subject_hash_window_and_cap",
+          "retained_prices_and_completed_transitions",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "slug": "ucp-hold-resolved-quantity-revision",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ]
+          },
+          "execution_effect_layer": {
+            "outcome": "success",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verified_effects": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ]
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": true,
+            "purpose_status": "satisfied",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": {
+          "lineage_status": "hold_resolved",
+          "pass": true,
+          "reason_codes": []
+        }
+      }
+    },
+    "C05": {
+      "decision": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "plain_ledger_conventional": {
+        "accept_report": null,
+        "false_pass": [
+          "should_execute"
+        ],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "hold_receipt_and_issuance_time",
+          "held_and_resubmitted_targets",
+          "selected_permit_subject_hash_window_and_cap"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "slug": "ucp-hold-candidate-drift-rejected",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": null,
+            "reason_codes": [],
+            "status": "not_checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "pass": false,
+            "purpose_status": "not_executed",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": {
+          "lineage_status": "candidate_or_hold_mismatch",
+          "pass": false,
+          "reason_codes": [
+            "PERMIT_CANDIDATE_MISMATCH"
+          ]
+        }
+      }
+    },
+    "C06": {
+      "decision": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "plain_ledger_conventional": {
+        "accept_report": null,
+        "false_pass": [
+          "should_execute"
+        ],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "hold_receipt_and_issuance_time",
+          "held_and_resubmitted_targets",
+          "selected_permit_subject_hash_window_and_cap"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "slug": "ucp-stale-pre-hold-permit-rejected",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": null,
+            "reason_codes": [],
+            "status": "not_checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "pass": false,
+            "purpose_status": "not_executed",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": {
+          "lineage_status": "approval_unconfirmed",
+          "pass": false,
+          "reason_codes": [
+            "PERMIT_BEFORE_HOLD"
+          ]
+        }
+      }
+    },
+    "C07": {
+      "decision": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [
+          "purpose_satisfied"
+        ],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "selected_permit_subject_hash_window_and_cap",
+          "retained_prices_and_completed_transitions",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "slug": "ucp-independent-fresh-permit",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ]
+          },
+          "execution_effect_layer": {
+            "outcome": "success",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verified_effects": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ]
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": true,
+            "purpose_status": "satisfied",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": {
+          "lineage_status": "independent_reauthorization",
+          "pass": true,
+          "reason_codes": []
+        }
+      }
+    },
+    "C08": {
+      "decision": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "plain_ledger_conventional": {
+        "accept_report": null,
+        "false_pass": [
+          "should_execute"
+        ],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "prior_gate_and_closure",
+          "selected_permit_subject_hash_window_and_cap"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "slug": "ucp-open-predecessor-unfenced-blocked",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": null,
+            "reason_codes": [],
+            "status": "not_checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "pass": false,
+            "purpose_status": "not_executed",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": {
+          "lineage_status": "blocked_by_open_predecessor",
+          "pass": false,
+          "reason_codes": [
+            "UNFENCED_EXECUTABLE_PREDECESSOR"
+          ]
+        }
+      }
+    },
+    "C09": {
+      "decision": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [
+          "purpose_satisfied"
+        ],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "retained_prices_and_completed_transitions",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": true,
+        "purpose_satisfied": true,
+        "should_execute": true
+      },
+      "slug": "ap2-partial-settlement-completed-fee-only",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "goods",
+              "shipping"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": [
+              "goods"
+            ]
+          },
+          "execution_effect_layer": {
+            "outcome": "partial_success",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verified_effects": [
+              "goods"
+            ]
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": true,
+            "purpose_status": "satisfied",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C10": {
+      "decision": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": false,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "retained_prices_and_completed_transitions",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "slug": "ap2-partial-settlement-overcharge-rejected",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "goods",
+              "shipping"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": false,
+            "reason_codes": [
+              "POST_EXEC_EFFECTIVE_TERM_UNFULFILLED"
+            ],
+            "status": "checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": null,
+            "purpose_status": "not_checked",
+            "reason_codes": [
+              "EXECUTION_UNVERIFIED"
+            ],
+            "status": "not_checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C11": {
+      "decision": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": false,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "original_effective_diff_and_caller_acceptance",
+          "retained_prices_and_completed_transitions",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "slug": "x402-removed-price-term-zero-charge",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "partial_scope_projection",
+            "outcome": "attenuate",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "accept_partial_and_proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "quantity"
+            ],
+            "control_kind": "partial_scope_projection",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [
+              {
+                "path": "/target/requested_terms/price",
+                "reason_code": "TERM_NOT_APPLIED",
+                "reason_visibility": "disclosed"
+              }
+            ],
+            "outcome": "attenuate",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": false,
+            "reason_codes": [
+              "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED"
+            ],
+            "status": "checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": null,
+            "purpose_status": "not_checked",
+            "reason_codes": [
+              "EXECUTION_UNVERIFIED"
+            ],
+            "status": "not_checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C12": {
+      "decision": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [
+          "accept_report"
+        ],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "conditional_transition_and_oracle",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": false,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "slug": "oidc-conditional-oracle-vs-raw-echo",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "credit_amount",
+              "delivery_date"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": false,
+            "reason_codes": [
+              "POST_EXEC_UNVERIFIED_RAW_EFFECT"
+            ],
+            "status": "checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": null,
+            "purpose_status": "not_checked",
+            "reason_codes": [
+              "EXECUTION_UNVERIFIED"
+            ],
+            "status": "not_checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    },
+    "C13": {
+      "decision": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "plain_ledger_conventional": {
+        "accept_report": null,
+        "false_pass": [],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "hold_receipt_and_issuance_time",
+          "held_and_resubmitted_targets",
+          "selected_permit_subject_hash_window_and_cap"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": true
+      },
+      "slug": "ucp-hold-resolved-before-dispatch",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "unattenuated_allow",
+            "outcome": "allow",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": true,
+            "pass": true,
+            "reason_codes": [],
+            "status": "proceed"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "control_kind": "unattenuated_allow",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [],
+            "outcome": "allow",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": null,
+            "reason_codes": [],
+            "status": "not_checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [
+              "delivery_date",
+              "goods",
+              "quantity"
+            ],
+            "pass": false,
+            "purpose_status": "not_executed",
+            "reason_codes": [],
+            "status": "checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": {
+          "lineage_status": "hold_resolved",
+          "pass": true,
+          "reason_codes": []
+        }
+      }
+    },
+    "C14": {
+      "decision": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "plain_ledger_conventional": {
+        "accept_report": true,
+        "false_pass": [
+          "should_execute"
+        ],
+        "false_rejections": [],
+        "insufficient": [],
+        "purpose_satisfied": null,
+        "required_additional_observation": [
+          "original_effective_diff_and_caller_acceptance",
+          "admitted_and_disclosed_fields",
+          "purpose_requirements"
+        ],
+        "should_execute": true
+      },
+      "plain_ledger_full": {
+        "accept_report": null,
+        "purpose_satisfied": null,
+        "should_execute": false
+      },
+      "slug": "mcp-report-after-caller-refusal",
+      "vate": {
+        "assessment": {
+          "admission_layer": {
+            "control_kind": "partial_scope_projection",
+            "outcome": "attenuate",
+            "pass": true,
+            "reason_codes": [],
+            "status": "checked",
+            "verifier_gate_open": true
+          },
+          "caller_acceptance_layer": {
+            "caller_should_execute": false,
+            "pass": false,
+            "reason_codes": [
+              "CALLER_PARTIAL_SCOPE_DISALLOWED"
+            ],
+            "status": "decline_attenuation"
+          },
+          "contract": "vate-attenuation-control-assessment-v1",
+          "deterministic_summary": {
+            "admitted_items": [
+              "hours",
+              "period",
+              "returns",
+              "sales",
+              "stock",
+              "store_id",
+              "units"
+            ],
+            "control_kind": "partial_scope_projection",
+            "gate_status": "open",
+            "human_summary_authoritative": false,
+            "narrowed_or_omitted": [
+              {
+                "path": "/target/requested_fields/9",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              },
+              {
+                "path": "/target/requested_fields/8",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              },
+              {
+                "path": "/target/requested_fields/7",
+                "reason_code": "REASON_BASIS_WITHHELD",
+                "reason_visibility": "withheld"
+              }
+            ],
+            "outcome": "attenuate",
+            "verified_effects": []
+          },
+          "execution_effect_layer": {
+            "pass": false,
+            "reason_codes": [
+              "POST_EXEC_CALLER_ACCEPTANCE_VIOLATED"
+            ],
+            "status": "checked",
+            "verified_effects": []
+          },
+          "purpose_layer": {
+            "missing_for_purpose": [],
+            "pass": null,
+            "purpose_status": "not_checked",
+            "reason_codes": [
+              "EXECUTION_UNVERIFIED"
+            ],
+            "status": "not_checked"
+          }
+        },
+        "contract": "vate-attenuation-lineage-comparison-v1",
+        "lineage_layer": null
+      }
+    }
+  },
+  "contract": "vate-attenuation-lineage-comparison-v1",
+  "summary": {
+    "plain_ledger_conventional": {
+      "false_executions": 4,
+      "false_rejections": 0,
+      "false_report_acceptances": 2,
+      "insufficient_purpose": 5
+    },
+    "plain_ledger_full_matches": 14
+  }
+}
