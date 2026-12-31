@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import json
 import os
 from pathlib import Path
 import sys
 import unittest
 
 import check_repo
+import ci_plan
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,12 +63,25 @@ def run_suite(suite, required=()):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=("checks", "macos", "macos-paths"))
+    parser.add_argument("group", choices=("checks", "focused", "macos", "macos-paths", "macos-binding", "macos-keychain"))
     args = parser.parse_args()
-    if args.group != "checks":
+    if args.group == "focused":
+        groups = json.loads(os.environ["CI_FOCUS"])
+        if not isinstance(groups, list) or not groups or groups != sorted(set(groups)):
+            parser.error("expected distinct, nonempty, sorted groups")
+        suites = []
+        for group in groups:
+            directory, files = ci_plan.FOCUS[group]
+            suites.extend(("reference/" + directory, name, ()) for name in files)
+    elif args.group != "checks":
         if sys.platform != "darwin":
             parser.error("macos requires a macOS host")
-        suites = MAC_SUITES if args.group == "macos" else (MAC_PATHS,)
+        suites = {
+            "macos": MAC_SUITES,
+            "macos-paths": (MAC_PATHS,),
+            "macos-binding": (MAC_SUITES[2],),
+            "macos-keychain": (MAC_SUITES[1],),
+        }[args.group]
     else:
         check_repo.check_runner_test_registration()
         suites = [("scripts", name + ".py", ()) for name in check_repo.CI_ONLY_TESTS]

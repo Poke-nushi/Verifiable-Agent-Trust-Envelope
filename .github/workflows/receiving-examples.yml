@@ -2,8 +2,12 @@ name: Receiving examples
 
 on:
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
   workflow_dispatch:
-  # CI calls this workflow for main pushes and pull requests targeting main.
+  # The parent CI workflow selects the readers for pull requests to main.
   pull_request:
     branches-ignore: [main]
 
@@ -41,7 +45,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.14"]
+        # The UIBC wheel lock covers CPython 3.11 and 3.14.
+        python: ${{ fromJSON(inputs.release && '["3.11","3.14"]' || '["3.11"]') }}
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:

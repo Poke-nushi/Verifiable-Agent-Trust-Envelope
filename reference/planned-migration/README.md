@@ -44,8 +44,8 @@ VATE_MIGRATION_BASELINE=/absolute/path/to/6758476-source \
 ```
 
 The suite fails if the selected source is absent or does not match the pin.
-The separate migration CI job selects Python 3.11, 3.12 and 3.14 on Linux and
-Python 3.14 on macOS. Keep applications stopped during migration and committed
+The migration job runs on Linux with Python 3.12, or with 3.11 and 3.14
+for a release candidate. Keep applications stopped during migration and committed
 readback. Do not first admit new work with the destination program against the
 old stores; mixed-program admission histories are not a supported source.
 

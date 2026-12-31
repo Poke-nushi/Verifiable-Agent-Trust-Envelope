@@ -151,6 +151,6 @@ All tests, including Inbox storage and saved-capture integrity:
   -s reference/x402-mcp-receiving -p 'test_*.py' -v
 ```
 
-CI runs these on Python 3.11 and 3.14, plus the saved SDK replay and second-attempt
+The reader job uses Python 3.11, or 3.11 and 3.14 for a release. It includes the saved SDK replay and second-attempt
 check. It does not download or run the external SDK. The reader's fixed upstream
 references are listed in [SOURCE-MANIFEST.json](SOURCE-MANIFEST.json).

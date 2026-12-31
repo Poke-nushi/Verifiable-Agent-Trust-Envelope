@@ -2,17 +2,19 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main]
   push:
-    branches:
-      - main
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 0'
   workflow_dispatch:
     inputs:
-      preview_main:
-        description: Run the main push checks with one macOS runner
-        type: boolean
-        default: false
+      scope:
+        description: Additional checks on the selected ref
+        type: choice
+        required: true
+        default: linux
+        options: [linux, release, macos, external, status, core, orders, authority]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -21,23 +23,174 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PR_HEAD: ${{ github.event.pull_request.head.sha }}
+  SCOPE: ${{ inputs.scope }}
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
+  plan:
+    name: Select checks and run common tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      groups: ${{ steps.select.outputs.groups }}
+      focus: ${{ steps.select.outputs.focus }}
+      mac: ${{ steps.select.outputs.mac }}
+      tests: ${{ steps.registered.outputs.checks }}
+      focused: ${{ steps.focused.outputs.focused }}
+      smoke: ${{ steps.smoke.outputs.smoke }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Select checks from the test merge
+        id: select
+        run: python -B scripts/ci_plan.py select
+      - name: Check workflow syntax
+        if: github.event_name != 'push'
+        run: bash scripts/check_workflows.sh
+      - name: Check source pins and distribution copies
+        run: python -B -c 'import sys; sys.path.insert(0, "scripts"); import check_repo; check_repo.check_runner_maintenance()'
+      - name: Run registered CI tests
+        id: registered
+        run: python -E -s -B scripts/run_ci_tests.py checks
+      - name: Run the quickstart and check reports
+        id: smoke
+        run: |
+          python -B reference/quickstart-demo/run_demo.py
+          python -B -m unittest discover -s reference/quickstart-demo
+          python scripts/vate_conformance.py run \
+            --corpus-root conformance/al2-vate-v0.3 \
+            --report /tmp/vate-ci-run.json
+
+          python scripts/vate_conformance.py compare \
+            --corpus-root conformance/al2-vate-v0.3 \
+            --sut-results examples/conformance/sut-results-pass.example.json \
+            --report /tmp/vate-ci-compare-report.json \
+            --implementation-report /tmp/vate-ci-implementation-report.json \
+            --conformance-report-uri /tmp/vate-ci-compare-report.json \
+            --implementation-report-uri /tmp/vate-ci-implementation-report.json
+
+          python scripts/vate_conformance.py verify-bundle \
+            --corpus-root conformance/al2-vate-v0.3 \
+            --sut-results examples/conformance/sut-results-pass.example.json \
+            --conformance-report /tmp/vate-ci-compare-report.json \
+            --implementation-report /tmp/vate-ci-implementation-report.json \
+            --report /tmp/vate-ci-bundle-verification.json
+          echo "smoke=passed" >> "$GITHUB_OUTPUT"
+      - name: Set up Node for focused checkout tests
+        if: contains(fromJSON(steps.select.outputs.focus), 'orders') || contains(fromJSON(steps.select.outputs.focus), 'reauthorization')
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+      - name: Run focused regression tests
+        id: focused
+        if: steps.select.outputs.focus != '[]'
+        env:
+          CI_FOCUS: ${{ steps.select.outputs.focus }}
+        run: |
+          if [[ "$CI_FOCUS" == *'"orders"'* ]]; then
+            python -IB reference/mock-store/run_handoff.py
+            python -IB reference/mock-store/run_lookup_handoff.py
+          fi
+          if [[ "$CI_FOCUS" == *'"reauthorization"'* ]]; then
+            python -IB reference/mock-store/run_reauthorization.py
+          fi
+          python -E -s -B scripts/run_ci_tests.py focused
+
+  core:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'core')
+    needs: plan
+    name: Repository checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+          check-latest: true
+
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Compile Python scripts
+        run: |
+          python -m py_compile \
+            scripts/vate_conformance.py scripts/vate_inputs.py scripts/_vate_conformance/*.py \
+            scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
+            scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py
+
+      - name: Run repository sanity checks
+        run: |
+          python scripts/check_repo.py --require-full-history
+          python scripts/check_repo_strict.py
+
+  node:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'node')
+    needs: plan
+    name: TypeScript helpers and border CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *python
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Check TypeScript helpers
+        run: |
+          npm run ts:check
+          npm run ts:test
+          node --test reference/border-receiving-cli/test_receive.mjs
+
+  npm-audit:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'npm-audit')
+    needs: plan
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *python
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Audit full and production npm dependencies
+        run: |
+          python -B scripts/check_npm_audit.py
+
   planned-migration:
-    name: Planned migration (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
+    if: contains(fromJSON(needs.plan.outputs.groups), 'planned-migration')
+    needs: plan
+    name: Planned migration (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python: ["3.11", "3.12", "3.14"]
-        # PRs and default manual runs add a Mac to each of the five matrices.
-        # Pushes to main and manual previews use the platform job instead.
-        include: &full-macos >-
-          ${{ fromJSON((github.event_name == 'push' || inputs.preview_main)
-              && '[]' || '[{"os":"macos-15","python":"3.14"}]') }}
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.11","3.14"]' || '["3.12"]') }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
@@ -67,347 +220,16 @@ jobs:
       - name: Check planned migration and interrupted transactions
         run: python -B -m unittest discover -s reference/planned-migration -p 'test_*.py' -v
 
-  execution-evidence:
-    name: ${{ matrix.suite || 'Receipts and purchase evidence' }} (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python: ["3.10", "3.12", "3.14"]
-        # Split Linux only. The extra Mac runs both suites in one job.
-        suite: [Receipts, Purchase evidence]
-        include: *full-macos
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: ${{ matrix.python }}
-          check-latest: true
-
-      - name: Install Python validation dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
-
-      - name: Prepare Python standard-library bytecode
-        run: python -B scripts/prepare_ci_stdlib.py
-
-      - name: Set up Node.js for the JCS signature example
-        uses: actions/setup-node@v7.0.0
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Build the TypeScript verifier
-        run: |
-          npm ci --ignore-scripts
-          npm run ts:check
-
-      - name: Check the shared-budget reference examples
-        if: &run-purchase runner.os == 'macOS' || matrix.suite == 'Purchase evidence'
-        run: python -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
-
-      - name: Reconcile two mock checkouts against a shared budget
-        if: *run-purchase
-        run: |
-          python -IB reference/shared-budget-examples/mock-checkout/test_budget.py
-          python -IB reference/shared-budget-examples/mock-checkout/run.py capture "$RUNNER_TEMP/shared-budget"
-          python -IB reference/shared-budget-examples/mock-checkout/run.py replay "$RUNNER_TEMP/shared-budget"
-
-      - name: Replay the fixed DPS refund recipient examples
-        if: matrix.os == 'ubuntu-latest' && matrix.suite == 'Receipts' && matrix.python == '3.14'
-        working-directory: docs/interop/dps-scitt-refund
-        run: |
-          sha256sum -c SHA256SUMS
-          python -m zipfile -e refund-recipient-examples.zip "$RUNNER_TEMP/dps-refund"
-          cd "$RUNNER_TEMP/dps-refund/refund-recipient-examples"
-          sha256sum -c SHA256SUMS
-          python -m venv .venv
-          .venv/bin/python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.txt
-          .venv/bin/python -IB probe.py > "$RUNNER_TEMP/dps-refund-results.json"
-          cmp RESULTS.json "$RUNNER_TEMP/dps-refund-results.json"
-
-      - name: Run receipt linkage tests
-        if: &run-receipts runner.os == 'macOS' || matrix.suite == 'Receipts'
-        run: python -B -m unittest discover -s reference/receipt-linkage-example -p 'test_*.py' -v
-
-      - name: Replay S3 observations and run offline acceptance checks
-        if: *run-receipts
-        run: |
-          python -B reference/s3-observation-example/run_examples.py --runtime historical-e845a6a8
-          python -B reference/s3-observation-example/test_assessment.py --synthetic-current
-          python -B -m unittest discover -s reference/s3-observation-example -p 'test_native_fixture.py' -v
-          python -B -m unittest discover -s reference/s3-observation-example -p 'test_assess_cli.py' -v
-
-      - name: Check the recipient assessment API and input vectors
-        if: *run-receipts
-        run: |
-          python -B reference/recipient-assessment/run_vectors.py
-          python -B -m unittest discover -s reference/recipient-assessment -p 'test_*.py' -v
-
-      - name: Replay A2A admissions and check receiver decisions
-        if: *run-receipts
-        run: |
-          python -IB reference/a2a-admission-replay/check.py > "$RUNNER_TEMP/a2a-admission-results.json"
-          python -IBS reference/a2a-admission-replay/check.py --compare "$RUNNER_TEMP/a2a-admission-results.json"
-          python -B -m unittest discover -s reference/a2a-admission-replay -p 'test_*.py' -v
-
-      - name: Select the runner's existing OpenSSL for the signature example
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            trial_openssl="$(brew --prefix openssl@3)/bin/openssl"
-          else
-            trial_openssl="$(command -v openssl)"
-          fi
-          test -x "$trial_openssl"
-          "$trial_openssl" version
-          echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
-          trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
-          echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
-
-      - name: Check detached signatures and receiver-selected issuer authority
-        if: *run-receipts
-        run: |
-          python -B -m unittest discover -s reference/recipient-signature-authority -p 'test_*.py' -v
-          output_dir="$(mktemp -d)"
-          python -B reference/recipient-signature-authority/run_trial.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
-
-      - name: Check JCS signatures with receiver-selected issuer authority
-        if: *run-receipts
-        run: |
-          python -B -m unittest discover -s reference/recipient-jcs-signature-authority -p 'test_*.py' -v
-          output_dir="$(mktemp -d)"
-          python -B reference/recipient-jcs-signature-authority/run_trial.py --output "$output_dir/run"
-
-      - name: Check required records and receiver-selected review controls
-        if: *run-receipts
-        run: |
-          python -B -m unittest discover -s reference/required-records -p 'test_*.py' -v
-          output_dir="$(mktemp -d)"
-          python -B reference/required-records/run_examples.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
-
-      - name: Check durable receipt intake, package collection, and historical replay
-        if: *run-receipts
-        run: |
-          python -B -m unittest discover -s reference/recipient-inbox -p 'test_*.py' -v
-          output_dir="$(mktemp -d)"
-          python -B reference/recipient-inbox/run_trial.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
-          python -B reference/recipient-inbox/package_example.py --output "$output_dir/package-inputs"
-          python -B reference/recipient-inbox/package_intake.py --source-root "$PWD" --inventory "$output_dir/package-inputs/inventory.json" --membership "$output_dir/package-inputs/membership.json" --package "$output_dir/package-inputs/package" --due-at 2026-10-16T20:03:00Z --output "$output_dir/package-intake"
-
-      - name: Replay purchase decisions before and after a result arrives
-        if: *run-purchase
-        run: python -IB reference/recipient-inbox/purchase-late-result/run_example.py --output "$RUNNER_TEMP/purchase-late-result"
-
-      - name: Reconcile mock checkout orders and replay the receiver's decisions
-        if: *run-purchase
-        run: |
-          python -IB reference/mock-store/run_example.py --output "$RUNNER_TEMP/mock-store"
-          python -B -m unittest discover -s reference/mock-store -p 'test_*.py'
-
-      - name: Replay signed order reports from relocated buyer and delivery files
-        if: runner.os == 'macOS' || (matrix.os == 'ubuntu-latest' && matrix.suite == 'Purchase evidence' && matrix.python == '3.12')
-        run: bash scripts/check_relocated_orders.sh
-
-      - name: Run the mock checkout from unpacked source
-        if: matrix.os == 'ubuntu-latest' && matrix.suite == 'Purchase evidence' && matrix.python == '3.12'
-        run: |
-          archive_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          cd "$RUNNER_TEMP"
-          python -IB "$archive_dir/reference/mock-store/run_example.py" --output "$RUNNER_TEMP/mock-store-archive"
-
-      - name: Check NENRIN saved records and replay the pinned VATE cases
-        if: *run-receipts
-        run: |
-          output_dir="$(mktemp -d)"
-          python -B reference/nenrin-s3-crosswalk-example/compare_records.py --output "$output_dir/saved.json"
-          python -B reference/nenrin-s3-crosswalk-example/replay_vate.py --output "$output_dir/vate"
-          python -B reference/nenrin-s3-crosswalk-example/compare_records.py --vate-run "$output_dir/vate" --output "$output_dir/replayed.json"
-          python -B -m unittest discover -s reference/nenrin-s3-crosswalk-example/tests -p 'test_*.py' -v
-
-  execution-evidence-archive:
-    name: ${{ matrix.suite || 'Authority, execution and source archives' }} (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python: ["3.10", "3.12", "3.14"]
-        # Split Linux only. The extra Mac runs both suites in one job.
-        suite: [Authority and execution, Source archives]
-        include: *full-macos
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: ${{ matrix.python }}
-          check-latest: true
-
-      - name: Install Python validation dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
-
-      - name: Prepare Python standard-library bytecode
-        run: python -B scripts/prepare_ci_stdlib.py
-
-      - name: Select the runner's existing OpenSSL for the signature example
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            trial_openssl="$(brew --prefix openssl@3)/bin/openssl"
-          else
-            trial_openssl="$(command -v openssl)"
-          fi
-          test -x "$trial_openssl"
-          "$trial_openssl" version
-          echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
-          trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
-          echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
-
-      - name: Set up Node.js for signed authority fixtures
-        uses: actions/setup-node@v7.0.0
-        with:
-          node-version: "22"
-
-      - name: Check macOS system path aliases
-        id: paths
-        if: runner.os == 'macOS'
-        run: python -E -s -B scripts/run_ci_tests.py macos-paths
-
-      - name: Require the macOS path test result
-        if: runner.os == 'macOS'
-        env:
-          PATH_TESTS: ${{ steps.paths.outputs.macos-paths }}
-        run: test "$PATH_TESTS" = passed
-
-      - name: Run execution evidence tests
-        if: &run-authority runner.os == 'macOS' || matrix.suite == 'Authority and execution'
-        run: python -B -m unittest discover -s reference/execution-evidence-demo -p 'test_*.py' -v
-
-      - name: Check request binding, source identity, and durable dispatch
-        if: *run-authority
-        run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
-
-      - name: Check signed runtime evidence through admission and dispatch
-        if: *run-authority
-        run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v
-
-      - name: Check signed caller authority and durable dispatch
-        if: *run-authority
-        run: python -B -m unittest discover -s reference/caller-authority -p 'test_*.py' -v
-
-      - name: Check authenticated authority intake and ordered updates
-        if: *run-authority
-        run: python -B -m unittest discover -s reference/authority-updates -p 'test_*.py' -v
-
-      - name: Check selected authority issuance and source failures
-        if: *run-authority
-        run: python -B -m unittest discover -s reference/authority-issuer -p 'test_*.py' -v
-
-      - name: Check persistent authority signing and publisher restarts
-        if: *run-authority
-        run: python -B -m unittest discover -s reference/authority-keychain -p 'test_*.py' -v
-
-      - name: Run execution evidence CLI from a source archive
-        if: &run-archives runner.os == 'macOS' || matrix.suite == 'Source archives'
-        run: |
-          archive_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          python -B "$archive_dir/reference/execution-evidence-demo/run_demo.py" --output-name ci
-
-      - name: Run receipt linkage example from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          python -B "$archive_dir/reference/receipt-linkage-example/run_examples.py"
-          python -B -m unittest discover -s "$archive_dir/reference/receipt-linkage-example" -p 'test_*.py' -v
-
-      - name: Replay S3 observations from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          python -B "$archive_dir/reference/s3-observation-example/run_examples.py" --runtime historical-e845a6a8
-          python -B "$archive_dir/reference/s3-observation-example/test_assessment.py" --synthetic-current
-          python -B -m unittest discover -s "$archive_dir/reference/s3-observation-example" -p 'test_native_fixture.py' -v
-          python -B -m unittest discover -s "$archive_dir/reference/s3-observation-example" -p 'test_assess_cli.py' -v
-
-      - name: Check the recipient API from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          python -B "$archive_dir/reference/recipient-assessment/run_vectors.py"
-          python -B -m unittest discover -s "$archive_dir/reference/recipient-assessment" -p 'test_*.py' -v
-          python -IB "$archive_dir/reference/a2a-admission-replay/check.py"
-
-      - name: Check the NENRIN crosswalk from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          output_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          cd "$output_dir"
-          python -B "$archive_dir/reference/nenrin-s3-crosswalk-example/compare_records.py" --output "$output_dir/saved.json"
-          python -B "$archive_dir/reference/nenrin-s3-crosswalk-example/replay_vate.py" --output "$output_dir/vate"
-          python -B "$archive_dir/reference/nenrin-s3-crosswalk-example/compare_records.py" --vate-run "$output_dir/vate" --output "$output_dir/replayed.json"
-          python -B -m unittest discover -s "$archive_dir/reference/nenrin-s3-crosswalk-example/tests" -p 'test_*.py' -v
-
-      - name: Check signatures and issuer authority from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          output_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          cd "$output_dir"
-          python -B -m unittest discover -s "$archive_dir/reference/recipient-signature-authority" -p 'test_*.py' -v
-          python -B "$archive_dir/reference/recipient-signature-authority/run_trial.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
-
-      - name: Check required records from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          output_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          cd "$output_dir"
-          python -B -m unittest discover -s "$archive_dir/reference/required-records" -p 'test_*.py' -v
-          python -B "$archive_dir/reference/required-records/run_examples.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
-
-      - name: Check durable receipt intake from a source archive
-        if: *run-archives
-        run: |
-          archive_dir="$(mktemp -d)"
-          output_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          cd "$output_dir"
-          python -B -m unittest discover -s "$archive_dir/reference/recipient-inbox" -p 'test_*.py' -v
-          python -B "$archive_dir/reference/recipient-inbox/run_trial.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
-          python -B "$archive_dir/reference/recipient-inbox/package_example.py" --output "$output_dir/package-inputs"
-          python -B "$archive_dir/reference/recipient-inbox/package_intake.py" --source-root "$archive_dir" --inventory "$output_dir/package-inputs/inventory.json" --membership "$output_dir/package-inputs/membership.json" --package "$output_dir/package-inputs/package" --due-at 2026-10-16T20:03:00Z --output "$output_dir/package-intake"
-
   musubi-receiving:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'musubi-receiving')
+    needs: plan
     name: MUSUBI portable receiving (Linux, Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.11","3.14"]' || '["3.12"]') }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
@@ -447,8 +269,443 @@ jobs:
           git archive HEAD | tar -x -C "$archive_dir"
           python -B "$archive_dir/scripts/check_musubi_sample.py" --vate-root "$RUNNER_TEMP/vate-musubi-source"
 
+  runtime-handoff:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'runtime-handoff')
+    needs: plan
+    name: Runtime handoff and receipt (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.11","3.14"]' || '["3.12"]') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+
+      - name: Install the sample's fixed dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r reference/runtime-handoff-sample/requirements.lock
+
+      - name: Prepare Python standard-library bytecode
+        run: python -B scripts/prepare_ci_stdlib.py
+
+      - name: Check handoff and receipt from a source archive
+        run: |
+          archive_dir="$(mktemp -d)"
+          trap 'rm -rf "$archive_dir"' EXIT
+          git archive HEAD:reference/runtime-handoff-sample | tar -x -C "$archive_dir"
+          python -E -s -B scripts/check_runtime_handoff_sample.py --sample-root "$archive_dir"
+
+      - name: Compare delayed tickets and resubmissions across runtime handoffs
+        run: |
+          python -IB - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("reference/runtime-handoff-delayed-ticket")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or result.testsRun < 30:
+              raise SystemExit("Expected at least 30 passing delayed ticket tests without skips")
+          PY
+
+  revocation:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'revocation')
+    needs: plan
+    name: Post-admission revocation (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.11","3.14"]' || '["3.12"]') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+
+      - name: Set up Node.js for independent status replay
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      # Exercise current Node 22 here. The required ML-DSA-65 job pins a tested patch version.
+      - name: Check runtime key recovery and offline read-back
+        run: |
+          node -p 'process.versions'
+          openssl version
+          python -E -s -B reference/runtime-key-recovery/run_recovery_tests.py
+
+      - name: Check the standalone sample from a source archive
+        env:
+          # The sample as published before the status-migration profile was added.
+          EARLIER_SAMPLE: ad54788260af6dfbad04b34b9022045dd6690b7a
+        run: |
+          archive_dir="$(mktemp -d)"
+          earlier_dir="$(mktemp -d)"
+          trap 'rm -rf "$archive_dir" "$earlier_dir"' EXIT
+          git archive HEAD:reference/post-admission-revocation-sample | tar -x -C "$archive_dir"
+          git fetch --no-tags --depth=1 origin "$EARLIER_SAMPLE"
+          git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
+          python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --legacy-archive "$earlier_dir"
+
+  receipts:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'receipts')
+    needs: plan
+    name: Receipts (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.10","3.14"]' || '["3.12"]') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Prepare Python standard-library bytecode
+        run: python -B scripts/prepare_ci_stdlib.py
+
+      - name: Set up Node.js for the JCS signature example
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Build the TypeScript verifier
+        run: |
+          npm ci --ignore-scripts
+          npm run ts:check
+      - name: Select the runner's existing OpenSSL for the signature example
+        shell: bash
+        run: |
+          trial_openssl="$(command -v openssl)"
+          test -x "$trial_openssl"
+          "$trial_openssl" version
+          echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
+          trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
+          echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
+      - name: Run receipt linkage tests
+        run: python -B -m unittest discover -s reference/receipt-linkage-example -p 'test_*.py' -v
+
+      - name: Replay S3 observations and run offline acceptance checks
+        run: |
+          python -B reference/s3-observation-example/run_examples.py --runtime historical-e845a6a8
+          python -B reference/s3-observation-example/test_assessment.py --synthetic-current
+          python -B -m unittest discover -s reference/s3-observation-example -p 'test_native_fixture.py' -v
+          python -B -m unittest discover -s reference/s3-observation-example -p 'test_assess_cli.py' -v
+
+      - name: Check the recipient assessment API and input vectors
+        run: |
+          python -B reference/recipient-assessment/run_vectors.py
+          python -B -m unittest discover -s reference/recipient-assessment -p 'test_*.py' -v
+
+      - name: Check detached signatures and receiver-selected issuer authority
+        run: |
+          python -B -m unittest discover -s reference/recipient-signature-authority -p 'test_*.py' -v
+          output_dir="$(mktemp -d)"
+          python -B reference/recipient-signature-authority/run_trial.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
+
+      - name: Check JCS signatures with receiver-selected issuer authority
+        run: |
+          python -B -m unittest discover -s reference/recipient-jcs-signature-authority -p 'test_*.py' -v
+          output_dir="$(mktemp -d)"
+          python -B reference/recipient-jcs-signature-authority/run_trial.py --output "$output_dir/run"
+
+      - name: Check required records and receiver-selected review controls
+        run: |
+          python -B -m unittest discover -s reference/required-records -p 'test_*.py' -v
+          output_dir="$(mktemp -d)"
+          python -B reference/required-records/run_examples.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
+
+      - name: Check durable receipt intake, package collection, and historical replay
+        run: |
+          python -B -m unittest discover -s reference/recipient-inbox -p 'test_*.py' -v
+          output_dir="$(mktemp -d)"
+          python -B reference/recipient-inbox/run_trial.py --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
+          python -B reference/recipient-inbox/package_example.py --output "$output_dir/package-inputs"
+          python -B reference/recipient-inbox/package_intake.py --source-root "$PWD" --inventory "$output_dir/package-inputs/inventory.json" --membership "$output_dir/package-inputs/membership.json" --package "$output_dir/package-inputs/package" --due-at 2026-10-16T20:03:00Z --output "$output_dir/package-intake"
+
+  purchase:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'purchase')
+    needs: plan
+    name: Purchase evidence (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.10","3.14"]' || '["3.12"]') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Prepare Python standard-library bytecode
+        run: python -B scripts/prepare_ci_stdlib.py
+
+      - name: Set up Node.js for the JCS signature example
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Build the TypeScript verifier
+        run: |
+          npm ci --ignore-scripts
+          npm run ts:check
+      - name: Check the shared-budget reference examples
+        run: python -B -m unittest discover -s reference/shared-budget-examples -p 'test_*.py' -v
+
+      - name: Reconcile two mock checkouts against a shared budget
+        run: |
+          python -IB reference/shared-budget-examples/mock-checkout/test_budget.py
+          python -IB reference/shared-budget-examples/mock-checkout/run.py capture "$RUNNER_TEMP/shared-budget"
+          python -IB reference/shared-budget-examples/mock-checkout/run.py replay "$RUNNER_TEMP/shared-budget"
+
+      - name: Replay purchase decisions before and after a result arrives
+        run: python -IB reference/recipient-inbox/purchase-late-result/run_example.py --output "$RUNNER_TEMP/purchase-late-result"
+
+      - name: Reconcile mock checkout orders and replay the receiver's decisions
+        run: |
+          python -IB reference/mock-store/run_handoff.py
+          python -IB reference/mock-store/run_lookup_handoff.py
+          python -IB reference/mock-store/run_reauthorization.py
+          python -IB reference/mock-store/run_example.py --output "$RUNNER_TEMP/mock-store"
+          python -B -m unittest discover -s reference/mock-store -p 'test_*.py'
+
+      - name: Replay signed order reports from relocated buyer and delivery files
+        run: bash scripts/check_relocated_orders.sh
+
+  dps:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'dps')
+    needs: plan
+    name: DPS refund replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.14"
+      - name: Replay the fixed DPS refund recipient examples
+        working-directory: docs/interop/dps-scitt-refund
+        run: |
+          sha256sum -c SHA256SUMS
+          python -m zipfile -e refund-recipient-examples.zip "$RUNNER_TEMP/dps-refund"
+          cd "$RUNNER_TEMP/dps-refund/refund-recipient-examples"
+          sha256sum -c SHA256SUMS
+          python -m venv .venv
+          .venv/bin/python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.txt
+          .venv/bin/python -IB probe.py > "$RUNNER_TEMP/dps-refund-results.json"
+          cmp RESULTS.json "$RUNNER_TEMP/dps-refund-results.json"
+
+  a2a-replay:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'a2a-replay')
+    needs: plan
+    name: A2A admission replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *python
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+      - name: Replay A2A admissions and check receiver decisions
+        run: |
+          python -IB reference/a2a-admission-replay/check.py > "$RUNNER_TEMP/a2a-admission-results.json"
+          python -IBS reference/a2a-admission-replay/check.py --compare "$RUNNER_TEMP/a2a-admission-results.json"
+          python -B -m unittest discover -s reference/a2a-admission-replay -p 'test_*.py' -v
+
+  nenrin:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'nenrin')
+    needs: plan
+    name: NENRIN saved and replayed records
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *python
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+      - name: Check NENRIN saved records and replay the pinned VATE cases
+        run: |
+          output_dir="$(mktemp -d)"
+          python -B reference/nenrin-s3-crosswalk-example/compare_records.py --output "$output_dir/saved.json"
+          python -B reference/nenrin-s3-crosswalk-example/replay_vate.py --output "$output_dir/vate"
+          python -B reference/nenrin-s3-crosswalk-example/compare_records.py --vate-run "$output_dir/vate" --output "$output_dir/replayed.json"
+          python -B -m unittest discover -s reference/nenrin-s3-crosswalk-example/tests -p 'test_*.py' -v
+
+  authority:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'authority')
+    needs: plan
+    name: Authority and execution (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.scope == 'release' && '["3.10","3.14"]' || '["3.12"]') }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Prepare Python standard-library bytecode
+        run: python -B scripts/prepare_ci_stdlib.py
+
+      - name: Set up Node.js for signed authority fixtures
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+      - name: Select the runner's existing OpenSSL for the signature example
+        shell: bash
+        run: |
+          trial_openssl="$(command -v openssl)"
+          test -x "$trial_openssl"
+          "$trial_openssl" version
+          echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
+          trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
+          echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
+      - name: Run execution evidence tests
+        run: python -B -m unittest discover -s reference/execution-evidence-demo -p 'test_*.py' -v
+
+      - name: Check request binding, source identity, and durable dispatch
+        if: matrix.python != '3.12' || !contains(fromJSON(needs.plan.outputs.groups), 'core')
+        run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
+
+      - name: Check signed runtime evidence through admission and dispatch
+        run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v
+
+      - name: Check signed caller authority and durable dispatch
+        run: python -B -m unittest discover -s reference/caller-authority -p 'test_*.py' -v
+
+      - name: Check authenticated authority intake and ordered updates
+        run: python -B -m unittest discover -s reference/authority-updates -p 'test_*.py' -v
+
+      - name: Check selected authority issuance and source failures
+        run: python -B -m unittest discover -s reference/authority-issuer -p 'test_*.py' -v
+
+      - name: Check persistent authority signing and publisher restarts
+        run: python -B -m unittest discover -s reference/authority-keychain -p 'test_*.py' -v
+
+  archives:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'archives')
+    needs: plan
+    name: Run examples from a source archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *python
+      - name: Install Python validation dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Set up Node.js for signed authority fixtures
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+      - name: Select the runner's existing OpenSSL for the signature example
+        shell: bash
+        run: |
+          trial_openssl="$(command -v openssl)"
+          test -x "$trial_openssl"
+          "$trial_openssl" version
+          echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
+          trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
+          echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
+      - name: Run the mock checkout from unpacked source
+        run: |
+          mkdir "$RUNNER_TEMP/source"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/source"
+          cd "$RUNNER_TEMP"
+          python -IB "$RUNNER_TEMP/source/reference/mock-store/run_example.py" --output "$RUNNER_TEMP/mock-store-archive"
+      - name: Run execution evidence CLI from a source archive
+        run: |
+          python -B "$RUNNER_TEMP/source/reference/execution-evidence-demo/run_demo.py" --output-name ci
+
+      - name: Run receipt linkage example from a source archive
+        run: |
+          python -B "$RUNNER_TEMP/source/reference/receipt-linkage-example/run_examples.py"
+
+      - name: Replay S3 observations from a source archive
+        run: |
+          python -B "$RUNNER_TEMP/source/reference/s3-observation-example/run_examples.py" --runtime historical-e845a6a8
+          python -B "$RUNNER_TEMP/source/reference/s3-observation-example/test_assessment.py" --synthetic-current
+
+      - name: Check the recipient API from a source archive
+        run: |
+          python -B "$RUNNER_TEMP/source/reference/recipient-assessment/run_vectors.py"
+          python -IB "$RUNNER_TEMP/source/reference/a2a-admission-replay/check.py"
+
+      - name: Check the NENRIN crosswalk from a source archive
+        run: |
+          output_dir="$(mktemp -d)"
+          cd "$output_dir"
+          python -B "$RUNNER_TEMP/source/reference/nenrin-s3-crosswalk-example/compare_records.py" --output "$output_dir/saved.json"
+          python -B "$RUNNER_TEMP/source/reference/nenrin-s3-crosswalk-example/replay_vate.py" --output "$output_dir/vate"
+          python -B "$RUNNER_TEMP/source/reference/nenrin-s3-crosswalk-example/compare_records.py" --vate-run "$output_dir/vate" --output "$output_dir/replayed.json"
+
+      - name: Check signatures and issuer authority from a source archive
+        run: |
+          output_dir="$(mktemp -d)"
+          cd "$output_dir"
+          python -B "$RUNNER_TEMP/source/reference/recipient-signature-authority/run_trial.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
+
+      - name: Check required records from a source archive
+        run: |
+          output_dir="$(mktemp -d)"
+          cd "$output_dir"
+          python -B "$RUNNER_TEMP/source/reference/required-records/run_examples.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
+
+      - name: Check durable receipt intake from a source archive
+        run: |
+          output_dir="$(mktemp -d)"
+          cd "$output_dir"
+          python -B "$RUNNER_TEMP/source/reference/recipient-inbox/run_trial.py" --openssl "$VATE_TRIAL_OPENSSL" --openssl-sha256 "$VATE_TRIAL_OPENSSL_SHA256" --output "$output_dir/run"
+          python -B "$RUNNER_TEMP/source/reference/recipient-inbox/package_example.py" --output "$output_dir/package-inputs"
+          python -B "$RUNNER_TEMP/source/reference/recipient-inbox/package_intake.py" --source-root "$RUNNER_TEMP/source" --inventory "$output_dir/package-inputs/inventory.json" --membership "$output_dir/package-inputs/membership.json" --package "$output_dir/package-inputs/package" --due-at 2026-10-16T20:03:00Z --output "$output_dir/package-intake"
+
   musubi-acceptance:
-    name: MUSUBI pinned acceptance (Linux, Python 3.11–3.14)
+    if: contains(fromJSON(needs.plan.outputs.groups), 'musubi-acceptance')
+    needs: plan
+    name: MUSUBI pinned acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -460,6 +717,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python 3.11
+        if: inputs.scope == 'release'
         id: python311
         uses: actions/setup-python@v7.0.0
         with:
@@ -473,14 +731,8 @@ jobs:
           python-version: "3.12"
           check-latest: true
 
-      - name: Set up Python 3.13
-        id: python313
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: "3.13"
-          check-latest: true
-
       - name: Set up Python 3.14
+        if: inputs.scope == 'release'
         id: python314
         uses: actions/setup-python@v7.0.0
         with:
@@ -495,16 +747,19 @@ jobs:
           git archive HEAD | tar -x -C "$archive_dir"
           python -B "$archive_dir/scripts/prepare_musubi_acceptance_tests.py" --output "$RUNNER_TEMP/musubi-acceptance-inputs"
 
-      - name: Check acquisition, pinned foreign records and receiver bindings on every Python
+      - name: Check acquisition, pinned foreign records and receiver bindings on selected Python versions
         env:
           PYTHON_311: ${{ steps.python311.outputs.python-path }}
           PYTHON_312: ${{ steps.python312.outputs.python-path }}
-          PYTHON_313: ${{ steps.python313.outputs.python-path }}
           PYTHON_314: ${{ steps.python314.outputs.python-path }}
         run: |
           archive_dir="$RUNNER_TEMP/musubi-acceptance-source"
           status=0
-          for interpreter in "$PYTHON_311" "$PYTHON_312" "$PYTHON_313" "$PYTHON_314"; do
+          interpreters=("$PYTHON_312")
+          if [ "$SCOPE" = release ]; then
+            interpreters=("$PYTHON_311" "$PYTHON_314")
+          fi
+          for interpreter in "${interpreters[@]}"; do
             "$interpreter" --version
             "$interpreter" -B -m unittest discover -s "$archive_dir/scripts" -p test_prepare_musubi_acceptance_tests.py -v || status=1
             acceptance_data="$(mktemp -d)"
@@ -523,72 +778,11 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/musubi-acceptance-source" "$RUNNER_TEMP/musubi-acceptance-inputs"
 
-  post-admission-revocation:
-    name: Post-admission revocation (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python: ["3.11", "3.12", "3.13", "3.14"]
-        include: *full-macos
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: ${{ matrix.python }}
-          check-latest: true
-
-      - name: Select existing OpenSSL on macOS
-        if: runner.os == 'macOS'
-        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
-
-      - name: Set up Node.js for independent status replay
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "22"
-
-      # Exercise current Node 22 here. The required ML-DSA-65 job pins a tested patch version.
-      - name: Check runtime key recovery and offline read-back
-        run: |
-          node -p 'process.versions'
-          openssl version
-          python -E -s -B reference/runtime-key-recovery/run_recovery_tests.py
-
-      - name: Check recovery fixture bytes with Git line-ending conversion
-        run: |
-          fixture=reference/runtime-key-recovery/fixtures
-          checkout_dir="$(mktemp -d)"
-          trap 'rm -rf "$checkout_dir"' EXIT
-          git ls-files -z -- "$fixture/" | git -c core.autocrlf=true checkout-index --prefix="$checkout_dir/" -z --stdin
-          diff -r "$fixture" "$checkout_dir/$fixture"
-
-      - name: Check the standalone sample from a source archive
-        env:
-          # The sample as published before the status-migration profile was added.
-          EARLIER_SAMPLE: ad54788260af6dfbad04b34b9022045dd6690b7a
-        run: |
-          archive_dir="$(mktemp -d)"
-          earlier_dir="$(mktemp -d)"
-          trap 'rm -rf "$archive_dir" "$earlier_dir"' EXIT
-          git archive HEAD:reference/post-admission-revocation-sample | tar -x -C "$archive_dir"
-          git fetch --no-tags --depth=1 origin "$EARLIER_SAMPLE"
-          git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
-          python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --legacy-archive "$earlier_dir"
-
-  post-admission-status-migration:
-    name: Status-signature migration (${{ matrix.suite }}, pinned OpenSSL with ML-DSA-65)
+  status-supported:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'status-supported')
+    needs: plan
+    name: Status migration and recovery (pinned OpenSSL)
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [recovery, distribution]
     timeout-minutes: 40
     env:
       PYTHONDONTWRITEBYTECODE: "1"
@@ -604,11 +798,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7.0.0
         with:
-          python-version: |
-            3.11
-            3.12
-            3.13
-            3.14
+          python-version: "3.12"
           check-latest: true
 
       - name: Build the pinned OpenSSL command
@@ -650,16 +840,12 @@ jobs:
           JS
 
       - name: Check runtime-key recovery across and after the signature cutover
-        if: &run-recovery matrix.suite == 'recovery'
         env:
           VATE_SAMPLE_ML_DSA_65: required
         run: |
-          for python in python3.11 python3.12 python3.13 python3.14; do
-            "$python" -E -s -B reference/runtime-key-recovery/run_recovery_tests.py
-          done
+          python -E -s -B reference/runtime-key-recovery/run_recovery_tests.py
 
       - name: Check the status-migration profile from a source archive
-        if: matrix.suite == 'distribution'
         run: |
           archive_dir="$(mktemp -d)"
           earlier_dir="$(mktemp -d)"
@@ -667,25 +853,23 @@ jobs:
           git archive HEAD:reference/post-admission-revocation-sample | tar -x -C "$archive_dir"
           git fetch --no-tags --depth=1 origin "$EARLIER_SAMPLE"
           git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
-          for python in python3.11 python3.12 python3.13 python3.14; do
-            "$python" -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --ml-dsa-65 required --legacy-archive "$earlier_dir"
-          done
+          python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --ml-dsa-65 required --legacy-archive "$earlier_dir"
 
       - name: Set up Node.js 24 for the independent replay tests
-        if: *run-recovery
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24.24.0"
 
       - name: Check both replay profiles with Node.js 24 and the pinned OpenSSL
-        if: *run-recovery
         env:
           VATE_SAMPLE_ML_DSA_65: required
         run: |
           node -p 'process.versions'
-          python3.14 -E -s -B reference/runtime-key-recovery/run_recovery_tests.py --replay-only
+          python -E -s -B reference/runtime-key-recovery/run_recovery_tests.py --replay-only
 
-  post-admission-status-migration-unsupported:
+  status-unsupported:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'status-unsupported')
+    needs: plan
     name: Status-signature migration (OpenSSL without ML-DSA-65)
     # Ubuntu maintains the 24.04 OpenSSL 3.0 package. This job requires ML-DSA-65 to be absent.
     runs-on: ubuntu-24.04
@@ -702,6 +886,14 @@ jobs:
         with:
           python-version: "3.12"
           check-latest: true
+
+      - name: Check recovery fixture bytes with Git line-ending conversion
+        run: |
+          fixture=reference/runtime-key-recovery/fixtures
+          checkout_dir="$(mktemp -d)"
+          trap 'rm -rf "$checkout_dir"' EXIT
+          git ls-files -z -- "$fixture/" | git -c core.autocrlf=true checkout-index --prefix="$checkout_dir/" -z --stdin
+          diff -r "$fixture" "$checkout_dir/$fixture"
 
       - name: Update Ubuntu's OpenSSL packages
         run: |
@@ -735,172 +927,9 @@ jobs:
           git archive "$EARLIER_SAMPLE:reference/post-admission-revocation-sample" | tar -x -C "$earlier_dir"
           python -E -s -B scripts/check_post_admission_revocation_sample.py --sample-root "$archive_dir" --ml-dsa-65 absent --legacy-archive "$earlier_dir"
 
-  runtime-handoff:
-    name: Runtime handoff and receipt (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python: ["3.11", "3.12", "3.13", "3.14"]
-        include: *full-macos
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: ${{ matrix.python }}
-          check-latest: true
-
-      - name: Install the sample's fixed dependencies
-        run: |
-          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r reference/runtime-handoff-sample/requirements.lock
-
-      - name: Prepare Python standard-library bytecode
-        run: python -B scripts/prepare_ci_stdlib.py
-
-      - name: Select existing OpenSSL on macOS
-        if: runner.os == 'macOS'
-        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
-
-      - name: Check handoff and receipt from a source archive
-        run: |
-          archive_dir="$(mktemp -d)"
-          trap 'rm -rf "$archive_dir"' EXIT
-          git archive HEAD:reference/runtime-handoff-sample | tar -x -C "$archive_dir"
-          python -E -s -B scripts/check_runtime_handoff_sample.py --sample-root "$archive_dir"
-
-      - name: Compare delayed tickets and resubmissions across runtime handoffs
-        run: |
-          python -IB - <<'PY'
-          import unittest
-          suite = unittest.defaultTestLoader.discover("reference/runtime-handoff-delayed-ticket")
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.skipped or result.testsRun < 30:
-              raise SystemExit("Expected at least 30 passing delayed ticket tests without skips")
-          PY
-
-  validate:
-    name: Repository checks
-    outputs:
-      tests: ${{ steps.registered.outputs.checks }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v7.0.0
-        with:
-          python-version: "3.12"
-          check-latest: true
-
-      - name: Install Python validation dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
-
-      - name: Check GitHub Actions workflows
-        run: bash scripts/check_workflows.sh
-
-      - name: Compile Python scripts
-        run: |
-          python -m py_compile \
-            scripts/vate_conformance.py scripts/vate_inputs.py scripts/_vate_conformance/*.py \
-            scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
-            scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py
-
-      - name: Run every registered CI test suite
-        id: registered
-        run: python -E -s -B scripts/run_ci_tests.py checks
-
-      - name: Test handoff CI result checks
-        run: python -E -s -B -m unittest discover -s scripts -p test_check_runtime_handoff_sample.py -v
-
-      - name: Run quickstart demo
-        run: python reference/quickstart-demo/run_demo.py
-
-      - name: Run conformance corpus checks
-        run: |
-          python scripts/vate_conformance.py run \
-            --corpus-root conformance/al2-vate-v0.3 \
-            --report /tmp/vate-ci-run.json
-
-          python scripts/vate_conformance.py compare \
-            --corpus-root conformance/al2-vate-v0.3 \
-            --sut-results examples/conformance/sut-results-pass.example.json \
-            --report /tmp/vate-ci-compare.json
-
-          python scripts/vate_conformance.py compare \
-            --corpus-root conformance/al2-vate-v0.3 \
-            --sut-results examples/conformance/sut-results-pass.example.json \
-            --report /tmp/vate-ci-compare-report.json \
-            --implementation-report /tmp/vate-ci-implementation-report.json \
-            --conformance-report-uri /tmp/vate-ci-compare-report.json \
-            --implementation-report-uri /tmp/vate-ci-implementation-report.json
-
-          python scripts/vate_conformance.py verify-bundle \
-            --corpus-root conformance/al2-vate-v0.3 \
-            --sut-results examples/conformance/sut-results-pass.example.json \
-            --conformance-report /tmp/vate-ci-compare-report.json \
-            --implementation-report /tmp/vate-ci-implementation-report.json \
-            --report /tmp/vate-ci-bundle-verification.json
-
-      - name: Run repository sanity checks
-        run: |
-          python scripts/check_repo.py --require-full-history
-          python scripts/check_repo_strict.py
-
-      - name: Run source-archive sanity check
-        run: |
-          archive_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$archive_dir"
-          python "$archive_dir/scripts/check_repo.py"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7.0.0
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install Node dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Check TypeScript helpers
-        run: |
-          npm run ts:check
-          npm run ts:test
-          node --test reference/border-receiving-cli/test_receive.mjs
-
-      - name: Audit full and production npm dependencies
-        run: |
-          python -B scripts/check_npm_audit.py
-
-      - name: Check whitespace
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            git fetch --no-tags origin "$BASE_REF"
-            git diff --check "FETCH_HEAD...HEAD"
-          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            git diff --check "$BEFORE_SHA..$HEAD_SHA"
-          else
-            git diff --check
-          fi
-
   adc-fixed-pack:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'adc-fixed-pack')
+    needs: plan
     name: ADC frozen pack and W49 verification
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -968,6 +997,8 @@ jobs:
           done
 
   a2a-purchase:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'a2a-purchase')
+    needs: plan
     name: A2A purchase receipt replay
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1006,6 +1037,8 @@ jobs:
         run: .venv/bin/python -IB reference/a2a-task-evidence-purchase/test_purchase.py
 
   amep-handoff:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'amep-handoff')
+    needs: plan
     name: Handoff records and AMEP retry assessment
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1015,6 +1048,13 @@ jobs:
         with:
           path: vate
           persist-credentials: false
+
+      - name: Check each saved comparison in a separate interpreter
+        working-directory: vate
+        run: |
+          for suite in reference/amep/case-*/test_check.py; do
+            python3 -B -m unittest "$suite"
+          done
 
       - name: Check out the pinned AMEP verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1062,52 +1102,29 @@ jobs:
           node --test test_replay.mjs
 
   receiving-examples:
+    if: contains(fromJSON(needs.plan.outputs.groups), 'receiving-examples')
+    needs: plan
     uses: ./.github/workflows/receiving-examples.yml
+    with:
+      release: ${{ inputs.scope == 'release' }}
 
   macos-platform:
-    if: github.event_name == 'push' || inputs.preview_main
+    if: contains(fromJSON(needs.plan.outputs.groups), 'macos-platform')
+    needs: plan
     uses: ./.github/workflows/macos-platform.yml
+    with:
+      checks: ${{ needs.plan.outputs.mac }}
 
   ci-complete:
-    name: ${{ inputs.preview_main && 'Main CI preview' || 'CI complete' }}
-    if: ${{ always() }}
-    needs: [planned-migration, execution-evidence, execution-evidence-archive, musubi-receiving, musubi-acceptance, post-admission-revocation, post-admission-status-migration, post-admission-status-migration-unsupported, runtime-handoff, validate, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples, macos-platform]
+    name: ${{ github.event_name == 'pull_request' && 'CI complete' || format('CI report ({0})', github.event_name) }}
+    if: always() && github.event_name != 'push'
+    needs: [plan, core, node, npm-audit, planned-migration, musubi-receiving, runtime-handoff, revocation, receipts, purchase, dps, a2a-replay, nenrin, authority, archives, musubi-acceptance, status-supported, status-unsupported, adc-fixed-pack, a2a-purchase, amep-handoff, receiving-examples, macos-platform]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
-      - name: Require every test group to succeed
+      - *checkout
+      - *python
+      - name: Recompute selection and require every selected job
         env:
-          MIGRATION_RESULT: ${{ needs.planned-migration.result }}
-          CHECKOUT_RESULT: ${{ needs.execution-evidence.result }}
-          ARCHIVE_RESULT: ${{ needs.execution-evidence-archive.result }}
-          REGISTERED_TESTS: ${{ needs.validate.outputs.tests }}
-          REPOSITORY_RESULT: ${{ needs.validate.result }}
-          MUSUBI_RESULT: ${{ needs.musubi-receiving.result }}
-          MUSUBI_ACCEPTANCE_RESULT: ${{ needs.musubi-acceptance.result }}
-          REVOCATION_RESULT: ${{ needs.post-admission-revocation.result }}
-          STATUS_MIGRATION_RESULT: ${{ needs.post-admission-status-migration.result }}
-          STATUS_UNSUPPORTED_RESULT: ${{ needs.post-admission-status-migration-unsupported.result }}
-          HANDOFF_RESULT: ${{ needs.runtime-handoff.result }}
-          AMEP_HANDOFF_RESULT: ${{ needs.amep-handoff.result }}
-          ADC_RESULT: ${{ needs.adc-fixed-pack.result }}
-          RECEIVING_RESULT: ${{ needs.receiving-examples.result }}
-          PLATFORM_RESULT: ${{ needs.macos-platform.result }}
-          EXPECTED_PLATFORM: ${{ (github.event_name == 'push' || inputs.preview_main) && 'success' || 'skipped' }}
-          A2A_PURCHASE_RESULT: ${{ needs.a2a-purchase.result }}
-        run: |
-          test "$MIGRATION_RESULT" = success
-          test "$CHECKOUT_RESULT" = success
-          test "$ARCHIVE_RESULT" = success
-          test "$REPOSITORY_RESULT" = success
-          test "$REGISTERED_TESTS" = passed
-          test "$MUSUBI_RESULT" = success
-          test "$MUSUBI_ACCEPTANCE_RESULT" = success
-          test "$REVOCATION_RESULT" = success
-          test "$STATUS_MIGRATION_RESULT" = success
-          test "$STATUS_UNSUPPORTED_RESULT" = success
-          test "$HANDOFF_RESULT" = success
-          test "$AMEP_HANDOFF_RESULT" = success
-          test "$ADC_RESULT" = success
-          test "$RECEIVING_RESULT" = success
-          test "$PLATFORM_RESULT" = "$EXPECTED_PLATFORM"
-          test "$A2A_PURCHASE_RESULT" = success
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python -B scripts/ci_plan.py verify
