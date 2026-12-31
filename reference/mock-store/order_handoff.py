@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 
+from authority import request_id
 from order_review import b, check_admission_inputs, compare_order, selected_purchase
+from purchase_reauthorization import Admission, review
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,7 @@ def _dispatch(raw, choice, now):
     b.need(b.reference(raw) == choice["dispatch_ref"], "OTHER_SUBMISSION")
     copy = b.decode(raw)
     fields = ("selection", "request", "original", "effective", "admission")
-    b.exact(copy, {*fields, "ticket", "route", "sent_at", "authority_from", "authority_until"})
+    b.exact(copy, {*fields, "ticket", "route", "sent_at", "authority_from", "authority_until"}, {"permit_ref"})
     b.text(copy["ticket"])
     b.need(copy["route"] in choice["routes"], "OTHER_ROUTE")
     for field in fields:
@@ -180,23 +182,57 @@ def _dispatch(raw, choice, now):
     b.text(offer["revision"])
     _terms(offer["terms"])
     approval = buyer["approval"]
-    b.exact(approval, {"operation_id", "revision", "approver", "approved_at", "until", "display_ref"})
-    b.need(approval["approver"] == "mock-store-operator", "OTHER_APPROVER")
-    b.validate_reference(approval["display_ref"])
+    if "permit_ref" in copy:
+        b.need(copy["permit_ref"] == b.reference(b.encode(approval))
+               and "held_receipt_ref" in approval, "UNSELECTED_PERMIT")
+        approved = instant(approval.get("issued_at"))
+        until = instant(approval.get("expires_at"))
+    else:
+        b.exact(approval, {"operation_id", "revision", "approver", "approved_at", "until", "display_ref"})
+        b.need(approval["approver"] == "mock-store-operator", "OTHER_APPROVER")
+        try:
+            approved = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=approval["approved_at"])
+        except OverflowError as exc:
+            raise b.Invalid("INVALID_APPROVAL_TIME") from exc
+        until = instant(approval["until"])
+    b.validate_reference(approval.get("display_ref"))
     receipt = b.decode(admission)
     sent = instant(copy["sent_at"])
-    try:
-        approved = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=approval["approved_at"])
-    except OverflowError as exc:
-        raise b.Invalid("INVALID_APPROVAL_TIME") from exc
     b.need(instant(copy["authority_from"]) <= approved <= instant(receipt["issued_at"])
            and instant(receipt["issued_at"]) <= instant(buyer.get("selected_at")) <= sent <= now,
            "DISPATCH_CLOCK_CONFLICT")
     # A buyer cutoff wins a tie with the merchant's last valid instant.
-    cutoff = min(instant(approval["until"]), instant(copy["authority_until"]))
+    cutoff = min(until, instant(copy["authority_until"]))
     last = min(instant(receipt["expires_at"]), instant(offer["expires_at"]))
     end = _AcceptanceEnd(min(cutoff, last), inclusive=last < cutoff)
-    return copy, purchase, offer, approval, approved, end
+    return copy, purchase, offer, approval, approved, receipt["issued_at"], end
+
+
+def _read_permit(copy, offer, approval, choice, now, read, evidence):
+    """Recheck the selected permit against the admission actually sent."""
+    permit = read(choice["job"], "permit")
+    if permit is None:
+        return "approval_unconfirmed"
+    b.need(type(permit) is bytes and b.reference(permit) == copy["permit_ref"], "UNSELECTED_PERMIT")
+    prior_ref = approval["held_receipt_ref"]
+    prior = read(choice["job"], "held") if prior_ref is not None else None
+    later = Admission(copy["request"].encode(), copy["original"].encode(), copy["effective"].encode(),
+                      copy["admission"].encode(), b.encode(offer))
+    evidence["permit"] = copy["permit_ref"]
+    try:
+        status = review(principal=choice["principal"], current_offer=later.offer,
+                        permit=permit, authorized_permit_ref=copy["permit_ref"],
+                        request_id=request_id, at=b.core.iso(now), held=prior, held_receipt_ref=prior_ref,
+                        later=later, later_receipt_ref=b.reference(later.receipt))
+    except b.Invalid as exc:
+        if exc.cause == "OTHER_HOLD" and prior is None:
+            return "hold_unconfirmed"
+        raise
+    b.need(status in ("hold_resolved_with_revision", "hold_resolved", "independent_admission"),
+           "NOT_ADMITTED")
+    if prior is not None:
+        evidence["held"] = prior_ref
+    return status
 
 
 def _observe(read, job, slot, source, now, evidence):
@@ -263,6 +299,14 @@ def _authority_history(history, start):
     return (last if first <= start else None), withdrawn
 
 
+def _authority_failure(when, end, withdrawn):
+    if withdrawn and withdrawn <= when:
+        return "withdrawn"
+    if not end.covers(when):
+        return "outside_authority"
+    return None
+
+
 def _assess(job, principal, now, read, evidence, result):
     raw = read(job, "selection")
     if raw is None:
@@ -273,7 +317,7 @@ def _assess(job, principal, now, read, evidence, result):
     if raw is None:
         return "incomplete", ["dispatch"]
     b.need(type(raw) is bytes, "INVALID_DISPATCH")
-    copy, purchase, offer, approval, approved, end = _dispatch(raw, choice, now)
+    copy, purchase, offer, approval, approved, admitted_at, end = _dispatch(raw, choice, now)
     evidence["dispatch"] = choice["dispatch_ref"]
     sent = instant(copy["sent_at"])
     routes = set(choice["routes"])
@@ -295,6 +339,10 @@ def _assess(job, principal, now, read, evidence, result):
                   dispatch_in_window=end.covers(sent), valid_until=b.core.iso(end.at),
                   valid_until_inclusive=end.inclusive,
                   acceptance=None, authority="unconfirmed")
+    if "permit_ref" in copy:
+        result["approval_scope"] = "independent" if approval["held_receipt_ref"] is None else "linked_hold"
+        result["admitted_at"] = admitted_at
+    # The pinned submission identifies the supplier records even if a buyer copy conflicts.
     posting = record("posting", {"checked", "readback"})
     checked, state, posted = _posting(posting, routes, copy["route"], purchase, offer, sent)
     result.update(posting=state, checked=sorted(checked), unchecked=sorted(routes - checked))
@@ -324,10 +372,16 @@ def _assess(job, principal, now, read, evidence, result):
     through, withdrawn = _authority_history(history, instant(copy["authority_from"]))
     if withdrawn:
         result["withdrawn_at"] = b.core.iso(withdrawn)
-    if withdrawn and withdrawn <= lo:
-        result["authority"] = "withdrawn"
-    elif not end.covers(lo):
-        result["authority"] = "outside_authority"
+    result["authority"] = _authority_failure(lo, end, withdrawn) or "unconfirmed"
+    if "permit_ref" in copy:
+        # Permission at admission and permission at supplier acceptance are separate questions.
+        admitted = instant(admitted_at)
+        failure = _authority_failure(admitted, end, withdrawn)
+        result["reauthorization"] = failure or "conflict"
+        relation = _read_permit(copy, offer, approval, choice, now, read, evidence)
+        if relation not in ("approval_unconfirmed", "hold_unconfirmed") and (through is None or through < admitted):
+            relation = "history_unconfirmed"
+        result["reauthorization"] = failure or relation
 
     result["display"] = "conflict"
     display = _observe(read, job, "display", principal, now, evidence)
@@ -349,6 +403,13 @@ def _assess(job, principal, now, read, evidence, result):
         needs.append("reservation")
     if not display:
         needs.append("display")
+    if result.get("reauthorization") == "hold_unconfirmed":
+        needs.append("held")
+    if result.get("reauthorization") == "approval_unconfirmed":
+        needs.append("permit")
+        # The retained submission already identifies a named hold, if any.
+        if approval["held_receipt_ref"] is not None and read(job, "held") is None:
+            needs.append("held")
     # A narrower time may already be covered. Check again once it arrives.
     if through is None or through < (lo if narrow else hi):
         needs.append("history")

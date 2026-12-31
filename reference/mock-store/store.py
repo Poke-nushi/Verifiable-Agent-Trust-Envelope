@@ -100,35 +100,48 @@ class Store:
         with self.db() as db:
             db.execute("UPDATE carts SET yen=?, sku=?, revision=revision+1 WHERE id=?", (yen, sku, cart))
 
-    def provision_approval(self, cart, statement, *, operator_offer=None):
-        """Trusted test setup. No HTTP endpoint can issue proofs or grant authority."""
+    @contextmanager
+    def _approval_slot(self, cart):
+        """Hold the offer fixed and publish the proof only after the approval commits."""
         with self.boundary.update():
             runtime_count, actor_count = len(self.authority.runtime_grants), len(self.authority.actor_grants)
+            proofs = {}
             try:
                 with self.db() as db:
                     db.execute("BEGIN IMMEDIATE")
                     b.need(db.execute("SELECT 1 FROM approvals WHERE id=?", (cart,)).fetchone() is None,
                            "STORE_ALREADY_APPROVED")
                     quote = self._offer(db, cart)
-                    expected_approver = "agent" if operator_offer is None else "mock-store-operator"
-                    if operator_offer is not None:
-                        b.need(quote == operator_offer, "STORE_OFFER_REVISION_MISMATCH")
-                    b.need(statement.get("operation_id") == quote["operation_id"] and
-                           statement.get("revision") == quote["revision"] and statement.get("approver") == expected_approver,
-                           "STORE_APPROVAL_SCOPE_MISMATCH")
                     owner = db.execute("SELECT owner FROM carts WHERE id=?", (cart,)).fetchone()["owner"]
-                    instruction = self.authority.issue(quote, statement, owner, now=self.now)
-                    admission = self.verifier.admit(instruction.request, original=instruction.original, now=self.now,
-                        evidence_artifacts={"urn:example:mock-shop:runtime-proof": instruction.runtime_token},
-                        caller_proof=instruction.actor_proof)
-                    b.need(b.decode(admission.assessment)["decision_allows_immediate_execution"], "STORE_NOT_ADMITTED")
-                    db.execute("INSERT INTO approvals VALUES (?,?,?,?,?,?,?)", (cart, b.encode(quote), b.encode(statement),
-                               instruction.request, admission.original, admission.effective, admission.receipt))
+                    yield db, quote, owner, proofs
             except BaseException:
                 del self.authority.runtime_grants[runtime_count:]
                 del self.authority.actor_grants[actor_count:]
                 raise
-            self.proofs[cart] = instruction.actor_proof
+            self.proofs.update(proofs)
+
+    @staticmethod
+    def _save_approval(db, proofs, quote, statement, admission, proof):
+        cart = quote["terms"]["order_id"]
+        db.execute("INSERT INTO approvals VALUES (?,?,?,?,?,?,?)", (cart, b.encode(quote), statement,
+                   admission.request, admission.original, admission.effective, admission.receipt))
+        proofs[cart] = proof
+
+    def provision_approval(self, cart, statement, *, operator_offer=None):
+        """Trusted test setup. No HTTP endpoint can issue proofs or grant authority."""
+        with self._approval_slot(cart) as (db, quote, owner, proofs):
+            expected_approver = "agent" if operator_offer is None else "mock-store-operator"
+            if operator_offer is not None:
+                b.need(quote == operator_offer, "STORE_OFFER_REVISION_MISMATCH")
+            b.need(statement.get("operation_id") == quote["operation_id"] and
+                   statement.get("revision") == quote["revision"] and statement.get("approver") == expected_approver
+                   and "held_receipt_ref" not in statement, "STORE_APPROVAL_SCOPE_MISMATCH")
+            instruction = self.authority.issue(quote, statement, owner, now=self.now)
+            admission = self.verifier.admit(instruction.request, original=instruction.original, now=self.now,
+                evidence_artifacts={"urn:example:mock-shop:runtime-proof": instruction.runtime_token},
+                caller_proof=instruction.actor_proof)
+            b.need(b.decode(admission.assessment)["decision_allows_immediate_execution"], "STORE_NOT_ADMITTED")
+            self._save_approval(db, proofs, quote, b.encode(statement), admission, instruction.actor_proof)
 
     def approval(self, cart):
         with self.db() as db:
@@ -154,7 +167,7 @@ class Store:
                      "approver": "mock-store-operator", "approved_at": int(self.now.timestamp())}
         self.provision_approval(cart, statement, operator_offer=reviewed_offer)
 
-    def confirm(self, cart, *, principal=PRINCIPAL):
+    def confirm(self, cart, *, principal=PRINCIPAL, expected_receipt_ref=None):
         with self.db() as db:
             row = db.execute("SELECT owner,declined FROM carts WHERE id=?", (cart,)).fetchone()
         if row is None or row["owner"] != principal:
@@ -172,6 +185,9 @@ class Store:
                 db.execute("INSERT INTO confirmation_requests VALUES (?,?) ON CONFLICT(id) DO UPDATE SET offer=excluded.offer",
                            (cart, b.encode(quote)))
             return 403, {"status": "approval_required", "operation": quote}
+        if expected_receipt_ref is not None or "held_receipt_ref" in b.decode(approval["approval"]):
+            if expected_receipt_ref != b.reference(approval["receipt"]):
+                return 409, {"status": "selected_admission_required"}
         key = b.decode(approval["selected_request"])["request_id"]
         try:
             # A consumed attempt goes directly to reconciliation with its original receipt.
@@ -183,7 +199,8 @@ class Store:
                 return 409, {"status": "terms_changed", "reason": exc.cause, "operation": quote}
             if exc.cause in {"DURABLE_OPERATION_ALREADY_ATTEMPTED", "DISPATCH_ALREADY_ATTEMPTED"}:
                 return self._previous_result(cart, approval, exc.cause)
-            if exc.cause in {"CALLER_PROOF_REQUIRED", "CALLER_AUTHORIZATION_FAILED", "RUNTIME_EVIDENCE_VERIFICATION_FAILED"}:
+            if exc.cause in {"CALLER_PROOF_REQUIRED", "CALLER_AUTHORIZATION_FAILED", "RUNTIME_EVIDENCE_VERIFICATION_FAILED",
+                             "BUYER_APPROVAL_WITHDRAWN", "BUYER_APPROVAL_INACTIVE", "UNSELECTED_PERMIT"}:
                 return 403, {"status": "not_authorized", "reason": exc.cause}
             return 503, {"status": "reconcile_before_retry", "reason": exc.cause}
         except b.DispatchAttemptError:

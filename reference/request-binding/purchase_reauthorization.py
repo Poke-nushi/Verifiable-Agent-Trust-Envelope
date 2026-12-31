@@ -27,7 +27,9 @@ def _offer(raw, operation):
     offer = b.decode(raw)
     b.exact(offer, {"operation_id", "revision", "terms", "expires_at"})
     terms = offer["terms"]
-    b.exact(terms, {"order_id", "sku", "amount"})
+    b.exact(terms, {"order_id", "sku", "amount"}, {"delivery_at"})
+    if "delivery_at" in terms:
+        _time(terms["delivery_at"])
     b.text(terms["sku"])
     revision = offer["revision"]
     b.text(revision)
@@ -108,7 +110,9 @@ def review(*, principal, current_offer, permit, authorized_permit_ref, request_i
     b.need(type(permit) is bytes and type(current_offer) is bytes, "MISSING_INPUT")
     b.need(b.reference(permit) == authorized_permit_ref, "UNSELECTED_PERMIT")
     approval = b.decode(permit)
-    b.exact(approval, {"principal", "offer_ref", "operation", "issued_at", "expires_at", "held_receipt_ref"})
+    fields = {"principal", "offer_ref", "operation", "issued_at", "expires_at", "held_receipt_ref"}
+    scheduled = {"operation_id", "revision", "display_ref"}
+    b.exact(approval, fields, scheduled)
     b.text(principal)
     b.need(approval["principal"] == principal, "OTHER_BUYER")
     b.need(approval["offer_ref"] == b.reference(current_offer), "OFFER_CHANGED")
@@ -116,6 +120,14 @@ def review(*, principal, current_offer, permit, authorized_permit_ref, request_i
     b.validate_operation(original)
     b.need(b.payload_within_constraints(original), "OUTSIDE_CAP")
     offer = _offer(current_offer, original)
+    # The scheduled checkout uses this same statement in the order reader.
+    if "delivery_at" in offer["terms"]:
+        b.exact(approval, fields | scheduled)
+        b.validate_reference(approval["display_ref"])
+        b.need(approval["operation_id"] == offer["operation_id"]
+               and approval["revision"] == offer["revision"], "OTHER_OFFER")
+    else:
+        b.exact(approval, fields)
     issued, now, end = map(_time, (approval["issued_at"], at, approval["expires_at"]))
     deadline = min(end, _time(offer["expires_at"]))
     if later is None and later_receipt_ref is not None:

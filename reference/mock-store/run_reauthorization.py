@@ -55,6 +55,11 @@ def submit(shop, offer, instruction, *, hold=False, approval_context=None):
     # Evaluate the approval and the signed request at the same receiver-selected instant.
     now = shop.now
     if approval_context is not None:
+        if "delivery_at" in offer["terms"]:
+            # Only the scheduled store can establish the buyer's live cutoffs and withdrawals.
+            check_current = getattr(shop, "check_current_permit", None)
+            b.need(callable(check_current), "CURRENT_APPROVAL_REQUIRED")
+            check_current(approval_context["permit"], now)
         b.need(review(**approval_context, at=b.core.iso(now)) == "admission_required", "APPROVAL_NOT_MATCHED")
         approval = b.decode(approval_context["permit"])
         if approval["held_receipt_ref"] is not None:
@@ -75,11 +80,22 @@ def start(shop, cart="A"):
     return submit(shop, offer, instruction, hold=True)
 
 
-def approve(offer, at, *, held_receipt_ref):
+def approve(offer, at, *, held_receipt_ref, display=None, expires_at=None):
     """Synthetic decision by the buyer, independent of the agent's signed instruction."""
-    return b.encode({"principal": PRINCIPAL, "offer_ref": b.reference(b.encode(offer)),
-                     "operation": purchase(offer), "issued_at": b.core.iso(at),
-                     "expires_at": offer["expires_at"], "held_receipt_ref": held_receipt_ref})
+    decision = {"principal": PRINCIPAL, "offer_ref": b.reference(b.encode(offer)),
+                "operation": purchase(offer), "issued_at": b.core.iso(at),
+                "expires_at": offer["expires_at"] if expires_at is None else expires_at,
+                "held_receipt_ref": held_receipt_ref}
+    if "delivery_at" in offer["terms"]:
+        b.need(type(display) is bytes, "DISPLAY_REQUIRED")
+        shown = b.decode(display)
+        b.exact(shown, {"principal", "offer", "observed_at"})
+        b.need(shown["principal"] == PRINCIPAL and shown["offer"] == offer, "OTHER_DISPLAY")
+        observed = b.core.safe_parse_time(shown["observed_at"])
+        b.need(observed is not None and observed <= at, "DISPLAY_AFTER_APPROVAL")
+        decision.update(operation_id=offer["operation_id"], revision=offer["revision"],
+                        display_ref=b.reference(display))
+    return b.encode(decision)
 
 
 def readmit(shop, cart, permit, instruction, *, selected, held=None, held_ref=None,

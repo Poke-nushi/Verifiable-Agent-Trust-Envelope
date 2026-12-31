@@ -98,8 +98,10 @@ repeat the request ID. A new submission needs a fresh approval in this shop.
 
 ## Before checkout
 
-No reader result authorizes dispatch. The example stops before installing
-a checkout approval. Dispatching directly can consume the one attempt without
+No reader result authorizes dispatch. The two runs above stop before installing
+a checkout approval. To follow a revised offer through checkout and a lost
+reply, [trace the selected admission to the original order](../mock-store/APPROVED-ORDER.md).
+Dispatching directly can consume the one attempt without
 creating an order. The application must select the active order, check terms,
 permit validity and authority at use, and account for other attempts.
 The fixture provisions grants in a single thread. For trust updates shared

@@ -80,10 +80,10 @@ def agent_report(admission_raw, order, *, submitted_at):
                         started_at=timestamp, finished_at=timestamp)
 
 
-def buyer_selection(store, cart, principal):
+def buyer_selection(store, cart, principal, *, selected_at=SELECTED_AT):
     saved = store.approval(cart)
     return {"order_id": cart, "principal": principal, "source": "mock-store/order-read",
-            "selected_at": b.core.iso(SELECTED_AT), "operation_id": store.offer(cart)["operation_id"],
+            "selected_at": b.core.iso(selected_at), "operation_id": store.offer(cart)["operation_id"],
             "request_ref": b.reference(saved["selected_request"]),
             "reason": f"Buyer selected its approved purchase {cart} before checkout.",
             "offer": b.decode(saved["offer"]), "approval": b.decode(saved["approval"]),
