@@ -32,7 +32,7 @@ jobs:
   plan:
     name: Select checks and run common tests
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     outputs:
       groups: ${{ steps.select.outputs.groups }}
       focus: ${{ steps.select.outputs.focus }}
@@ -96,9 +96,11 @@ jobs:
         env:
           CI_FOCUS: ${{ steps.select.outputs.focus }}
         run: |
-          if [[ "$CI_FOCUS" == *'"orders"'* ]]; then
+          if [[ "$CI_FOCUS" == *'"orders"'* || "$CI_FOCUS" == *'"reauthorization"'* ]]; then
             python -IB reference/mock-store/run_handoff.py
             python -IB reference/mock-store/run_lookup_handoff.py
+            python -IB reference/mock-store/run_approved_order.py
+            python -IB reference/mock-store/run_supplier_change.py
           fi
           if [[ "$CI_FOCUS" == *'"reauthorization"'* ]]; then
             python -IB reference/mock-store/run_reauthorization.py
@@ -498,6 +500,8 @@ jobs:
         run: |
           python -IB reference/mock-store/run_handoff.py
           python -IB reference/mock-store/run_lookup_handoff.py
+          python -IB reference/mock-store/run_approved_order.py
+          python -IB reference/mock-store/run_supplier_change.py
           python -IB reference/mock-store/run_reauthorization.py
           python -IB reference/mock-store/run_example.py --output "$RUNNER_TEMP/mock-store"
           python -B -m unittest discover -s reference/mock-store -p 'test_*.py'
@@ -609,6 +613,11 @@ jobs:
       - name: Check request binding, source identity, and durable dispatch
         if: matrix.python != '3.12' || !contains(fromJSON(needs.plan.outputs.groups), 'core')
         run: python -B -m unittest discover -s reference/request-binding -p 'test_*.py' -v
+
+      - name: Check attenuation control, caller decisions and reported effects
+        run: |
+          python -bb -E -s -B scripts/run_ci_tests.py attenuation-control
+          python -I -B -S reference/attenuation-control/run_examples.py --check
 
       - name: Check signed runtime evidence through admission and dispatch
         run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v

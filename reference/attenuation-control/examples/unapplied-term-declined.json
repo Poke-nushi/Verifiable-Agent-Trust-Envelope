@@ -1,0 +1,259 @@
+{
+  "admission_receipt": {
+    "attenuation": {
+      "changes": [
+        {
+          "from": "2027-01-15",
+          "op": "remove",
+          "path": "/target/requested_terms/delivery_date",
+          "reason_code": "TERM_NOT_APPLIED"
+        }
+      ],
+      "effective_constraints": {
+        "admitted_terms": {
+          "credit_amount": 5000
+        },
+        "tool_allowlist": [
+          "reservation.modify"
+        ]
+      },
+      "effective_request_hash": "sha-256:b4b23cbdc57dc24af841fc624c9bed5787e6a923e84f1a8b06857a8788ef8487",
+      "mode": "deny_if_not_accepted",
+      "original_request_hash": "sha-256:8422bd8802059b89940e329f1e6400a45808d0a52a4939240e0755551c48636c",
+      "require_new_permit": false
+    },
+    "attenuation_control": {
+      "admission_request_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "70e02eff02a7b82affe7c5bb5d92a900741f2a1a42a395c2c07fb04be5e5ec80"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:70e02eff02a7b82affe7c5bb5d92a900741f2a1a42a395c2c07fb04be5e5ec80"
+      },
+      "canonicalization": "vate-v0.3-fixture-json",
+      "contract": "vate-attenuation-control-v1",
+      "control_kind": "partial_scope_projection",
+      "effective_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "b4b23cbdc57dc24af841fc624c9bed5787e6a923e84f1a8b06857a8788ef8487"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:b4b23cbdc57dc24af841fc624c9bed5787e6a923e84f1a8b06857a8788ef8487"
+      },
+      "original_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "8422bd8802059b89940e329f1e6400a45808d0a52a4939240e0755551c48636c"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:8422bd8802059b89940e329f1e6400a45808d0a52a4939240e0755551c48636c"
+      },
+      "preimage_profile": "vate-attenuation-control-operation-v1"
+    },
+    "decision": {
+      "outcome": "attenuate",
+      "reason_codes": [
+        "TERM_NOT_APPLIED"
+      ]
+    },
+    "evidence": [
+      {
+        "digest": {
+          "alg": "sha-256",
+          "value": "1584e96f424992fdbcfa89682b41ad085d1b3a89ffc6bcf340f36dc1980c8b3e"
+        },
+        "media_type": "application/json",
+        "type": "mission_permit",
+        "uri": "urn:sha256:1584e96f424992fdbcfa89682b41ad085d1b3a89ffc6bcf340f36dc1980c8b3e",
+        "verification": {
+          "checked_at": "2026-12-26T10:00:00Z",
+          "method": "reference-match-only",
+          "result": "unknown"
+        }
+      }
+    ],
+    "expires_at": "2026-12-26T10:05:00Z",
+    "issued_at": "2026-12-26T10:00:00Z",
+    "policy": {
+      "policy_id": "example-receiver",
+      "policy_ref": "urn:example:policy",
+      "policy_version": "1"
+    },
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "proof": {
+      "format": "none"
+    },
+    "receipt_id": "urn:example:admission:request-op-reservation.modify",
+    "receipt_type": "admission",
+    "request": {
+      "action": "reservation.modify",
+      "action_binding": {
+        "canonicalization": "vate-v0.3-fixture-json",
+        "digest": {
+          "alg": "sha-256",
+          "value": "b4b23cbdc57dc24af841fc624c9bed5787e6a923e84f1a8b06857a8788ef8487"
+        },
+        "preimage_profile": "vate-attenuation-control-operation-v1",
+        "type": "profile_defined_digest"
+      },
+      "constraints": {
+        "tool_allowlist": [
+          "reservation.modify"
+        ]
+      },
+      "input_hash": "sha-256:8422bd8802059b89940e329f1e6400a45808d0a52a4939240e0755551c48636c",
+      "request_id": "request-op-reservation.modify",
+      "transaction_id": "op-reservation.modify"
+    },
+    "subject": {
+      "actor": "urn:example:agent",
+      "principal": "urn:example:manager",
+      "runtime": "urn:example:runtime"
+    },
+    "verifier": {
+      "id": "urn:example:receiver"
+    },
+    "version": "vate-0.3"
+  },
+  "admission_request": {
+    "action": "reservation.modify",
+    "actor": "urn:example:agent",
+    "audience": "urn:example:store",
+    "constraints": {
+      "tool_allowlist": [
+        "reservation.modify"
+      ]
+    },
+    "evidence_refs": [
+      {
+        "digest": {
+          "alg": "sha-256",
+          "value": "1584e96f424992fdbcfa89682b41ad085d1b3a89ffc6bcf340f36dc1980c8b3e"
+        },
+        "media_type": "application/json",
+        "type": "mission_permit",
+        "uri": "urn:sha256:1584e96f424992fdbcfa89682b41ad085d1b3a89ffc6bcf340f36dc1980c8b3e"
+      }
+    ],
+    "expires_at": "2026-12-26T10:05:00Z",
+    "input_hash": "sha-256:8422bd8802059b89940e329f1e6400a45808d0a52a4939240e0755551c48636c",
+    "issued_at": "2026-12-26T10:00:00Z",
+    "principal": "urn:example:manager",
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "request_id": "request-op-reservation.modify",
+    "runtime": "urn:example:runtime",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_terms": {
+        "credit_amount": 5000,
+        "delivery_date": "2027-01-15"
+      },
+      "resource": "store:42/record"
+    },
+    "transaction_id": "op-reservation.modify",
+    "version": "vate-0.3"
+  },
+  "assessment": {
+    "admission_layer": {
+      "control_kind": "partial_scope_projection",
+      "outcome": "attenuate",
+      "pass": true,
+      "reason_codes": [],
+      "status": "checked",
+      "verifier_gate_open": true
+    },
+    "caller_acceptance_layer": {
+      "caller_should_execute": false,
+      "pass": false,
+      "reason_codes": [
+        "CALLER_REQUIRED_TERM_OMITTED"
+      ],
+      "status": "decline_attenuation"
+    },
+    "contract": "vate-attenuation-control-assessment-v1",
+    "deterministic_summary": {
+      "admitted_items": [
+        "credit_amount"
+      ],
+      "control_kind": "partial_scope_projection",
+      "gate_status": "open",
+      "human_summary_authoritative": false,
+      "narrowed_or_omitted": [
+        {
+          "path": "/target/requested_terms/delivery_date",
+          "reason_code": "TERM_NOT_APPLIED",
+          "reason_visibility": "disclosed"
+        }
+      ],
+      "outcome": "attenuate",
+      "verified_effects": []
+    },
+    "execution_effect_layer": {
+      "pass": null,
+      "reason_codes": [],
+      "status": "not_checked",
+      "verified_effects": []
+    },
+    "purpose_layer": {
+      "missing_for_purpose": [
+        "credit_amount",
+        "delivery_date"
+      ],
+      "pass": false,
+      "purpose_status": "not_executed",
+      "reason_codes": [],
+      "status": "checked"
+    }
+  },
+  "caller_policy": {
+    "accept_partial": true,
+    "allow_envelope_narrowing": true,
+    "required_terms": [
+      "credit_amount",
+      "delivery_date"
+    ]
+  },
+  "effective": {
+    "action": "reservation.modify",
+    "constraints": {
+      "tool_allowlist": [
+        "reservation.modify"
+      ]
+    },
+    "operation_id": "op-reservation.modify",
+    "preimage_profile": "vate-attenuation-control-operation-v1",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_terms": {
+        "credit_amount": 5000
+      },
+      "resource": "store:42/record"
+    }
+  },
+  "original": {
+    "action": "reservation.modify",
+    "constraints": {
+      "tool_allowlist": [
+        "reservation.modify"
+      ]
+    },
+    "operation_id": "op-reservation.modify",
+    "preimage_profile": "vate-attenuation-control-operation-v1",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_terms": {
+        "credit_amount": 5000,
+        "delivery_date": "2027-01-15"
+      },
+      "resource": "store:42/record"
+    }
+  },
+  "purpose_requirements": {
+    "needed_terms": [
+      "credit_amount",
+      "delivery_date"
+    ]
+  }
+}

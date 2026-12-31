@@ -64,6 +64,10 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   and recheck published [Restoration RB receiving](reference/restoration-rb-receiving/README.md)
   captures (`draft-gilda-audit-restoration-evidence-00` §5.5, in
   `agent-evidence-vectors`) against `agent-evidence-verify` in CI.
+- [**Attenuation control**](reference/attenuation-control/README.md)
+  distinguishes a narrower authority envelope, partial disclosure or term
+  omission, and a hold for a fresh permit. The examples check caller
+  acceptance, derive reported state changes and identify unmet requester needs.
 - **Order, budget, and cross-format recipient reconciliation**:
   bilateral pre-committed archive comparison on attenuated purchase linkage in
   [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md); local
@@ -143,32 +147,29 @@ outside their scope.
 
 ### Next Technical Work
 
-- **Independent receiver selection, collection inventories, and signer authority:**
-  exercise [Recipient Assessment API](reference/recipient-assessment/README.md),
-  [Recipient Inbox](reference/recipient-inbox/README.md),
-  [Required Record Review](reference/required-records/README.md), and the
-  [detached-signature / issuer-authority examples](reference/recipient-signature-authority/README.md)
-  inside another receiving application using independently selected issuer/key
-  policies and collection requirements, including evaluator or inventory updates
-  that preserve earlier reports.
-- **Cross-operator revocation, key recovery, and queue-backed handoff:**
-  evaluate [post-admission runtime-key revocation](reference/post-admission-revocation-sample/README.md),
-  [`ES256` to `ML-DSA-65` status migration and execution-key recovery](reference/runtime-key-recovery/README.md),
-  and [delayed-ticket runtime handoffs](reference/runtime-handoff-delayed-ticket/README.md)
-  with an independently operated provider or queue-backed worker—distinguishing
-  queue message intake from provider work acceptance, and establishing operation
-  identity and old-worker exclusion under separate operator controls. Remote
-  cancellation, general PKI revocation, and independent proof of time or
-  complete history remain open (see [known gaps](docs/known-gaps.md)).
-- **Cross-format source evolution and A2A / external SUT evaluation:**
-  test how recipients maintain mappings when native receipt formats or evidence
-  semantics change (reusing the documented contracts in
-  [MUSUBI set2](reference/musubi-set2-receiving-sample/README.md),
-  [NENRIN S3](reference/nenrin-s3-crosswalk-example/README.md),
-  [UIBC v0.3](reference/uibc-v03-receiving-example/README.md),
-  [Receipt Protocol store reuse](docs/interop/receipt-protocol-store-reuse.md#connection-conditions),
-  and the [A2A evidence-review package](docs/a2a/evidence-reproduction.md)),
-  keeping fixed replay bundles distinct from live multi-operator integrations.
+1. **Compare the three attenuation modes across implementations.** Replay
+   [bound operations](reference/attenuation-control/CONTRACT.md) with
+   independent issuers and readers. Use records from adjacent protocols,
+   including [A2A evidence](docs/a2a/evidence-reproduction.md), as evidence
+   inputs. Compare how each implementation evaluates attenuation and
+   derives disclosures and state transitions. Identify decisions that
+   require additional observations.
+2. **Establish unused authority after expiry and transfer unresolved attempts.**
+   Test how a monotonic clock and control of execution slots can establish
+   that a permit expired unused. Across operators, distinguish queue intake
+   from work acceptance and check whether an earlier worker can still act.
+   Build on [attempt coverage](reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md),
+   [revocation](reference/post-admission-revocation-sample/README.md)
+   and [execution-key recovery](reference/runtime-key-recovery/README.md).
+   Remote cancellation, general PKI revocation, and independent proof of
+   time or complete history remain open (see [known gaps](docs/known-gaps.md)).
+3. **Let independent receivers select issuer authority and required records.**
+   Exercise the [recipient API](reference/recipient-assessment/README.md)
+   and [inbox](reference/recipient-inbox/README.md) in another application.
+   Have the receiver choose [authorized issuers and keys](reference/recipient-signature-authority/README.md)
+   and [collection requirements](reference/required-records/README.md).
+   Check how inventory or evaluator changes affect later decisions while
+   preserving earlier reports.
 
 ### Current Scope
 
@@ -232,11 +233,11 @@ certification, official compatibility, or future compatibility.
 
 - selective-disclosure or VC-oriented packaging profile
 - richer capability claim registry and extension points
-- formal `AID` abstraction guidance
+- guidance on formal identifier abstraction (`AID`)
 - clearer public-facing alternatives for `v0.1` mnemonic aliases after external
   feedback
 - AL3 and AL4 profiles
-- physical AI / `ABS` extensions
+- physical body extensions (`ABS`) for physical AI
 - stronger status discovery and federation guidance
 - production proof verification only after a separate dependency and security
   review decision

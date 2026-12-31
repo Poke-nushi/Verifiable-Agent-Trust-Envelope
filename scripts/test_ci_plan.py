@@ -12,7 +12,52 @@ def pr(*paths):
     return ci.plan("pull_request", paths=paths)
 
 
+def workflow_job(name):
+    workflow = (ci.ROOT / ci.WORKFLOW).read_text()
+    return re.split(r"^  [a-z0-9-]+:", workflow.split(f"\n  {name}:\n", 1)[1], flags=re.M)[0]
+
+
 class PlanTests(unittest.TestCase):
+    def test_attenuation_control_selection(self):
+        root = "reference/attenuation-control/"
+        self.assertEqual(pr(root + "README.md"), (set(), set()))
+        for path in ("CONTRACT.md", "attenuation_control.py", "run_examples.py",
+                     "schemas/binding.schema.json", "examples/guardrail-cap-narrow.json"):
+            with self.subTest(path=path):
+                self.assertEqual(pr(root + path), ({"core", "authority"}, set()))
+        authority = workflow_job("authority")
+        self.assertIn("python -bb -E -s -B scripts/run_ci_tests.py attenuation-control",
+                      [line.strip() for line in authority.splitlines()])
+        self.assertIn("python -I -B -S " + root + "run_examples.py --check", authority)
+        self.assertTrue((ci.ROOT / root / "test_attenuation_control.py").is_file())
+        self.assertIn("python scripts/check_repo_strict.py", workflow_job("core"))
+
+    def test_order_consumers(self):
+        root = "reference/mock-store/"
+        for name in ("order_handoff", "lookup_desk", "run_approved_order", "supplier_change",
+                     "run_supplier_change", "test_approved_order", "test_supplier_change"):
+            self.assertEqual(pr(root + name + ".py"), (set(), {"orders"}))
+        self.assertEqual(pr(root + "APPROVED-ORDER.md", root + "SUPPLIER-CHANGE.md"), (set(), set()))
+        self.assertEqual(pr("reference/request-binding/purchase_reauthorization.py"),
+                         (set(), {"reauthorization"}))
+        for group in ("orders", "reauthorization"):
+            self.assertTrue({"test_order_handoff.py", "test_lookup_handoff.py",
+                             "test_approved_order.py", "test_supplier_change.py"} <= set(ci.FOCUS[group][1]))
+        plan = workflow_job("plan")
+        self.assertIn("timeout-minutes: 12", plan)
+        focused = plan.split("id: focused")[1]
+        shared = focused.split("then", 1)[1].split("\n          fi", 1)[0]
+        for group in ("orders", "reauthorization"):
+            self.assertIn(f'"{group}"', focused.split("then", 1)[0])
+        purchase = workflow_job("purchase")
+        for name in ("run_handoff.py", "run_lookup_handoff.py", "run_approved_order.py", "run_supplier_change.py",
+                     "run_reauthorization.py"):
+            cmd = "python -IB " + root + name
+            self.assertEqual(purchase.count(cmd), 1)
+            self.assertEqual(focused.count(cmd), 1)
+            if name != "run_reauthorization.py":
+                self.assertIn(cmd, shared)
+
     def test_recent_local_changes(self):
         self.assertEqual(pr("README.md", "FAQ.md"), (set(), set()))
         self.assertEqual(pr("reference/mock-store/lookup_desk.py",
@@ -137,7 +182,7 @@ jobs:
         # separate distributions and frozen upstream copies need their own rules.
         direct = {
             "a2a-admission-replay", "a2a-metadata-adapter-demo", "acs-log-reader",
-            "adc-verifier", "authority-issuer", "authority-keychain", "authority-updates",
+            "adc-verifier", "attenuation-control", "authority-issuer", "authority-keychain", "authority-updates",
             "authzen-receipt-vectors", "caller-authority", "execution-evidence-demo",
             "http-verifier-demo", "minimal-al2-demo", "mock-store", "planned-migration",
             "quickstart-demo", "receipt-linkage-example", "recipient-assessment",

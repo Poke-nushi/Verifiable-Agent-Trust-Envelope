@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:attenuation-control:binding:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract", "preimage_profile", "canonicalization", "control_kind",
+    "admission_request_ref", "original_ref"
+  ],
+  "properties": {
+    "contract": {"const": "vate-attenuation-control-v1"},
+    "preimage_profile": {"const": "vate-attenuation-control-operation-v1"},
+    "canonicalization": {"const": "vate-v0.3-fixture-json"},
+    "control_kind": {
+      "enum": [
+        "unattenuated_allow", "envelope_narrowing", "partial_scope_projection",
+        "substantive_term_hold", "denied"
+      ]
+    },
+    "admission_request_ref": {"$ref": "#/$defs/reference"},
+    "original_ref": {"$ref": "#/$defs/reference"},
+    "effective_ref": {"$ref": "#/$defs/reference"}
+  },
+  "if": {"properties": {"control_kind": {"const": "denied"}}},
+  "then": {"not": {"required": ["effective_ref"]}},
+  "else": {"required": ["effective_ref"]},
+  "$defs": {
+    "decision": {
+      "type": "object",
+      "required": ["reason_codes"],
+      "properties": {
+        "reason_codes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*(?![\\s\\S])"}
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uri", "media_type", "digest"],
+      "properties": {
+        "uri": {"type": "string", "pattern": "^urn:sha256:[0-9a-f]{64}(?![\\s\\S])"},
+        "media_type": {"const": "application/json"},
+        "digest": {
+          "type": "object",
+          "required": ["alg", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "alg": {"const": "sha-256"},
+            "value": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"}
+          }
+        }
+      }
+    }
+  }
+}

@@ -20,27 +20,36 @@ LINUX = LOCAL | EXTERNAL | STATUS | {"archives", "npm-audit"}
 JOBS = LINUX | {"macos-platform"}
 
 # Small, frequently edited examples. Keep the tests of direct consumers together.
+ORDER_CONSUMERS = ("test_order_handoff.py", "test_lookup_handoff.py",
+                   "test_approved_order.py", "test_supplier_change.py")
 FOCUS = {
-    "orders": ("mock-store", ("test_order_handoff.py", "test_lookup_handoff.py")),
+    "orders": ("mock-store", ORDER_CONSUMERS),
     "folders": ("request-binding", ("test_folder_sharing.py", "test_folder_reauthorization.py")),
-    "reauthorization": ("mock-store", ("test_purchase_reauthorization.py",)),
+    "reauthorization": ("mock-store", ("test_purchase_reauthorization.py", *ORDER_CONSUMERS)),
 }
 FAST = {
     "mock-store/order_handoff.py": "orders",
     "mock-store/run_handoff.py": "orders",
     "mock-store/lookup_desk.py": "orders",
     "mock-store/run_lookup_handoff.py": "orders",
+    "mock-store/run_approved_order.py": "orders",
+    "mock-store/supplier_change.py": "orders",
+    "mock-store/run_supplier_change.py": "orders",
     "request-binding/folder_distribution.py": "folders",
     "request-binding/folder_sharing.py": "folders",
     "request-binding/purchase_reauthorization.py": "reauthorization",
     "mock-store/run_reauthorization.py": "reauthorization",
 }
 for group, (folder, names) in FOCUS.items():
-    FAST.update({f"{folder}/{name}": group for name in names})
+    for name in names:
+        # A test shared by two groups needs only one group on a test-only edit.
+        FAST.setdefault(f"{folder}/{name}", group)
 
 PROSE = {
     "README.md", "FAQ.md", "ROADMAP.md", "CONTRIBUTING.md", "SECURITY.md",
     "reference/mock-store/README.md", "reference/mock-store/ORDER-HANDOFF.md",
+    "reference/mock-store/APPROVED-ORDER.md", "reference/mock-store/SUPPLIER-CHANGE.md",
+    "reference/attenuation-control/README.md",
     "reference/mock-store/LOOKUP-HANDOFF.md", "reference/request-binding/README.md",
     "reference/request-binding/FOLDER-SHARING.md", "reference/request-binding/ENTRYPOINTS.md",
     "reference/request-binding/PURCHASE-REAUTHORIZATION.md", "reference/authority-keychain/README.md",
@@ -76,6 +85,7 @@ REFERENCE = {
     "a2a-task-evidence-purchase": {"a2a-purchase"},
     "adc-verifier": {"adc-fixed-pack", "core"},
     "amep": {"amep-handoff"},
+    "attenuation-control": {"core", "authority"},
     "execution-evidence-demo": SHARED,
     "historical-runtime": SHARED,
     "http-verifier-demo": {"core"},

@@ -198,7 +198,7 @@ canonical field names used in emitted `effective_constraints`.
 
 - `narrow` - the verifier reduced amount, scope, target, tool set, or time window
 - `require_new_permit` - execution may not proceed until a fresh or narrower permit is issued
-- `deny_if_not_accepted` - the verifier can proceed only if the runtime accepts the effective constraints
+- `deny_if_not_accepted` - execution may proceed only if the caller or runtime accepts the effective constraints
 
 Either a true `require_new_permit` flag or the `require_new_permit` mode
 closes the execution gate. A receipt with that mode and a false flag fails
@@ -225,7 +225,57 @@ closed execution gate. Standardized predecessor/successor lineage linking that
 receipt to a later re-issued permit or follow-on admission receipt is outside
 the v0.3 profile.
 
+## Control Boundaries Across Attenuation Modes
+
+This section and the four evaluation questions below describe the optional
+[`vate-attenuation-control-v1` contract](../reference/attenuation-control/CONTRACT.md),
+which leaves the AL2 v0.3 wire format and corpus unchanged.
+
+The [examples](../reference/attenuation-control/README.md) cover a purchase,
+a request for one store's sales and peer data, and a reservation change
+that requires both a credit and a new delivery date.
+
+| Mode | What changes | Who can proceed |
+| --- | --- | --- |
+| `narrow` | Only the authority envelope shrinks. A USD 25 order still fits when the cap falls from USD 1,000 to USD 30. | The caller may hand off the unchanged order within the reduced limits if its delegation permits the reduction. |
+| `deny_if_not_accepted` | The verifier admits fewer fields or explicitly removes terms it cannot apply. | The verifier leaves its gate open. The caller must accept the remaining scope before execution. |
+| `require_new_permit` | A proposal changes a commitment, such as reducing an order from 100 units to 60, or the verifier requires fresh approval after narrowing. | The gate stays closed. The caller can return the proposal to the principal. This receipt cannot authorize handoff. |
+
+Each requested field or term in the operation is binding. The verifier
+cannot silently drop a field or ignore a term and issue `allow`. A request
+for ten fields reduced to seven needs a recorded projection. A request
+that names only those seven can receive `allow` when no other restriction
+changes. An empty remaining scope requires `deny`.
+
+The projection records omissions in `changes` under `/target/requested_fields`
+or `/target/requested_terms`. A withheld basis still leaves a reason code
+and visibility on the change. The optional contract adds `admitted_fields` or
+`admitted_terms` to `effective_constraints` for comparison with the
+reconstructed candidate.
+
+## Four Distinct Evaluation Questions
+
+1. **What did the verifier admit?** The assessor starts with its own
+   reference to the admission request, checks the original operation and
+   evidence references, and replays the changes to reconstruct the candidate.
+   A valid record may close the execution gate.
+2. **Can the caller accept it?** A caller required to obtain peer sales
+   must decline if the verifier excludes them. A caller authorized to
+   accept the available fields may proceed. Neither can override a hold.
+3. **What effects does the result support?** Check the receipt link and
+   effective limits, then compare disclosed fields or derive the realized
+   value of each state transition. A copied request date in a credit entry
+   cannot establish rescheduling. An unchanged date contradicts a promised
+   move even if the report lists no policy violations.
+4. **Did the requester get what it needed?** Seven verified fields can
+   suffice for a store's own sales check. The same successful disclosure
+   can leave a district ranking incomplete. Record the missing inputs
+   separately from execution validity.
+
 ## Conformance Expectations
+
+The following checks belong to the [AL2 v0.3 corpus](../conformance/al2-vate-v0.3/).
+The four-layer assessment runs separately.
 
 The runnable conformance corpus checks that an attenuated receipt includes:
 

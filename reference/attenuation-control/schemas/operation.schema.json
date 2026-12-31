@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:attenuation-control:operation:v1",
+  "type": "object",
+  "required": ["preimage_profile", "operation_id", "action", "target", "constraints"],
+  "additionalProperties": false,
+  "properties": {
+    "preimage_profile": {"const": "vate-attenuation-control-operation-v1"},
+    "operation_id": {"$ref": "#/$defs/text"},
+    "action": {"enum": ["information.disclose", "commerce.order", "reservation.modify"]},
+    "target": {
+      "type": "object",
+      "required": ["resource", "audience"],
+      "additionalProperties": false,
+      "properties": {
+        "resource": {"$ref": "#/$defs/text", "not": {"pattern": "\\*"}},
+        "audience": {"$ref": "#/$defs/text"},
+        "requested_fields": {"$ref": "#/$defs/names", "maxItems": 64},
+        "requested_terms": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/text",
+            "not": {
+              "anyOf": [
+                {"enum": [".", "..", "__proto__", "prototype", "constructor"]},
+                {"pattern": "[\\u0000-\\u001f]"}
+              ]
+            }
+          },
+          "properties": {
+            "quantity": {"$ref": "#/$defs/integer", "minimum": 0},
+            "deadline": {"type": "string", "minLength": 1, "format": "date-time"},
+            "expires_at": {"type": "string", "minLength": 1, "format": "date-time"}
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {"$ref": "#/$defs/text"},
+              {"$ref": "#/$defs/integer"},
+              {"type": "boolean"},
+              {"$ref": "#/$defs/moneyAmount"}
+            ]
+          }
+        }
+      },
+      "oneOf": [{"required": ["requested_fields"]}, {"required": ["requested_terms"]}]
+    },
+    "constraints": {
+      "type": "object",
+      "required": ["tool_allowlist"],
+      "additionalProperties": false,
+      "properties": {
+        "tool_allowlist": {"$ref": "#/$defs/names"},
+        "max_amount": {"$ref": "#/$defs/moneyAmount"},
+        "target_resource": {"$ref": "#/$defs/text", "pattern": "^(\\*|[^*]+|[^*]*/\\*)(?![\\s\\S])"},
+        "expires_at": {"type": "string", "minLength": 1, "format": "date-time"},
+        "approval": {
+          "type": "object",
+          "required": ["mode"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"$ref": "#/$defs/text"},
+            "policy_ref": {"$ref": "#/$defs/text"}
+          }
+        }
+      }
+    }
+  },
+  "if": {"required": ["action"], "properties": {"action": {"const": "information.disclose"}}},
+  "then": {"properties": {"target": {"required": ["requested_fields"]}}},
+  "else": {"properties": {"target": {"required": ["requested_terms"]}}},
+  "allOf": [
+    {
+      "if": {"properties": {"constraints": {"required": ["max_amount"]}}},
+      "then": {
+        "properties": {"target": {"properties": {"requested_terms": {
+          "properties": {"amount": {"$ref": "#/$defs/moneyAmount"}}
+        }}}}
+      }
+    }
+  ],
+  "$defs": {
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path", "from", "reason_code"],
+      "properties": {
+        "op": {"enum": ["replace", "remove"]},
+        "path": {"type": "string", "pattern": "^/(constraints|target)/"},
+        "from": {},
+        "to": {},
+        "reason_code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*(?![\\s\\S])"},
+        "reason_visibility": {"enum": ["disclosed", "withheld", "opaque"]},
+        "reason_withheld": {"type": "boolean"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"op": {"const": "replace"}}},
+          "then": {"required": ["to"]},
+          "else": {"not": {"required": ["to"]}}
+        },
+        {
+          "if": {"required": ["reason_visibility"], "properties": {"reason_visibility": {"enum": ["opaque", "withheld"]}}},
+          "then": {"required": ["reason_withheld"], "properties": {"reason_withheld": {"const": true}}},
+          "else": {"properties": {"reason_withheld": {"const": false}}}
+        }
+      ]
+    },
+    "text": {"type": "string", "minLength": 1},
+    "integer": {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+    "names": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1, "uniqueItems": true},
+    "moneyAmount": {
+      "type": "object",
+      "required": ["currency", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}(?![\\s\\S])"},
+        "value": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,8})?(?![\\s\\S])"}
+      }
+    }
+  }
+}

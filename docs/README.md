@@ -1,6 +1,6 @@
 # VATE documentation guide
 
-Find specification text, machine-readable artifacts, runnable examples and external comparisons below. For a first run, start with the [60-second demo](../README.md#try-it-in-60-seconds). Entries follow `main` unless they name a release or commit. [Release and profile versions](../README.md#status-and-scope)
+Find specification text, machine-readable artifacts, runnable examples and external comparisons below. For a first run, start with the [60-second demo](../README.md#try-it-in-60-seconds). Entries follow `main` unless they name a release or commit. Check [release and profile versions](../README.md#status-and-scope) to identify the applicable artifact line.
 
 - [Specification](#specification)
 - [Schemas, registries and corpora](#schemas-registries-and-corpora)
@@ -95,6 +95,9 @@ after `v0.7.0`; they are not in that archive.
   admission context. See the [contract](../reference/request-binding/CONTRACT.md),
   the [Python API migration](../reference/request-binding/MIGRATION.md) and
   [entry-point coverage](../reference/request-binding/ENTRYPOINTS.md).
+- [Attenuation control](../reference/attenuation-control/README.md) separates
+  verifier admission from caller acceptance. Replay partial disclosures and
+  revised orders, then compare reported effects with the requester's needs.
 - [Receiver-selection cases](../reference/request-binding/receiver-selection/README.md):
   six synthetic cases that check whether an admission matches a separately
   saved request and whether a result belongs to that admission.

@@ -1,0 +1,338 @@
+{
+  "admission_receipt": {
+    "attenuation": {
+      "changes": [
+        {
+          "from": {
+            "currency": "USD",
+            "value": "1000.00"
+          },
+          "op": "replace",
+          "path": "/constraints/max_amount",
+          "reason_code": "POLICY_MAX_AMOUNT_NARROWED",
+          "to": {
+            "currency": "USD",
+            "value": "30.00"
+          }
+        }
+      ],
+      "effective_constraints": {
+        "max_amount": {
+          "currency": "USD",
+          "value": "30.00"
+        },
+        "tool_allowlist": [
+          "commerce.order"
+        ]
+      },
+      "effective_request_hash": "sha-256:40ce13979d21e022b4983f98c3f7a069b86204d634db9c393de0c04a603a65e2",
+      "mode": "narrow",
+      "original_request_hash": "sha-256:539d8c656a3e0682cb9dedb05abcf3493a9238236bd901aa288d7a2fed680484",
+      "require_new_permit": false
+    },
+    "attenuation_control": {
+      "admission_request_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "9ace7abaedf4466a1431d50ad3c660c8ec02ea832edd7f37dbb85998b2944ca4"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:9ace7abaedf4466a1431d50ad3c660c8ec02ea832edd7f37dbb85998b2944ca4"
+      },
+      "canonicalization": "vate-v0.3-fixture-json",
+      "contract": "vate-attenuation-control-v1",
+      "control_kind": "envelope_narrowing",
+      "effective_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "40ce13979d21e022b4983f98c3f7a069b86204d634db9c393de0c04a603a65e2"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:40ce13979d21e022b4983f98c3f7a069b86204d634db9c393de0c04a603a65e2"
+      },
+      "original_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "539d8c656a3e0682cb9dedb05abcf3493a9238236bd901aa288d7a2fed680484"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:539d8c656a3e0682cb9dedb05abcf3493a9238236bd901aa288d7a2fed680484"
+      },
+      "preimage_profile": "vate-attenuation-control-operation-v1"
+    },
+    "decision": {
+      "outcome": "attenuate",
+      "reason_codes": [
+        "POLICY_MAX_AMOUNT_NARROWED"
+      ]
+    },
+    "evidence": [
+      {
+        "digest": {
+          "alg": "sha-256",
+          "value": "2d940cc6748cbb9e27b99c03ca0e3b7fb74a02890bbe25bb439bbfe4a4b3c1d3"
+        },
+        "media_type": "application/json",
+        "type": "mission_permit",
+        "uri": "urn:sha256:2d940cc6748cbb9e27b99c03ca0e3b7fb74a02890bbe25bb439bbfe4a4b3c1d3",
+        "verification": {
+          "checked_at": "2026-12-26T10:00:00Z",
+          "method": "reference-match-only",
+          "result": "unknown"
+        }
+      }
+    ],
+    "expires_at": "2026-12-26T10:05:00Z",
+    "issued_at": "2026-12-26T10:00:00Z",
+    "policy": {
+      "policy_id": "example-receiver",
+      "policy_ref": "urn:example:policy",
+      "policy_version": "1"
+    },
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "proof": {
+      "format": "none"
+    },
+    "receipt_id": "urn:example:admission:request-op-commerce.order",
+    "receipt_type": "admission",
+    "request": {
+      "action": "commerce.order",
+      "action_binding": {
+        "canonicalization": "vate-v0.3-fixture-json",
+        "digest": {
+          "alg": "sha-256",
+          "value": "40ce13979d21e022b4983f98c3f7a069b86204d634db9c393de0c04a603a65e2"
+        },
+        "preimage_profile": "vate-attenuation-control-operation-v1",
+        "type": "profile_defined_digest"
+      },
+      "constraints": {
+        "max_amount": {
+          "currency": "USD",
+          "value": "1000.00"
+        },
+        "tool_allowlist": [
+          "commerce.order"
+        ]
+      },
+      "input_hash": "sha-256:539d8c656a3e0682cb9dedb05abcf3493a9238236bd901aa288d7a2fed680484",
+      "request_id": "request-op-commerce.order",
+      "transaction_id": "op-commerce.order"
+    },
+    "subject": {
+      "actor": "urn:example:agent",
+      "principal": "urn:example:manager",
+      "runtime": "urn:example:runtime"
+    },
+    "verifier": {
+      "id": "urn:example:receiver"
+    },
+    "version": "vate-0.3"
+  },
+  "admission_request": {
+    "action": "commerce.order",
+    "actor": "urn:example:agent",
+    "audience": "urn:example:store",
+    "constraints": {
+      "max_amount": {
+        "currency": "USD",
+        "value": "1000.00"
+      },
+      "tool_allowlist": [
+        "commerce.order"
+      ]
+    },
+    "evidence_refs": [
+      {
+        "digest": {
+          "alg": "sha-256",
+          "value": "2d940cc6748cbb9e27b99c03ca0e3b7fb74a02890bbe25bb439bbfe4a4b3c1d3"
+        },
+        "media_type": "application/json",
+        "type": "mission_permit",
+        "uri": "urn:sha256:2d940cc6748cbb9e27b99c03ca0e3b7fb74a02890bbe25bb439bbfe4a4b3c1d3"
+      }
+    ],
+    "expires_at": "2026-12-26T10:05:00Z",
+    "input_hash": "sha-256:539d8c656a3e0682cb9dedb05abcf3493a9238236bd901aa288d7a2fed680484",
+    "issued_at": "2026-12-26T10:00:00Z",
+    "principal": "urn:example:manager",
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "request_id": "request-op-commerce.order",
+    "runtime": "urn:example:runtime",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_terms": {
+        "amount": {
+          "currency": "USD",
+          "value": "25.00"
+        }
+      },
+      "resource": "store:42/record"
+    },
+    "transaction_id": "op-commerce.order",
+    "version": "vate-0.3"
+  },
+  "assessment": {
+    "admission_layer": {
+      "control_kind": "envelope_narrowing",
+      "outcome": "attenuate",
+      "pass": true,
+      "reason_codes": [],
+      "status": "checked",
+      "verifier_gate_open": true
+    },
+    "caller_acceptance_layer": {
+      "caller_should_execute": true,
+      "pass": true,
+      "reason_codes": [],
+      "status": "proceed_with_narrowed_envelope"
+    },
+    "contract": "vate-attenuation-control-assessment-v1",
+    "deterministic_summary": {
+      "admitted_items": [
+        "amount"
+      ],
+      "control_kind": "envelope_narrowing",
+      "gate_status": "open",
+      "human_summary_authoritative": false,
+      "narrowed_or_omitted": [
+        {
+          "path": "/constraints/max_amount",
+          "reason_code": "POLICY_MAX_AMOUNT_NARROWED",
+          "reason_visibility": "disclosed"
+        }
+      ],
+      "outcome": "attenuate",
+      "verified_effects": [
+        "amount"
+      ]
+    },
+    "execution_effect_layer": {
+      "outcome": "success",
+      "pass": true,
+      "reason_codes": [],
+      "status": "checked",
+      "verified_effects": [
+        "amount"
+      ]
+    },
+    "purpose_layer": {
+      "missing_for_purpose": [],
+      "pass": true,
+      "purpose_status": "satisfied",
+      "reason_codes": [],
+      "status": "checked"
+    }
+  },
+  "caller_policy": {
+    "accept_partial": true,
+    "allow_envelope_narrowing": true,
+    "required_terms": [
+      "amount"
+    ]
+  },
+  "effective": {
+    "action": "commerce.order",
+    "constraints": {
+      "max_amount": {
+        "currency": "USD",
+        "value": "30.00"
+      },
+      "tool_allowlist": [
+        "commerce.order"
+      ]
+    },
+    "operation_id": "op-commerce.order",
+    "preimage_profile": "vate-attenuation-control-operation-v1",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_terms": {
+        "amount": {
+          "currency": "USD",
+          "value": "25.00"
+        }
+      },
+      "resource": "store:42/record"
+    }
+  },
+  "original": {
+    "action": "commerce.order",
+    "constraints": {
+      "max_amount": {
+        "currency": "USD",
+        "value": "1000.00"
+      },
+      "tool_allowlist": [
+        "commerce.order"
+      ]
+    },
+    "operation_id": "op-commerce.order",
+    "preimage_profile": "vate-attenuation-control-operation-v1",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_terms": {
+        "amount": {
+          "currency": "USD",
+          "value": "25.00"
+        }
+      },
+      "resource": "store:42/record"
+    }
+  },
+  "post_execution_receipt": {
+    "admission": {
+      "decision": "attenuate",
+      "digest": {
+        "alg": "sha-256",
+        "value": "e474ee7229017c288bc53029e0396529e9d1bddb99f78ee3d7e89c933827826b"
+      },
+      "receipt_id": "urn:example:admission:request-op-commerce.order",
+      "uri": "urn:example:admission:request-op-commerce.order"
+    },
+    "execution": {
+      "effective_request_hash": "sha-256:40ce13979d21e022b4983f98c3f7a069b86204d634db9c393de0c04a603a65e2",
+      "finished_at": "2026-12-26T10:05:00Z",
+      "runtime": "urn:example:runtime",
+      "started_at": "2026-12-26T10:00:00Z",
+      "transaction_id": "op-commerce.order"
+    },
+    "issued_at": "2026-12-26T10:05:00Z",
+    "issuer": {
+      "id": "urn:example:runtime",
+      "role": "runtime"
+    },
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "receipt_id": "urn:example:post:request-op-commerce.order",
+    "receipt_type": "post_execution",
+    "result": {
+      "outcome": "success",
+      "output_hash": "sha-256:ea8a4b0d668f48fe476dea730b8de392478a882c01626a9ef989d4586797a25a",
+      "policy_violations": [],
+      "side_effects": [
+        {
+          "amount": {
+            "currency": "USD",
+            "value": "25.00"
+          },
+          "effect_type": "state_transition",
+          "transitions": {
+            "amount": {
+              "after": {
+                "currency": "USD",
+                "value": "25.00"
+              },
+              "before": null
+            }
+          }
+        }
+      ]
+    },
+    "version": "vate-0.3"
+  },
+  "purpose_requirements": {
+    "needed_terms": [
+      "amount"
+    ]
+  }
+}

@@ -1,0 +1,380 @@
+{
+  "admission_receipt": {
+    "attenuation": {
+      "changes": [
+        {
+          "from": "district_total",
+          "op": "remove",
+          "path": "/target/requested_fields/9",
+          "reason_code": "FIELD_NOT_DISCLOSABLE"
+        },
+        {
+          "from": "peer_units",
+          "op": "remove",
+          "path": "/target/requested_fields/8",
+          "reason_code": "FIELD_NOT_DISCLOSABLE"
+        },
+        {
+          "from": "peer_sales",
+          "op": "remove",
+          "path": "/target/requested_fields/7",
+          "reason_code": "REASON_BASIS_WITHHELD",
+          "reason_visibility": "withheld",
+          "reason_withheld": true
+        }
+      ],
+      "effective_constraints": {
+        "admitted_fields": [
+          "store_id",
+          "period",
+          "units",
+          "sales",
+          "returns",
+          "stock",
+          "hours"
+        ],
+        "tool_allowlist": [
+          "information.disclose"
+        ]
+      },
+      "effective_request_hash": "sha-256:7e46b0872ef9d7675a85bc87fcff5a1f54080f412c88ce055f5695405f0f145f",
+      "mode": "deny_if_not_accepted",
+      "original_request_hash": "sha-256:0ab1d128c23baf492d6a725fc8532625be0186ec41c35ff9509f6abf1c967845",
+      "require_new_permit": false
+    },
+    "attenuation_control": {
+      "admission_request_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "40d65af421d60b1df1c064f9b50c054ce1122a98fe83feece7b2e73a0d4b0780"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:40d65af421d60b1df1c064f9b50c054ce1122a98fe83feece7b2e73a0d4b0780"
+      },
+      "canonicalization": "vate-v0.3-fixture-json",
+      "contract": "vate-attenuation-control-v1",
+      "control_kind": "partial_scope_projection",
+      "effective_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "7e46b0872ef9d7675a85bc87fcff5a1f54080f412c88ce055f5695405f0f145f"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:7e46b0872ef9d7675a85bc87fcff5a1f54080f412c88ce055f5695405f0f145f"
+      },
+      "original_ref": {
+        "digest": {
+          "alg": "sha-256",
+          "value": "0ab1d128c23baf492d6a725fc8532625be0186ec41c35ff9509f6abf1c967845"
+        },
+        "media_type": "application/json",
+        "uri": "urn:sha256:0ab1d128c23baf492d6a725fc8532625be0186ec41c35ff9509f6abf1c967845"
+      },
+      "preimage_profile": "vate-attenuation-control-operation-v1"
+    },
+    "decision": {
+      "outcome": "attenuate",
+      "reason_codes": [
+        "FIELD_NOT_DISCLOSABLE",
+        "REASON_BASIS_WITHHELD"
+      ]
+    },
+    "evidence": [
+      {
+        "digest": {
+          "alg": "sha-256",
+          "value": "566f279104ee2f24799cf52ad5417cba218f2b7ec518fccfced5153afd1902a9"
+        },
+        "media_type": "application/json",
+        "type": "mission_permit",
+        "uri": "urn:sha256:566f279104ee2f24799cf52ad5417cba218f2b7ec518fccfced5153afd1902a9",
+        "verification": {
+          "checked_at": "2026-12-26T10:00:00Z",
+          "method": "reference-match-only",
+          "result": "unknown"
+        }
+      }
+    ],
+    "expires_at": "2026-12-26T10:05:00Z",
+    "issued_at": "2026-12-26T10:00:00Z",
+    "policy": {
+      "policy_id": "example-receiver",
+      "policy_ref": "urn:example:policy",
+      "policy_version": "1"
+    },
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "proof": {
+      "format": "none"
+    },
+    "receipt_id": "urn:example:admission:request-op-information.disclose",
+    "receipt_type": "admission",
+    "request": {
+      "action": "information.disclose",
+      "action_binding": {
+        "canonicalization": "vate-v0.3-fixture-json",
+        "digest": {
+          "alg": "sha-256",
+          "value": "7e46b0872ef9d7675a85bc87fcff5a1f54080f412c88ce055f5695405f0f145f"
+        },
+        "preimage_profile": "vate-attenuation-control-operation-v1",
+        "type": "profile_defined_digest"
+      },
+      "constraints": {
+        "tool_allowlist": [
+          "information.disclose"
+        ]
+      },
+      "input_hash": "sha-256:0ab1d128c23baf492d6a725fc8532625be0186ec41c35ff9509f6abf1c967845",
+      "request_id": "request-op-information.disclose",
+      "transaction_id": "op-information.disclose"
+    },
+    "subject": {
+      "actor": "urn:example:agent",
+      "principal": "urn:example:manager",
+      "runtime": "urn:example:runtime"
+    },
+    "verifier": {
+      "id": "urn:example:receiver"
+    },
+    "version": "vate-0.3"
+  },
+  "admission_request": {
+    "action": "information.disclose",
+    "actor": "urn:example:agent",
+    "audience": "urn:example:store",
+    "constraints": {
+      "tool_allowlist": [
+        "information.disclose"
+      ]
+    },
+    "evidence_refs": [
+      {
+        "digest": {
+          "alg": "sha-256",
+          "value": "566f279104ee2f24799cf52ad5417cba218f2b7ec518fccfced5153afd1902a9"
+        },
+        "media_type": "application/json",
+        "type": "mission_permit",
+        "uri": "urn:sha256:566f279104ee2f24799cf52ad5417cba218f2b7ec518fccfced5153afd1902a9"
+      }
+    ],
+    "expires_at": "2026-12-26T10:05:00Z",
+    "input_hash": "sha-256:0ab1d128c23baf492d6a725fc8532625be0186ec41c35ff9509f6abf1c967845",
+    "issued_at": "2026-12-26T10:00:00Z",
+    "principal": "urn:example:manager",
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "request_id": "request-op-information.disclose",
+    "runtime": "urn:example:runtime",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_fields": [
+        "store_id",
+        "period",
+        "units",
+        "sales",
+        "returns",
+        "stock",
+        "hours",
+        "peer_sales",
+        "peer_units",
+        "district_total"
+      ],
+      "resource": "store:42/record"
+    },
+    "transaction_id": "op-information.disclose",
+    "version": "vate-0.3"
+  },
+  "assessment": {
+    "admission_layer": {
+      "control_kind": "partial_scope_projection",
+      "outcome": "attenuate",
+      "pass": true,
+      "reason_codes": [],
+      "status": "checked",
+      "verifier_gate_open": true
+    },
+    "caller_acceptance_layer": {
+      "caller_should_execute": true,
+      "pass": true,
+      "reason_codes": [],
+      "status": "accept_partial_and_proceed"
+    },
+    "contract": "vate-attenuation-control-assessment-v1",
+    "deterministic_summary": {
+      "admitted_items": [
+        "hours",
+        "period",
+        "returns",
+        "sales",
+        "stock",
+        "store_id",
+        "units"
+      ],
+      "control_kind": "partial_scope_projection",
+      "gate_status": "open",
+      "human_summary_authoritative": false,
+      "narrowed_or_omitted": [
+        {
+          "path": "/target/requested_fields/9",
+          "reason_code": "FIELD_NOT_DISCLOSABLE",
+          "reason_visibility": "disclosed"
+        },
+        {
+          "path": "/target/requested_fields/8",
+          "reason_code": "FIELD_NOT_DISCLOSABLE",
+          "reason_visibility": "disclosed"
+        },
+        {
+          "path": "/target/requested_fields/7",
+          "reason_code": "REASON_BASIS_WITHHELD",
+          "reason_visibility": "withheld"
+        }
+      ],
+      "outcome": "attenuate",
+      "verified_effects": [
+        "hours",
+        "period",
+        "returns",
+        "sales",
+        "stock",
+        "store_id",
+        "units"
+      ]
+    },
+    "execution_effect_layer": {
+      "outcome": "success",
+      "pass": true,
+      "reason_codes": [],
+      "status": "checked",
+      "verified_effects": [
+        "hours",
+        "period",
+        "returns",
+        "sales",
+        "stock",
+        "store_id",
+        "units"
+      ]
+    },
+    "purpose_layer": {
+      "missing_for_purpose": [
+        "district_total",
+        "peer_sales"
+      ],
+      "pass": false,
+      "purpose_status": "unmet_despite_valid_execution",
+      "reason_codes": [],
+      "status": "checked"
+    }
+  },
+  "caller_policy": {
+    "accept_partial": true,
+    "allow_envelope_narrowing": true,
+    "required_fields": [
+      "store_id",
+      "sales"
+    ]
+  },
+  "effective": {
+    "action": "information.disclose",
+    "constraints": {
+      "tool_allowlist": [
+        "information.disclose"
+      ]
+    },
+    "operation_id": "op-information.disclose",
+    "preimage_profile": "vate-attenuation-control-operation-v1",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_fields": [
+        "store_id",
+        "period",
+        "units",
+        "sales",
+        "returns",
+        "stock",
+        "hours"
+      ],
+      "resource": "store:42/record"
+    }
+  },
+  "original": {
+    "action": "information.disclose",
+    "constraints": {
+      "tool_allowlist": [
+        "information.disclose"
+      ]
+    },
+    "operation_id": "op-information.disclose",
+    "preimage_profile": "vate-attenuation-control-operation-v1",
+    "target": {
+      "audience": "urn:example:store",
+      "requested_fields": [
+        "store_id",
+        "period",
+        "units",
+        "sales",
+        "returns",
+        "stock",
+        "hours",
+        "peer_sales",
+        "peer_units",
+        "district_total"
+      ],
+      "resource": "store:42/record"
+    }
+  },
+  "post_execution_receipt": {
+    "admission": {
+      "decision": "attenuate",
+      "digest": {
+        "alg": "sha-256",
+        "value": "8e5be12de26fcc5964d1d1c01aeae000eed68e98327ce9c536d6a35d2381c8ed"
+      },
+      "receipt_id": "urn:example:admission:request-op-information.disclose",
+      "uri": "urn:example:admission:request-op-information.disclose"
+    },
+    "execution": {
+      "effective_request_hash": "sha-256:7e46b0872ef9d7675a85bc87fcff5a1f54080f412c88ce055f5695405f0f145f",
+      "finished_at": "2026-12-26T10:05:00Z",
+      "runtime": "urn:example:runtime",
+      "started_at": "2026-12-26T10:00:00Z",
+      "transaction_id": "op-information.disclose"
+    },
+    "issued_at": "2026-12-26T10:05:00Z",
+    "issuer": {
+      "id": "urn:example:runtime",
+      "role": "runtime"
+    },
+    "profile": "VATE-AL2-Verifier-Admission-v0.3",
+    "receipt_id": "urn:example:post:request-op-information.disclose",
+    "receipt_type": "post_execution",
+    "result": {
+      "outcome": "success",
+      "output_hash": "sha-256:5dbd8a08e68874bb3d183ffa88d8aec7701c813b1fef2383697039763eabe387",
+      "policy_violations": [],
+      "side_effects": [
+        {
+          "disclosed_fields": [
+            "store_id",
+            "period",
+            "units",
+            "sales",
+            "returns",
+            "stock",
+            "hours"
+          ],
+          "effect_type": "field_disclosure"
+        }
+      ]
+    },
+    "version": "vate-0.3"
+  },
+  "purpose_requirements": {
+    "needed_fields": [
+      "sales",
+      "peer_sales",
+      "district_total"
+    ]
+  }
+}
