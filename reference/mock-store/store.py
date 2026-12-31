@@ -18,7 +18,7 @@ def admission_link(admission, source_uri):
 class Store:
     purchase_policy = POLICY
 
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, verifier_id="did:web:shop.example"):
         directory.mkdir(mode=0o700, parents=True, exist_ok=False)
         self.directory = directory
         self.db_path = directory / "merchant.sqlite"
@@ -36,7 +36,7 @@ class Store:
         self.authority = FixtureAuthority(policy=self.purchase_policy)
         self.proofs = {}
         state = b.durable_state_module().DurableStateStore.create(directory / "vate-state",
-                    scope="mock checkout", verifier_id="did:web:shop.example")
+                    scope="mock checkout", verifier_id=verifier_id)
         self.now = NOW
         self.boundary = b.DispatchBoundary(execute=self._commit_order, clock=lambda: self.now)
         self.verifier = b.core.VateVerifier(verifier_id=state.verifier_id, policy=self.purchase_policy, state_store=state,
@@ -267,7 +267,7 @@ class Store:
         admission = b.decode(self.approval(cart)["receipt"])
         return {"version": b.core.VERSION, "profile": b.core.PROFILE, "receipt_type": "post_execution",
                 "receipt_id": "result-" + cart, "issued_at": order["recorded_at"],
-                "issuer": {"id": "did:web:shop.example", "role": "verifier"},
+                "issuer": {"id": self.verifier.verifier_id, "role": "verifier"},
                 "admission": admission_link(admission, check["receipt_ref"]["uri"]),
                 "execution": {**view["execution"], "transaction_id": order["operation_id"],
                               "runtime": check["caller_authorization"]["runtime"],

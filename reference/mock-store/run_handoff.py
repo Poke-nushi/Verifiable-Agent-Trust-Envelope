@@ -25,6 +25,13 @@ EARLY, LATE = "2026-11-28T08:00:00Z", "2026-11-28T11:00:00Z"
 class ScheduledStore(Store):
     """The offer commitment covers delivery time even though the order row omits it."""
 
+    source = SUPPLIER
+    intake_route = "api"
+
+    def __init__(self, directory, **kwargs):
+        super().__init__(directory, **kwargs)
+        self._posted_routes = {}
+
     @classmethod
     def _offer(cls, db, cart):
         offer = super()._offer(db, cart)
@@ -35,25 +42,30 @@ class ScheduledStore(Store):
         # A separate reservation book knows the supplier's admission and intake
         # ticket. It never receives the buyer's private submission file.
         super()._commit_order(effective, checkpoint)
+        cart = b.decode(effective)["payload"]["order_id"]
+        self._posted_routes[cart] = self.intake_route
         check = b.decode(checkpoint)
-        self.reservation = {"receipt_ref": check["receipt_ref"], "ticket": "T-41", "route": "api",
+        self.reservation = {"receipt_ref": check["receipt_ref"], "ticket": "T-41", "route": self.intake_route,
                             "principal": check["caller_authorization"]["principal"],
                             "accepted_at": b.core.iso(self.now)}
 
     def posting(self, cart, *, observed_at, received_at):
         """The journal reads its own checkpoint, independently of the reservation."""
         view, check = self._execution_record(cart)
-        scope = {"ticket": "T-41", "route": "api", "receipt_ref": check["receipt_ref"],
+        route = self._posted_routes[cart]
+        scope = {"ticket": "T-41", "route": route, "receipt_ref": check["receipt_ref"],
                  "principal": check["caller_authorization"]["principal"]}
         readback = b.encode({"status": "recorded", "order": view["order"]})
-        return Observation(SUPPLIER, received_at, b.encode({**scope, "observed_at": observed_at,
-                           "checked": ["api"], "readback": readback.decode()}))
+        return Observation(self.source, received_at, b.encode({**scope, "observed_at": observed_at,
+                           "checked": [route], "readback": readback.decode()}))
 
 
-def retain_submission(shop, *, selected_at, sent_at, authority_from, authority_until, permit_ref=None):
+def retain_submission(shop, *, selected_at, sent_at, authority_from, authority_until, permit_ref=None,
+                      cart=JOB, source=SUPPLIER):
     """Keep the buyer's selection and the exact checkout inputs before sending."""
-    row = shop.approval(JOB)
-    buyer = buyer_selection(shop, JOB, PRINCIPAL, selected_at=selected_at)
+    row = shop.approval(cart)
+    buyer = buyer_selection(shop, cart, PRINCIPAL, selected_at=selected_at)
+    buyer["source"] = source
     copy = {"selection": b.encode(buyer).decode(), "request": row["selected_request"].decode(),
             "original": row["original"].decode(), "effective": row["effective"].decode(),
             "admission": row["receipt"].decode(), "ticket": "T-41", "route": "api",
@@ -62,7 +74,7 @@ def retain_submission(shop, *, selected_at, sent_at, authority_from, authority_u
         b.need(permit_ref == b.reference(row["approval"]), "UNSELECTED_PERMIT")
         copy["permit_ref"] = permit_ref
     dispatch = b.encode(copy)
-    selection = b.encode({"job": JOB, "principal": PRINCIPAL, "source": SUPPLIER,
+    selection = b.encode({"job": cart, "principal": PRINCIPAL, "source": source,
                           "dispatch_ref": b.reference(dispatch), "routes": ["api", "web"],
                           "posting_proves_acceptance": False, "final_empty": True})
     return {"selection": selection, "dispatch": dispatch}
