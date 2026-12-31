@@ -39,6 +39,8 @@ If a new agent takes over after a lost reply, [check which order it can confirm]
 
 To follow one purchase from a change of product through checkout and a paid lookup, [trace the delivery the buyer approved](APPROVED-ORDER.md).
 
+If the buyer changes printers, [check whether the first printer can still take the order](SUPPLIER-CHANGE.md) before sending it to the second.
+
 ## Check the result against the purchase the recipient selected
 
 The harness acts for buyer A and saves the request reference, offer, approval and chosen readback source in the buyer's own file, `buyer/selection.json`, before checkout. The fixture supplies the approved terms. The agent-side fixture builds its unsigned result from the checkout response. A separate read-only session retrieves A's recorded order from the merchant. The receiver keeps its original selection when a result or an observation arrives later.
