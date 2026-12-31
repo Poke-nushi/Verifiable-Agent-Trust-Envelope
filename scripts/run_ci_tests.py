@@ -1,4 +1,4 @@
-"""Run registered CI checks or the macOS-specific suites with no silent skips."""
+"""Run registered CI suites with no silent skips."""
 
 from __future__ import annotations
 
@@ -63,7 +63,8 @@ def run_suite(suite, required=()):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=("checks", "focused", "macos", "macos-paths", "macos-binding", "macos-keychain"))
+    parser.add_argument("group", choices=("checks", "focused", "attenuation-control", "macos",
+                                          "macos-paths", "macos-binding", "macos-keychain"))
     args = parser.parse_args()
     if args.group == "focused":
         groups = json.loads(os.environ["CI_FOCUS"])
@@ -73,6 +74,10 @@ def main():
         for group in groups:
             directory, files = ci_plan.FOCUS[group]
             suites.extend(("reference/" + directory, name, ()) for name in files)
+        # Order and reauthorization changes can select the same consumer.
+        suites = list(dict.fromkeys(suites))
+    elif args.group == "attenuation-control":
+        suites = [("reference/attenuation-control", "test_*.py", ())]
     elif args.group != "checks":
         if sys.platform != "darwin":
             parser.error("macos requires a macOS host")

@@ -8,11 +8,14 @@ schemas using Draft 2020-12.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
-from vate_conformance import try_parse_time
+from check_repo import ATTENUATION_CONTROL, attenuation_example_pairs
+from vate_conformance import decode_json_pointer_segment, try_parse_time
 
 ROOT = Path(__file__).resolve().parents[1]
 JSON_ONLY_FILES = [
@@ -1130,6 +1133,349 @@ def check_exact_schema_tokens(validator_class) -> None:
                     raise SystemExit(f"{label}: accepted token suffix {suffix!r}")
 
 
+def check_effect_summary(assessment, label):
+    # Draft 2020-12 cannot express equality of arbitrary sibling arrays.
+    execution = assessment["execution_effect_layer"]
+    summary = assessment["deterministic_summary"]
+    reported = execution["verified_effects"]
+    if reported != summary["verified_effects"]:
+        raise SystemExit(f"{label}: verified effects differ from the execution layer")
+    for name, items in (
+        ("verified_effects", reported),
+        ("admitted_items", summary["admitted_items"]),
+        ("missing_for_purpose", assessment["purpose_layer"]["missing_for_purpose"]),
+    ):
+        if items != sorted(items):
+            raise SystemExit(f"{label}: {name} must be sorted")
+    paths = [change["path"] for change in summary["narrowed_or_omitted"]]
+    if len(paths) != len(set(paths)):
+        raise SystemExit(f"{label}: duplicate change path")
+    verified, admitted = set(reported), set(summary["admitted_items"])
+    if summary["control_kind"] == "partial_scope_projection":
+        prefix = "/target/requested_terms/"
+        for path in paths:
+            if path.startswith(prefix):
+                segment = path.removeprefix(prefix)
+                term = decode_json_pointer_segment(segment)
+                if term is None or "/" in segment:
+                    raise SystemExit(f"{label}: invalid term pointer {path!r}")
+                if term in admitted or term in verified:
+                    raise SystemExit(f"{label}: omitted term {term!r} is still admitted or verified")
+    if not verified <= admitted:
+        raise SystemExit(f"{label}: verified effects exceed the admitted scope")
+    if execution["pass"] is True and execution["outcome"] == "success" and verified != admitted:
+        raise SystemExit(f"{label}: success requires all admitted items")
+
+
+def attenuation_boundary_assessments():
+    """Generate assessments with the same issuer and assessor as the fixed bundles."""
+    spec = importlib.util.spec_from_file_location("_attenuation_examples", ATTENUATION_CONTROL / "run_examples.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError("attenuation examples unavailable")
+    examples = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(examples)
+    bundles = dict(examples.examples())
+
+    def assess(bundle, **updates):
+        selected = examples.ac.reference(examples.ac.encode(bundle["admission_request"]))
+        return examples.assess({**bundle, **updates}, selected)
+
+    order = bundles["guardrail-cap-narrow"]
+    held = bundles["substantive-term-hold"]
+    disclosure = bundles["partial-disclosure-accepted"]
+    held_post = examples.post(held["admission_receipt"], held["effective"], [])
+    yield "omitted inputs", assess(held, caller_policy=None, purpose_requirements=None)
+    yield "invalid requirements", assess(order, purpose_requirements={"needed_terms": []})
+    yield "invalid policy", assess(order, caller_policy={"accept_partial": 1})
+    yield "closed gate", assess(held, post_execution_receipt=held_post, caller_policy=None)
+    yield "both gates closed", assess(held, post_execution_receipt=held_post)
+    yield "caller declined", assess(disclosure, caller_policy=bundles["partial-disclosure-declined"]["caller_policy"])
+    for outcome in ("partial_success", "failed", "cancelled"):
+        post = examples.post(order["admission_receipt"], order["effective"], [])
+        post["result"]["outcome"] = outcome
+        yield outcome, assess(order, post_execution_receipt=post)
+
+    # Exercise all four envelope slots and a projection that also narrows the envelope.
+    operation = examples.operation("commerce.order", {"fee/bearer~1": "buyer", "fee/bearer/": "seller"},
+                                   max_amount=examples.usd("10"), tool_allowlist=["read", "buy"],
+                                   target_resource="*", expires_at=examples.END)
+    limits = {"max_amount": examples.usd("5"), "tool_allowlist": ["buy"],
+              "target_resource": operation["target"]["resource"], "expires_at": examples.START}
+    terms = ["fee/bearer~1", "fee/bearer/"]
+
+    def limited(supported):
+        return examples.bundle(operation, {"supported_terms": supported, "constraints": limits},
+                               examples.CALLER, {"needed_terms": terms})
+
+    yield "four limits", limited(terms)["assessment"]
+    projected = limited(["fee/bearer/"])
+    yield "escaped omission", projected["assessment"]
+    policy = {"required_fields": ["sales"], "required_terms": terms}
+    yield "all decline reasons", assess(projected, caller_policy=policy)
+
+
+def assessment_contradictions(validator, rejected, generated):
+    def assessment(name):
+        return load_json(ATTENUATION_CONTROL / f"examples/{name}.json")["assessment"]
+
+    # Swap entire well-formed layers to isolate cross-layer contradictions.
+    denied = assessment("no-fields-denied")
+    held = assessment("substantive-term-hold")
+    allowed = assessment("permitted-fields-allow")
+    narrowed = assessment("guardrail-cap-narrow")
+    projected = assessment("partial-disclosure-accepted")
+    declined = assessment("partial-disclosure-declined")
+    unverified = assessment("unapplied-term-raw-echo-trap")
+    unmet = assessment("partial-disclosure-purpose-split")["purpose_layer"]
+    unchecked = rejected["purpose_layer"]
+
+    def with_paths(report, *paths):
+        summary = report["deterministic_summary"]
+        changes = [dict(summary["narrowed_or_omitted"][0], path=path) for path in paths]
+        return dict(report, deterministic_summary=dict(summary, narrowed_or_omitted=changes))
+
+    # A hold can contain either kind of path, so only the path grammar rejects these.
+    for path in ("/constraints/", "/constraints/approval", "/constraints/tool_allowlist/0",
+                 "/constraints/max_amount/currency", "/constraints/expires_at\n", "/target/",
+                 "/target/requested_fields/", "/target/requested_fields/-1", "/target/requested_terms/"):
+        yield with_paths(held, path)
+    validator.validate(with_paths(narrowed, "/constraints/max_amount/value"))
+    validator.validate(with_paths(projected, "/target/requested_fields"))
+    yield with_paths(narrowed, "/target/requested_fields/0")
+    yield with_paths(projected, "/constraints/tool_allowlist")
+    limits = generated["four limits"]["deterministic_summary"]["narrowed_or_omitted"]
+    yield with_paths(narrowed, *(item["path"] for item in limits), "/constraints/max_amount/value")
+
+    for report, codes in (
+        (denied, ["CALLER_PARTIAL_SCOPE_DISALLOWED"]),
+        (denied, ["ADMISSION_DENIED", "OTHER"]),
+        (held, ["ADMISSION_DENIED"]),
+        (held, ["FRESH_PERMIT_REQUIRED", "OTHER"]),
+        (declined, []),
+        (declined, ["CALLER_REQUIRED_FIELD_OMITTED", "OTHER"]),
+    ):
+        yield dict(report, caller_acceptance_layer=dict(report["caller_acceptance_layer"], reason_codes=codes))
+
+    gate_code = "POST_EXEC_ADMISSION_NOT_EXECUTABLE"
+    caller_code = "POST_EXEC_CALLER_ACCEPTANCE_VIOLATED"
+    for report, codes in (
+        (unverified, [gate_code]),
+        (unverified, [caller_code]),
+        (generated["closed gate"], ["OTHER"]),
+        (generated["closed gate"], [gate_code, caller_code]),
+        (generated["both gates closed"], [caller_code]),
+        (generated["both gates closed"], [gate_code]),
+        (generated["caller declined"], ["OTHER"]),
+        (generated["caller declined"], [caller_code, gate_code]),
+    ):
+        yield dict(report, execution_effect_layer=dict(report["execution_effect_layer"], reason_codes=codes))
+
+    for layer in ("caller_acceptance_layer", "execution_effect_layer", "purpose_layer"):
+        yield {**rejected, layer: dict(rejected[layer], reason_codes=["UNEXPECTED"])}
+    yield dict(rejected, purpose_layer=denied["purpose_layer"])
+
+    for source in (denied, held, allowed, narrowed, projected):
+        pending = dict(source, execution_effect_layer=held["execution_effect_layer"], purpose_layer=unchecked,
+                       deterministic_summary=dict(source["deterministic_summary"], verified_effects=[]))
+        validator.validate(pending)
+        for other in (denied, held, allowed, narrowed, projected, declined):
+            swapped = dict(pending, caller_acceptance_layer=other["caller_acceptance_layer"])
+            if other is source or (other is declined and source["admission_layer"]["verifier_gate_open"]):
+                validator.validate(swapped)
+            else:
+                yield swapped
+        for caller in (rejected["caller_acceptance_layer"],
+                       {"status": "invalid_policy", "pass": False, "caller_should_execute": False,
+                        "reason_codes": ["INVALID_CALLER_POLICY"]}):
+            validator.validate(dict(pending, caller_acceptance_layer=caller))
+
+    for purpose in (allowed["purpose_layer"], unmet, unverified["purpose_layer"]):
+        yield dict(declined, purpose_layer=purpose)
+    for purpose in (allowed["purpose_layer"], unmet, denied["purpose_layer"], unchecked,
+                    dict(unchecked, reason_codes=["OTHER"]),
+                    dict(unchecked, reason_codes=["EXECUTION_UNVERIFIED", "OTHER"]),
+                    {**unchecked, "status": "invalid_requirements", "pass": False, "reason_codes": ["INVALID"]}):
+        yield dict(unverified, purpose_layer=purpose)
+    for outcome in ("success", "partial_success", "failed", "cancelled"):
+        effects = [] if outcome in ("failed", "cancelled") else allowed["execution_effect_layer"]["verified_effects"]
+        checked = dict(allowed, execution_effect_layer=dict(allowed["execution_effect_layer"],
+                                                           outcome=outcome, verified_effects=effects),
+                       deterministic_summary=dict(allowed["deterministic_summary"], verified_effects=effects),
+                       purpose_layer=unchecked)
+        validator.validate(checked)
+        yield dict(checked, purpose_layer=denied["purpose_layer"])
+        yield dict(checked, purpose_layer=unverified["purpose_layer"])
+
+
+def check_effect_summary_negatives(validator, assessment, projected):
+    execution, summary = assessment["execution_effect_layer"], assessment["deterministic_summary"]
+    subset = execution["verified_effects"][:1]
+    partial = dict(assessment, execution_effect_layer=dict(execution, outcome="partial_success", verified_effects=subset),
+                   deterministic_summary=dict(summary, verified_effects=subset))
+    validator.validate(partial)
+    check_effect_summary(partial, "valid partial report")
+
+    def with_summary(report, **updates):
+        return dict(report, deterministic_summary={**report["deterministic_summary"], **updates})
+
+    def with_effects(report, items):
+        return dict(report, execution_effect_layer=dict(report["execution_effect_layer"], verified_effects=items),
+                    deterministic_summary=dict(report["deterministic_summary"], verified_effects=items))
+
+    changes = projected["deterministic_summary"]["narrowed_or_omitted"]
+    purpose = projected["purpose_layer"]
+    omitted = "fee/bearer~1"
+    restored = sorted([*projected["deterministic_summary"]["admitted_items"], omitted])
+    cases = [
+        ("verified effects differ", with_summary(assessment, verified_effects=subset)),
+        ("exceed the admitted scope", with_effects(partial, ["outside"])),
+        ("success requires all", with_effects(assessment, subset)),
+        ("verified_effects must be sorted", with_effects(assessment, execution["verified_effects"][::-1])),
+        ("admitted_items must be sorted", with_summary(assessment, admitted_items=summary["admitted_items"][::-1])),
+        ("missing_for_purpose must be sorted", dict(projected, purpose_layer=dict(
+            purpose, missing_for_purpose=purpose["missing_for_purpose"][::-1]))),
+        ("duplicate change path", with_summary(
+            projected, narrowed_or_omitted=[*changes, dict(changes[0], reason_code="OTHER")])),
+        ("omitted term", with_summary(projected, admitted_items=restored)),
+        ("omitted term", with_effects(dict(projected, execution_effect_layer=partial["execution_effect_layer"],
+                                           purpose_layer=partial["purpose_layer"]), [omitted])),
+    ]
+    for segment in ("fee~2bearer", "fee/bearer"):
+        invalid = dict(changes[0], path="/target/requested_terms/" + segment)
+        cases.append(("invalid term pointer", with_summary(projected, narrowed_or_omitted=[invalid])))
+    for expected, example in cases:
+        validator.validate(example)
+        try:
+            check_effect_summary(example, "inconsistent effects")
+        except SystemExit as exc:
+            if expected not in str(exc):
+                raise
+        else:
+            raise SystemExit(f"attenuation-control accepted contradictory effect summary: {expected}")
+    return len(cases)
+
+
+def check_attenuation_control(validator_class, format_checker) -> None:
+    # Byte equality covers generated and stored bundles, including intentional
+    # effect mismatches whose AL2 records must still be structurally valid.
+    subprocess.run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "run_examples.py"), "--check"],
+                   check=True)
+    validators = {}
+    for path in sorted((ATTENUATION_CONTROL / "schemas").glob("*.schema.json")):
+        schema = load_json(path)
+        validator_class.check_schema(schema)
+        validators[path.name.split(".")[0]] = validator_class(schema, format_checker=format_checker)
+        for key in ("change", "decision"):
+            if key in schema.get("$defs", {}):
+                validators[key] = validator_class(schema["$defs"][key], format_checker=format_checker)
+    count = 0
+    for label, value, schema in attenuation_example_pairs():
+        error = next(validator_class(schema, format_checker=format_checker).iter_errors(value), None)
+        if error:
+            raise SystemExit(f"{label} failed strict validation at {error.json_path}: {error.message}")
+        if label.endswith("/assessment"):
+            check_effect_summary(value, label)
+        count += 1
+
+    generated = dict(attenuation_boundary_assessments())
+    for label, report in generated.items():
+        if not report["admission_layer"]["pass"]:
+            raise SystemExit(f"{label}: generated admission failed")
+        validators["assessment"].validate(report)
+        check_effect_summary(report, label)
+
+    cap = load_json(ATTENUATION_CONTROL / "examples/guardrail-cap-narrow.json")
+    fields = load_json(ATTENUATION_CONTROL / "examples/partial-disclosure-accepted.json")["original"]
+    original = cap["original"]
+    binding = cap["admission_receipt"]["attenuation_control"]
+    assessment = cap["assessment"]
+    held = load_json(ATTENUATION_CONTROL / "examples/substantive-term-hold.json")["assessment"]
+    declined = load_json(ATTENUATION_CONTROL / "examples/partial-disclosure-declined.json")["assessment"]
+    summary = assessment["deterministic_summary"]
+    execution = assessment["execution_effect_layer"]
+    unchecked = {"status": "not_checked", "pass": None, "reason_codes": []}
+    negatives = [
+        ("operation", dict(original, unexpected=True)),
+        ("operation", dict(original, action="information.disclose")),
+        ("operation", dict(original, target=dict(original["target"], resource="*"))),
+        ("operation", dict(original, constraints={"tool_allowlist": ["a", "a"]})),
+        ("operation", dict(original, constraints={"tool_allowlist": ["a"], "expires_at": "2026-12-31"})),
+        ("binding", dict(binding, control_kind="denied")),
+        ("binding", {k: v for k, v in binding.items() if k != "effective_ref"}),
+        ("binding", dict(binding, original_ref=dict(binding["original_ref"], uri=binding["original_ref"]["uri"] + "\n"))),
+        ("caller-policy", {"accept_partial": 1}),
+        ("caller-policy", {"required_terms": ["date", "date"]}),
+        ("caller-policy", {"required_fields": [""]}),
+        ("caller-policy", {"ignore_omitted": True}),
+        ("assessment", dict(assessment, admission_layer=dict(assessment["admission_layer"], verifier_gate_open=False))),
+        ("assessment", dict(assessment, deterministic_summary=dict(
+            assessment["deterministic_summary"], human_summary_authoritative=True))),
+        ("assessment", dict(assessment, caller_acceptance_layer=dict(
+            assessment["caller_acceptance_layer"], caller_should_execute=False))),
+        ("assessment", dict(held, caller_acceptance_layer=assessment["caller_acceptance_layer"])),
+        ("assessment", dict(held, caller_acceptance_layer=dict(unchecked, caller_should_execute=None),
+            execution_effect_layer=execution, deterministic_summary=dict(
+                held["deterministic_summary"], verified_effects=execution["verified_effects"]))),
+        ("assessment", dict(assessment, caller_acceptance_layer=declined["caller_acceptance_layer"])),
+        ("assessment", dict(held, deterministic_summary=dict(
+            held["deterministic_summary"], verified_effects=["quantity"]))),
+    ]
+    for outcome in ("failed", "cancelled"):
+        negatives.append(("assessment", dict(assessment, execution_effect_layer=dict(execution, outcome=outcome))))
+    for key, value in (("outcome", "deny"), ("control_kind", "partial_scope_projection"),
+                       ("gate_status", "closed"), ("verified_effects", [])):
+        negatives.append(("assessment", dict(assessment, deterministic_summary={**summary, key: value})))
+    rejected = dict(held,
+                    admission_layer={**held["admission_layer"], "pass": False, "reason_codes": ["SCHEMA_INVALID"],
+                                     "control_kind": None, "outcome": None},
+                    caller_acceptance_layer=dict(unchecked, caller_should_execute=None),
+                    purpose_layer=dict(unchecked, purpose_status="not_checked", missing_for_purpose=[]),
+                    deterministic_summary=dict(summary, control_kind=None, outcome=None, gate_status="not_checked",
+                                               admitted_items=[], narrowed_or_omitted=[], verified_effects=[]))
+    validators["assessment"].validate(rejected)
+    negatives.extend(("assessment", report)
+                     for report in assessment_contradictions(validators["assessment"], rejected, generated))
+    for layer, value in (
+        ("caller_acceptance_layer", held["caller_acceptance_layer"]),
+        ("purpose_layer", held["purpose_layer"]),
+        ("execution_effect_layer", {"pass": False, "reason_codes": ["SCHEMA_INVALID"],
+                                    "verified_effects": [], "status": "checked"}),
+        ("deterministic_summary", dict(rejected["deterministic_summary"], gate_status="closed")),
+        ("deterministic_summary", dict(rejected["deterministic_summary"], outcome="deny")),
+    ):
+        negatives.append(("assessment", {**rejected, layer: value}))
+    edit = cap["admission_receipt"]["attenuation"]["changes"][0]
+    for invalid in (dict(edit, extra=True), dict(edit, op="remove"), dict(edit, reason_visibility="withheld"),
+                    dict(edit, reason_withheld=True), {key: value for key, value in edit.items() if key != "to"}):
+        negatives.append(("change", invalid))
+    for code in ("A\n", "_A", "0CODE", "free text", "A-B"):
+        change = dict(summary["narrowed_or_omitted"][0], reason_code=code)
+        negatives.extend([("change", dict(edit, reason_code=code)), ("decision", {"reason_codes": [code]}),
+                          ("assessment", dict(assessment, deterministic_summary=dict(
+                              summary, narrowed_or_omitted=[change])))])
+    for values in ([], ["x", "x"], [str(n) for n in range(65)]):
+        negatives.append(("operation", dict(fields, target=dict(fields["target"], requested_fields=values))))
+    for terms in ({}, {"quantity": True}, {"flag": 9007199254740992}, {"x": []}, {str(i): i for i in range(33)},
+                  {"amount": 25}, {"amount": "25"}, {"amount": True}, {"deadline": "tomorrow"},
+                  {"deadline": ""}, {"expires_at": ""}):
+        negatives.append(("operation", dict(original, target=dict(original["target"], requested_terms=terms))))
+    for scope in ("store:*", "**", "*/record", "store:42/*/record", "store:42/**", "*\n", "store:42/*\n"):
+        negatives.append(("operation", dict(original, constraints=dict(original["constraints"], target_resource=scope))))
+    negatives.append(("operation", dict(original, constraints=dict(original["constraints"], expires_at=""))))
+    for scope in ("*", "store:42/*", original["target"]["resource"]):
+        validators["operation"].validate(dict(original, constraints=dict(original["constraints"], target_resource=scope)))
+    for value in (1, "-1", "00", "1e2", "1\n", "1.000000001", "1000000000000000000"):
+        cap_value = {"currency": "USD", "value": value}
+        negatives.append(("operation", dict(original, constraints=dict(original["constraints"], max_amount=cap_value))))
+    for index, (name, invalid) in enumerate(negatives):
+        if validators[name].is_valid(invalid):
+            raise SystemExit(f"attenuation-control {name} accepted negative example {index}")
+    permitted = load_json(ATTENUATION_CONTROL / "examples/permitted-fields-allow.json")["assessment"]
+    semantic = check_effect_summary_negatives(validators["assessment"], permitted, generated["escaped omission"])
+    print(f"attenuation-control: {count} schema checks, {len(generated)} generated assessments, "
+          f"{len(negatives)} schema negatives, {semantic} semantic negatives")
+
+
 def main() -> int:
     try:
         from jsonschema import Draft202012Validator, FormatChecker
@@ -1196,6 +1542,7 @@ def main() -> int:
         format_checker=format_checker,
     ))
 
+    check_attenuation_control(Draft202012Validator, format_checker)
     binding_root = ROOT / "reference/request-binding"
     binding_example = binding_root / "examples/purchase-cap"
     for name, schema_path in (

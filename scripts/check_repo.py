@@ -31,6 +31,7 @@ from typing import Any
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+ATTENUATION_CONTROL = ROOT / "reference/attenuation-control"
 DEMO = ROOT / "reference" / "minimal-al2-demo" / "trust_envelope_demo.py"
 HTTP_DEMO = ROOT / "reference" / "http-verifier-demo" / "http_verifier_demo.py"
 VATE_CONFORMANCE = ROOT / "scripts" / "vate_conformance.py"
@@ -785,7 +786,41 @@ def assert_primary_reason_codes(report_path: Path) -> None:
                 raise RuntimeError(f"{report_path}: {case_id} missing or incorrect actual_primary_reason_code")
 
 
+def attenuation_example_pairs():
+    """Check both the AL2 documents and the profile-specific parts of each bundle."""
+    local = ATTENUATION_CONTROL / "schemas"
+    paths = {
+        "original": local / "operation.schema.json",
+        "effective": local / "operation.schema.json",
+        "admission_request": ROOT / "schemas/admission-request.schema.json",
+        "admission_receipt": ROOT / "schemas/admission-receipt.schema.json",
+        "post_execution_receipt": ROOT / "schemas/post-execution-receipt.schema.json",
+        "caller_policy": local / "caller-policy.schema.json",
+        "assessment": local / "assessment.schema.json",
+    }
+    schemas = {name: json.loads(path.read_bytes()) for name, path in paths.items()}
+    schemas["purpose_requirements"] = {"$defs": schemas["caller_policy"]["$defs"],
+                                       "$ref": "#/$defs/purposeRequirements"}
+    binding = json.loads((local / "binding.schema.json").read_bytes())
+    required = schemas.keys() - {"effective", "post_execution_receipt"}
+    for path in sorted((ATTENUATION_CONTROL / "examples").glob("*.json")):
+        bundle = json.loads(path.read_bytes())
+        if not required <= bundle.keys() <= schemas.keys():
+            raise RuntimeError(f"unexpected bundle members in {path.name}")
+        for name, value in bundle.items():
+            yield f"{path.name}/{name}", value, schemas[name]
+        receipt = bundle["admission_receipt"]
+        yield f"{path.name}/binding", receipt["attenuation_control"], binding
+        yield f"{path.name}/decision", receipt["decision"], binding["$defs"]["decision"]
+        for index, change in enumerate(receipt.get("attenuation", {}).get("changes", [])):
+            yield f"{path.name}/change/{index}", change, schemas["original"]["$defs"]["change"]
+
+
 def validate_examples() -> None:
+    for label, example, schema in attenuation_example_pairs():
+        errors = check(schema, schema, example)
+        if errors:
+            raise RuntimeError(f"{label} failed validation: {errors}")
     for example_rel, schema_rel in iter_example_pairs():
         example = json.loads((ROOT / example_rel).read_text())
         schema = json.loads((ROOT / schema_rel).read_text())
@@ -6799,6 +6834,8 @@ def main() -> int:
     check_runner_maintenance()
     check_jcs_authority_source_pin()
     validate_examples()
+    run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "run_examples.py"), "--check"])
+    run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "attenuation-control"])
     check_evidence_vocabulary_registry()
     check_artifact_versioning_docs()
     check_post_execution_linkage_kind_coverage()

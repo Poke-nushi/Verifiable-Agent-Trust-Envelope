@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:attenuation-control:caller-policy:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "allow_envelope_narrowing": {"type": "boolean", "default": false},
+    "accept_partial": {"type": "boolean", "default": false},
+    "required_fields": {"$ref": "#/$defs/names", "maxItems": 64},
+    "required_terms": {"$ref": "#/$defs/names", "maxItems": 32}
+  },
+  "$defs": {
+    "names": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "purposeRequirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "needed_fields": {"$ref": "#/$defs/names", "maxItems": 64},
+        "needed_terms": {"$ref": "#/$defs/names", "maxItems": 32}
+      },
+      "anyOf": [
+        {"required": ["needed_fields"], "properties": {"needed_fields": {"minItems": 1}}},
+        {"required": ["needed_terms"], "properties": {"needed_terms": {"minItems": 1}}}
+      ]
+    }
+  }
+}
