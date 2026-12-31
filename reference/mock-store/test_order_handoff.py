@@ -341,25 +341,58 @@ class HandoffTests(unittest.TestCase):
             self.assertEqual(self.check("conflict")["reason"], "RESERVATION_CLOCK_CONFLICT")
 
     def test_approval_delegation_and_receipt_each_limit_acceptance(self):
-        for approval, delegated, end in ((8, 12, 8), (12, 8, 8), (80, 80, 48)):
+        for approval, delegated in ((8, 12), (12, 8), (80, 80), (48, 80), (80, 48)):
             with self.subTest(approval=approval, delegated=delegated):
                 self.rows = sample(approval_for=approval, authority_for=delegated)
-                actual = b.decode(b.decode(self.rows["dispatch"])["admission"].encode())["expires_at"]
-                if end == 48:
-                    self.assertEqual(actual, at(end))
+                receipt = b.decode(b.decode(self.rows["dispatch"])["admission"].encode())
+                self.assertEqual(receipt["expires_at"], at(48))
+                end = min(approval, delegated, 48)
+                inclusive = approval > 48 and delegated > 48
                 post_at(self.rows, end + 1)
                 for role in ("history", "reservation"):
                     revise(self.rows, role, observed_at=at(end + 1))
                     self.rows[role] = replace(self.rows[role], received_at=at(end + 1))
-                revise(self.rows, "reservation", accepted_at=at(end - 1))
-                self.assertEqual(self.check("recovered", cutoff=70)["valid_until"], at(end))
-                revise(self.rows, "reservation", accepted_at=at(end))
-                self.assertEqual(self.check("outside_authority", cutoff=70)["authority"], "outside_authority")
+                for offset in (-0.000001, 0, 0.000001):
+                    revise(self.rows, "reservation", accepted_at=at(end + offset))
+                    inside = offset < 0 or (offset == 0 and inclusive)
+                    order = self.check("recovered" if inside else "outside_authority", cutoff=70)
+                    self.assertEqual(order["valid_until"], at(end))
+                    self.assertIs(order["valid_until_inclusive"], inclusive)
+                    self.assertEqual(order["authority"], "confirmed" if inside else "outside_authority")
         self.rows = sample(authority_for=2)
         order = self.check("outside_authority")
         self.assertIs(order["dispatch_in_window"], False)
         self.assertEqual(order["posting"], "matched")
         self.assertEqual(order["acceptance"]["at"], at(2))
+
+    def test_checkout_at_offer_and_receipt_expiry_preserves_stricter_buyer_limits(self):
+        # The shop actually accepts this checkout at both expiry instants.
+        for until, expected in ((8, "recovered"), (2, "outside_authority")):
+            with self.subTest(until=until), patch("store.EXPIRES", at(2)):
+                self.rows = sample(approval_for=until)
+                sent = b.decode(self.rows["dispatch"])
+                offer = b.decode(sent["selection"].encode())["offer"]
+                self.assertEqual(offer["expires_at"], at(2))
+                self.assertEqual(b.decode(sent["admission"].encode())["expires_at"], at(2))
+                order = self.check(expected)
+                self.assertEqual(order["valid_until"], at(2))
+                self.assertIs(order["dispatch_in_window"], until > 2)
+                self.assertIs(order["valid_until_inclusive"], until > 2)
+                self.assertEqual(order["acceptance"]["at"], at(2))
+
+    def test_latest_possible_acceptance_at_or_after_receipt_expiry(self):
+        self.rows = sample(approval_for=80, authority_for=80)
+        self.rows["selection"] = change(self.rows["selection"], posting_proves_acceptance=True)
+        del self.rows["reservation"]
+        revise(self.rows, "history", observed_at=at(49))
+        self.rows["history"] = replace(self.rows["history"], received_at=at(49))
+        post_at(self.rows, 48)
+        self.check("recovered", cutoff=50)
+        post_at(self.rows, 48.000001)
+        self.assertEqual(self.check("posted_unconfirmed", cutoff=50)["needs"], ["reservation"])
+        post_at(self.rows, 48)
+        revise(self.rows, "history", withdrawn_at=at(48))
+        self.assertEqual(self.check("posted_unconfirmed", cutoff=50)["needs"], ["reservation"])
 
     def test_only_the_selected_attempt_can_be_closed(self):
         empty(self.rows, ["api"])
