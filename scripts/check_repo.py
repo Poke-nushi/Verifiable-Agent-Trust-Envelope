@@ -803,17 +803,42 @@ def attenuation_example_pairs():
                                        "$ref": "#/$defs/purposeRequirements"}
     binding = json.loads((local / "binding.schema.json").read_bytes())
     required = schemas.keys() - {"effective", "post_execution_receipt"}
+
+    def attempt(label, bundle):
+        for name, schema in schemas.items():
+            if name in bundle:
+                yield f"{label}/{name}", bundle[name], schema
+        receipt = bundle["admission_receipt"]
+        yield f"{label}/binding", receipt["attenuation_control"], binding
+        yield f"{label}/decision", receipt["decision"], binding["$defs"]["decision"]
+        for index, change in enumerate(receipt.get("attenuation", {}).get("changes", [])):
+            yield f"{label}/change/{index}", change, schemas["original"]["$defs"]["change"]
+
     for path in sorted((ATTENUATION_CONTROL / "examples").glob("*.json")):
         bundle = json.loads(path.read_bytes())
         if not required <= bundle.keys() <= schemas.keys():
             raise RuntimeError(f"unexpected bundle members in {path.name}")
-        for name, value in bundle.items():
-            yield f"{path.name}/{name}", value, schemas[name]
-        receipt = bundle["admission_receipt"]
-        yield f"{path.name}/binding", receipt["attenuation_control"], binding
-        yield f"{path.name}/decision", receipt["decision"], binding["$defs"]["decision"]
-        for index, change in enumerate(receipt.get("attenuation", {}).get("changes", [])):
-            yield f"{path.name}/change/{index}", change, schemas["original"]["$defs"]["change"]
+        yield from attempt(path.name, bundle)
+
+    comparisons = ATTENUATION_CONTROL / "comparisons"
+    cases = json.loads((comparisons / "scenarios.json").read_bytes())["cases"]
+    report = json.loads((comparisons / "expected-comparison.json").read_bytes())
+    permit = json.loads((local / "permit.schema.json").read_bytes())
+    comparison = json.loads((local / "comparison-report.schema.json").read_bytes())
+    if comparison["$defs"]["assessment"] != schemas["assessment"]:
+        raise RuntimeError("embedded attenuation assessment schema drift")
+    if permit["$defs"]["reference"] != binding["$defs"]["reference"]:
+        raise RuntimeError("permit reference schema drift")
+    if cases.keys() != {f"C{i:02}" for i in range(1, 15)} or cases.keys() != report["cases"].keys():
+        raise RuntimeError("unexpected attenuation comparison case set")
+    yield "expected-comparison.json", report, comparison
+    for label, case in cases.items():
+        yield from attempt(label, case)
+        if "prior" in case:
+            yield from attempt(label + "/prior", case["prior"])
+        if "permit" in case:
+            yield label + "/permit", case["permit"], permit
+        yield label + "/assessment", report["cases"][label]["vate"]["assessment"], schemas["assessment"]
 
 
 def validate_examples() -> None:
@@ -6835,6 +6860,7 @@ def main() -> int:
     check_jcs_authority_source_pin()
     validate_examples()
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "run_examples.py"), "--check"])
+    run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "lineage_comparison.py"), "--check"])
     run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "attenuation-control"])
     check_evidence_vocabulary_registry()
     check_artifact_versioning_docs()

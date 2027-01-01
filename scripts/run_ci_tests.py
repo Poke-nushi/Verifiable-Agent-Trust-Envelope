@@ -15,6 +15,13 @@ import ci_plan
 
 
 ROOT = Path(__file__).resolve().parents[1]
+ATTENUATION_TESTS = (
+    "test_attenuation_control.ExampleTests.test_regenerate_and_reassess_fixed_examples",
+    "test_lineage_comparison.LineageTests.test_permit_selection_is_external_and_byte_exact",
+    "test_lineage_comparison.LineageTests.test_semantic_vectors",
+    "test_lineage_comparison.ComparisonTests.test_fixed_decisions",
+    "test_lineage_comparison.ComparisonTests.test_strict_comparison",
+)
 MAC_PATHS = ("scripts", "test_corpus_references.py", (
     "test_corpus_references.CorpusReferenceTests.test_mac_tmp_artifact_keeps_system_parent_alias_outside_the_corpus",
 ))
@@ -77,7 +84,7 @@ def main():
         # Order and reauthorization changes can select the same consumer.
         suites = list(dict.fromkeys(suites))
     elif args.group == "attenuation-control":
-        suites = [("reference/attenuation-control", "test_*.py", ())]
+        suites = [("reference/attenuation-control", "test_*.py", ATTENUATION_TESTS)]
     elif args.group != "checks":
         if sys.platform != "darwin":
             parser.error("macos requires a macOS host")

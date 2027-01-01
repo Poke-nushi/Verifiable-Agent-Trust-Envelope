@@ -18,19 +18,29 @@ def workflow_job(name):
 
 
 class PlanTests(unittest.TestCase):
+    def test_runner_binding_changes_select_live_typescript_parity(self):
+        jobs, _ = pr("reference/request-binding/runner_binding.py")
+        self.assertTrue({"core", "authority", "node", "macos-platform"} <= jobs)
+
     def test_attenuation_control_selection(self):
         root = "reference/attenuation-control/"
-        self.assertEqual(pr(root + "README.md"), (set(), set()))
-        for path in ("CONTRACT.md", "attenuation_control.py", "run_examples.py",
-                     "schemas/binding.schema.json", "examples/guardrail-cap-narrow.json"):
+        self.assertEqual(pr(root + "README.md", root + "COMPARISON.md"), (set(), set()))
+        for path in ("CONTRACT.md", "attenuation_control.py", "run_examples.py", "parity_vectors.py",
+                     "lineage_comparison.py", "test_lineage_comparison.py", "schemas/permit.schema.json",
+                     "schemas/comparison-report.schema.json", "comparisons/expected-comparison.json",
+                     "comparisons/scenarios.json", "schemas/binding.schema.json", "examples/guardrail-cap-narrow.json"):
             with self.subTest(path=path):
-                self.assertEqual(pr(root + path), ({"core", "authority"}, set()))
+                self.assertEqual(pr(root + path), ({"core", "authority", "node"}, set()))
         authority = workflow_job("authority")
         self.assertIn("python -bb -E -s -B scripts/run_ci_tests.py attenuation-control",
                       [line.strip() for line in authority.splitlines()])
         self.assertIn("python -I -B -S " + root + "run_examples.py --check", authority)
+        self.assertIn("python -I -B -S " + root + "lineage_comparison.py --check", authority)
         self.assertTrue((ci.ROOT / root / "test_attenuation_control.py").is_file())
+        self.assertTrue((ci.ROOT / root / "test_lineage_comparison.py").is_file())
         self.assertIn("python scripts/check_repo_strict.py", workflow_job("core"))
+        self.assertIn("npm run ts:test", workflow_job("node"))
+        self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/attenuation-control.test.ts").is_file())
 
     def test_order_consumers(self):
         root = "reference/mock-store/"

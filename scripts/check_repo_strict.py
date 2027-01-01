@@ -9,6 +9,7 @@ schemas using Draft 2020-12.
 from __future__ import annotations
 
 import importlib.util
+from copy import deepcopy
 import json
 import subprocess
 import sys
@@ -1355,6 +1356,86 @@ def check_effect_summary_negatives(validator, assessment, projected):
     return len(cases)
 
 
+def check_lineage_comparison(validators):
+    cli = ATTENUATION_CONTROL / "lineage_comparison.py"
+    command = [sys.executable, "-I", "-B", "-S", str(cli)]
+    subprocess.run([*command, "--check"], check=True)
+    readers = json.loads(subprocess.check_output(command))
+    validators["comparison-report"].validate(readers)
+    cases = load_json(ATTENUATION_CONTROL / "comparisons/scenarios.json")["cases"]
+    key = "C04"
+    permit = cases[key]["permit"]
+    ref = permit["resolves_hold_receipt_ref"]
+    validators["permit"].validate({k: v for k, v in permit.items() if k != "approved_max_amount"})
+    negatives = 0
+    for edit in ({"extra": True}, {"principal": ""}, {"contract": "other"},
+                 {"approved_operation_hash": permit["approved_operation_hash"] + "\n"},
+                 {"issued_at": "2026-02-29T00:00:00Z"}, {"expires_at": "2026-12-26T10:05:00.0000001Z"},
+                 {"approved_max_amount": {"value": "1.000000000", "currency": "USD"}},
+                 {"approved_max_amount": {"value": True, "currency": "USD"}},
+                 {"resolves_hold_receipt_ref": {**ref, "extra": None}},
+                 {"resolves_hold_receipt_ref": {**ref, "digest": {**ref["digest"], "extra": 1}}}):
+        if validators["permit"].is_valid({**permit, **edit}):
+            raise SystemExit(f"permit schema accepted invalid {next(iter(edit))}")
+        negatives += 1
+    for field in sorted(permit.keys() - {"approved_max_amount"}):
+        if validators["permit"].is_valid({k: v for k, v in permit.items() if k != field}):
+            raise SystemExit(f"permit schema accepted missing {field}")
+        negatives += 1
+
+    report = load_json(ATTENUATION_CONTROL / "comparisons/expected-comparison.json")
+    # Exercise both submission shapes against the actual reader selection.
+    inputs = json.loads(subprocess.check_output([*command, "--inputs"]))["cases"]
+    if inputs.keys() != cases.keys():
+        raise SystemExit("lineage input case set differs from scenarios")
+    lineage_fields = {"permit_bytes", "authorized_permit_ref", "prior_admission_receipt_bytes",
+                      "prior_artifacts", "prior_expected_admission_request_ref", "prior_attempt_state"}
+    sample = readers["cases"][key]["lineage_layer"]
+    for name, fields in inputs.items():
+        linked = bool(lineage_fields & fields.keys())
+        for source in (readers, report):
+            negative = deepcopy(source)
+            row = negative["cases"][name]
+            reader = row.get("vate", row)
+            if isinstance(reader["lineage_layer"], dict) != linked:
+                raise SystemExit(f"{name}: lineage layer disagrees with inputs")
+            reader["lineage_layer"] = None if linked else sample
+            if validators["comparison-report"].is_valid(negative):
+                raise SystemExit(f"{name}: comparison schema accepted inconsistent lineage")
+            negatives += 1
+    # A valid partial projection cannot be the successor that resolves a hold.
+    partial = readers["cases"]["C01"]["assessment"]
+    negative = deepcopy(readers)
+    negative["cases"][key]["assessment"] = partial
+    if validators["comparison-report"].is_valid(negative):
+        raise SystemExit("reader schema accepted a partial projection as a resolved hold")
+    negatives += 1
+    for path, value in (
+        (("extra",), True), (("cases", "extra"), report["cases"][key]),
+        (("cases", key, "plain_ledger_full", "should_execute"), 1),
+        (("cases", key, "plain_ledger_conventional", "should_execute"), False),
+        (("cases", "C05", "decision", "should_execute"), True),
+        (("cases", "C14", "decision", "should_execute"), True),
+        (("cases", key, "vate", "assessment"), partial),
+        (("cases", "C13", "decision", "purpose_satisfied"), False),
+        (("summary", "plain_ledger_conventional", "false_rejections"), -1),
+        (("cases", key, "plain_ledger_conventional", "required_additional_observation"), []),
+        (("cases", key, "vate", "lineage_layer", "reason_codes"), ["NOT_A_HOLD"]),
+        (("cases", key, "vate", "lineage_layer", "pass"), False),
+        (("cases", key, "vate", "lineage_layer", "lineage_status"), "unknown"),
+        (("cases", key, "vate", "assessment", "admission_layer", "verifier_gate_open"), False),
+    ):
+        negative = deepcopy(report)
+        parent = negative
+        for field in path[:-1]:
+            parent = parent[field]
+        parent[path[-1]] = value
+        if validators["comparison-report"].is_valid(negative):
+            raise SystemExit(f"comparison schema accepted invalid {'.'.join(path)}")
+        negatives += 1
+    print(f"lineage comparison: {len(cases)} reader results, {negatives} permit and report schema negatives")
+
+
 def check_attenuation_control(validator_class, format_checker) -> None:
     # Byte equality covers generated and stored bundles, including intentional
     # effect mismatches whose AL2 records must still be structurally valid.
@@ -1472,6 +1553,7 @@ def check_attenuation_control(validator_class, format_checker) -> None:
             raise SystemExit(f"attenuation-control {name} accepted negative example {index}")
     permitted = load_json(ATTENUATION_CONTROL / "examples/permitted-fields-allow.json")["assessment"]
     semantic = check_effect_summary_negatives(validators["assessment"], permitted, generated["escaped omission"])
+    check_lineage_comparison(validators)
     print(f"attenuation-control: {count} schema checks, {len(generated)} generated assessments, "
           f"{len(negatives)} schema negatives, {semantic} semantic negatives")
 

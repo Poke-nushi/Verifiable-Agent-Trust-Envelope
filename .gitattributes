@@ -6,6 +6,7 @@ reference/historical-runtime/f1286390/** -text whitespace=-blank-at-eof,cr-at-eo
 conformance/** text eol=lf
 examples/** text eol=lf
 reference/attenuation-control/examples/** text eol=lf
+reference/attenuation-control/comparisons/** text eol=lf
 reference/request-binding/receiver-selection/** text eol=lf
 reference/a2a-admission-replay/** text eol=lf
 reference/runtime-key-recovery/fixtures/** text eol=lf

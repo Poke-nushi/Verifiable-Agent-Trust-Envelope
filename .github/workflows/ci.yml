@@ -133,7 +133,8 @@ jobs:
           python -m py_compile \
             scripts/vate_conformance.py scripts/vate_inputs.py scripts/_vate_conformance/*.py \
             scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
-            scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py
+            scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py \
+            reference/attenuation-control/*.py
 
       - name: Run repository sanity checks
         run: |
@@ -618,6 +619,7 @@ jobs:
         run: |
           python -bb -E -s -B scripts/run_ci_tests.py attenuation-control
           python -I -B -S reference/attenuation-control/run_examples.py --check
+          python -I -B -S reference/attenuation-control/lineage_comparison.py --check
 
       - name: Check signed runtime evidence through admission and dispatch
         run: python -B -m unittest discover -s reference/runtime-jwt -p 'test_*.py' -v
