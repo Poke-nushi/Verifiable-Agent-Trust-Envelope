@@ -147,6 +147,11 @@ after `v0.7.0`; they are not in that archive.
 
 ### Signatures and issuer authority
 
+- [Receiver-selected authority and required records](../reference/receiver-authority-selection/README.md)
+  offers a Python and TypeScript [review contract](../reference/receiver-authority-selection/CONTRACT.md)
+  for compact receipts and a separate [Inbox application](../reference/receiver-authority-selection/README.md#review-stored-s3-receipts-in-an-application)
+  for v0.3 originals. [Compare another reader](../reference/receiver-authority-selection/COMPARISON.md#compare-another-reader)
+  on 16 compact archives, including omitted records, grant rotation and evaluator upgrades.
 - [Recipient Signature and Issuer Authority Example](../reference/recipient-signature-authority/README.md):
   detached P-256 / SHA-256 signatures and receiver-selected record-issuing
   authority, with public test keys.

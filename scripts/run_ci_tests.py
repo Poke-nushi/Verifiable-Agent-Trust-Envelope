@@ -41,6 +41,18 @@ HANDOFF_TESTS = (
     "test_unused_expiry_handoff.ComparisonTests.test_strict_comparison",
     "test_unused_expiry_handoff.ComparisonTests.test_external_cli",
 )
+RECEIVER_TESTS = (
+    "test_inbox_application.ApplicationTests.test_late_delivery_and_changed_grant_preserve_export",
+    "test_inbox_application.ApplicationTests.test_changed_engine_requires_new_preparation",
+    "test_receiver_selection.ReaderTests.test_fixed_examples",
+    "test_receiver_selection.ReaderTests.test_semantic_vectors",
+    "test_receiver_selection.ReaderTests.test_invalid_inputs",
+    "test_receiver_selection.ReaderTests.test_detached_signatures",
+    "test_receiver_selection.ReaderTests.test_private_imports_from_file",
+    "test_receiver_selection.ComparisonTests.test_fixed_decisions",
+    "test_receiver_selection.ComparisonTests.test_strict_comparison",
+    "test_receiver_selection.ComparisonTests.test_external_cli",
+)
 MAC_PATHS = ("scripts", "test_corpus_references.py", (
     "test_corpus_references.CorpusReferenceTests.test_mac_tmp_artifact_keeps_system_parent_alias_outside_the_corpus",
 ))
@@ -90,6 +102,7 @@ def run_suite(suite, required=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("group", choices=("checks", "focused", "attenuation-control", "unused-expiry-handoff",
+                                          "receiver-authority-selection",
                                           "macos", "macos-paths", "macos-binding", "macos-keychain"))
     args = parser.parse_args()
     if args.group == "focused":
@@ -104,6 +117,8 @@ def main():
         suites = list(dict.fromkeys(suites))
     elif args.group == "attenuation-control":
         suites = [("reference/attenuation-control", "test_*.py", ATTENUATION_TESTS)]
+    elif args.group == "receiver-authority-selection":
+        suites = [("reference/receiver-authority-selection", "test_*.py", RECEIVER_TESTS)]
     elif args.group == "unused-expiry-handoff":
         suites = [("reference/unused-expiry-handoff", "test_*.py", HANDOFF_TESTS)]
     elif args.group != "checks":

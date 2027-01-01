@@ -64,6 +64,25 @@ class PlanTests(unittest.TestCase):
         self.assertIn(root + "*.py", workflow_job("core"))
         self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/unused-expiry-handoff.test.ts").is_file())
 
+    def test_receiver_authority_selection_selection(self):
+        root = "reference/receiver-authority-selection/"
+        self.assertEqual(pr(root + "README.md", root + "COMPARISON.md"), (set(), set()))
+        for path in ("CONTRACT.md", "receiver_selection.py", "inbox_application.py", "test_inbox_application.py",
+                     "test_receiver_selection.py", "jcs_p256_stdlib.py", "plain_ledger.py", "run_examples.py",
+                     "parity_vectors.py", "selection_comparison.py", "examples/complete-two-operation-satisfied.json",
+                     "comparisons/scenarios.json", "comparisons/expected-comparison.json", "schemas/assessment.schema.json",
+                     "schemas/scenario-input.schema.json", "schemas/comparison-report.schema.json",
+                     "schemas/external-reader-results.schema.json"):
+            with self.subTest(path=path):
+                self.assertTrue((ci.ROOT / root / path).is_file())
+                self.assertEqual(pr(root + path), ({"core", "receipts", "node"}, set()))
+        receipts = workflow_job("receipts")
+        self.assertIn("python -bb -E -s -B scripts/run_ci_tests.py receiver-authority-selection", receipts)
+        for name in ("run_examples.py", "selection_comparison.py"):
+            self.assertIn("python -I -B -S " + root + name + " --check", receipts)
+        self.assertIn(root + "*.py", workflow_job("core"))
+        self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/receiver-authority-selection.test.ts").is_file())
+
     def test_order_consumers(self):
         root = "reference/mock-store/"
         for name in ("order_handoff", "lookup_desk", "run_approved_order", "supplier_change",
@@ -218,6 +237,7 @@ jobs:
             "authzen-receipt-vectors", "caller-authority", "execution-evidence-demo",
             "http-verifier-demo", "minimal-al2-demo", "mock-store", "planned-migration",
             "quickstart-demo", "receipt-linkage-example", "recipient-assessment",
+            "receiver-authority-selection",
             "recipient-inbox", "recipient-jcs-signature-authority", "recipient-signature-authority",
             "request-binding", "required-records", "runtime-handoff-delayed-ticket",
             "runtime-jwt", "runtime-key-recovery", "shared-budget-examples",

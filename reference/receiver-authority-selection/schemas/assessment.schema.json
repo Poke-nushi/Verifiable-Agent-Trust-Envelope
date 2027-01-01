@@ -1,0 +1,1495 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:receiver-authority-selection:v1:assessment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "receiver_id",
+    "selection_snapshot",
+    "selection_sha256",
+    "delivery_prefix_sha256",
+    "inventory_sha256",
+    "archive_integrity",
+    "history_summary",
+    "requirements",
+    "review_disposition"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "vate-receiver-authority-selection-assessment-v1"
+    },
+    "receiver_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "selection_snapshot": {
+      "$ref": "#/$defs/selection"
+    },
+    "selection_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "delivery_prefix_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "inventory_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "archive_integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "reason"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "HISTORICAL_REPORT_TAMPERED",
+            "PREVIOUS_REPORT_CHAIN_BROKEN",
+            "REVISION_CUTOFF_REGRESSED",
+            "REVISION_EVALUATION_TIME_REGRESSED",
+            "REVISION_DELIVERY_COUNT_REGRESSED",
+            "REVISION_BASIS_REQUIRED",
+            "REQUIREMENT_REMOVED"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "const": "VERIFIED"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "properties": {
+            "reason": {
+              "const": "VERIFIED"
+            }
+          }
+        }
+      }
+    },
+    "history_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preserved_report_count",
+        "evaluator_changed_from_previous",
+        "policy_changed_from_previous",
+        "previous_disposition"
+      ],
+      "properties": {
+        "preserved_report_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "evaluator_changed_from_previous": {
+          "type": "boolean"
+        },
+        "policy_changed_from_previous": {
+          "type": "boolean"
+        },
+        "previous_disposition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/disposition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "preserved_report_count": {
+            "const": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "previous_disposition": {
+            "const": null
+          },
+          "evaluator_changed_from_previous": {
+            "const": false
+          },
+          "policy_changed_from_previous": {
+            "const": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "previous_disposition": {
+            "$ref": "#/$defs/disposition"
+          }
+        }
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      },
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true
+    },
+    "review_disposition": {
+      "$ref": "#/$defs/disposition"
+    }
+  },
+  "if": {
+    "properties": {
+      "archive_integrity": {
+        "properties": {
+          "ok": {
+            "const": false
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "review_disposition": {
+        "const": "historical_archive_integrity_failed"
+      }
+    }
+  },
+  "else": {
+    "allOf": [
+      {
+        "properties": {
+          "selection_snapshot": {
+            "required": [
+              "revision_basis_digest"
+            ],
+            "if": {
+              "properties": {
+                "revision": {
+                  "const": 1
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "previous_report_sha256": {
+                  "const": null
+                },
+                "revision_basis_digest": {
+                  "const": null
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "previous_report_sha256": {
+                  "$ref": "#/$defs/digest"
+                },
+                "revision_basis_digest": {
+                  "$ref": "#/$defs/digest"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "requirements": {
+              "contains": {
+                "properties": {
+                  "receipt_linkage": {
+                    "const": "mismatch"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "review_disposition": {
+              "const": "linkage_or_constraint_mismatch"
+            }
+          }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "requirements": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "event_id": {
+                          "$ref": "#/$defs/identifier"
+                        },
+                        "issuer_authority": {
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "denied",
+                                "not_assessed"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "linkage_reason": {
+                          "const": "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "review_disposition": {
+                "const": "signature_or_authority_unsatisfied"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "requirements": {
+                  "contains": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "record_coverage": {
+                            "type": "string",
+                            "enum": [
+                              "unresolved",
+                              "missing"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "timeliness": {
+                            "const": "late"
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "linkage_reason": {
+                            "const": "MISSING_ADMISSION_FOR_LINKAGE"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "review_disposition": {
+                  "const": "missing_or_ambiguous_records"
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "requirements": {
+                    "contains": {
+                      "properties": {
+                        "record_coverage": {
+                          "const": "pending"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "review_disposition": {
+                    "const": "awaiting_records"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "review_disposition": {
+                    "const": "all_selected_checks_satisfied"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}(?![\\s\\S])"
+    },
+    "instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,6})?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])(?![\\s\\S])"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "admission",
+        "post_execution"
+      ]
+    },
+    "verificationKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key_sha256",
+        "spki_der_base64"
+      ],
+      "properties": {
+        "key_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "spki_der_base64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{122}==(?![\\s\\S])"
+        }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id",
+        "issuer_id",
+        "role",
+        "record_kind",
+        "key_sha256",
+        "transaction_id",
+        "runtime",
+        "action_binding_digest",
+        "valid_from",
+        "valid_until"
+      ],
+      "properties": {
+        "grant_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "issuer_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "role": {
+          "$ref": "#/$defs/identifier"
+        },
+        "record_kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "key_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "transaction_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "runtime": {
+          "$ref": "#/$defs/identifier"
+        },
+        "action_binding_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "valid_from": {
+          "$ref": "#/$defs/instant"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/instant"
+        }
+      }
+    },
+    "authorityPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "verification_keys",
+        "grants"
+      ],
+      "properties": {
+        "policy_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "verification_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/verificationKey"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/grant"
+          },
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true
+        }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirement_id",
+        "operation_id",
+        "record_kind",
+        "expected_context",
+        "obligation"
+      ],
+      "properties": {
+        "requirement_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "record_kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "expected_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "transaction_id",
+            "runtime",
+            "action",
+            "expected_effective_request_hash",
+            "action_binding_digest"
+          ],
+          "properties": {
+            "transaction_id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "runtime": {
+              "$ref": "#/$defs/identifier"
+            },
+            "action": {
+              "$ref": "#/$defs/identifier"
+            },
+            "expected_effective_request_hash": {
+              "$ref": "#/$defs/digest"
+            },
+            "action_binding_digest": {
+              "$ref": "#/$defs/digest"
+            }
+          }
+        },
+        "obligation": {
+          "type": "string",
+          "enum": [
+            "required",
+            "waived_by_receiver",
+            "undetermined"
+          ]
+        },
+        "due_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "waiver_digest": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "obligation": {
+                "const": "required"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "due_at"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "obligation": {
+                "const": "waived_by_receiver"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "waiver_digest"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "waiver_digest"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "review_set_id",
+        "namespace",
+        "evaluator_profile",
+        "assessment_cutoff",
+        "evaluation_time",
+        "included_delivery_count",
+        "inventory_state",
+        "previous_report_sha256",
+        "requirements",
+        "authority_policy"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "review_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "namespace": {
+          "$ref": "#/$defs/identifier"
+        },
+        "evaluator_profile": {
+          "type": "string",
+          "enum": [
+            "vate-receiver-eval-v1",
+            "vate-receiver-eval-v2"
+          ]
+        },
+        "assessment_cutoff": {
+          "$ref": "#/$defs/instant"
+        },
+        "evaluation_time": {
+          "$ref": "#/$defs/instant"
+        },
+        "included_delivery_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "inventory_state": {
+          "type": "string",
+          "enum": [
+            "closed",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "previous_report_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision_basis_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/requirement"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "authority_policy": {
+          "$ref": "#/$defs/authorityPolicy"
+        }
+      },
+      "if": {
+        "properties": {
+          "revision": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "revision_basis_digest"
+        ],
+        "properties": {
+          "revision_basis_digest": {
+            "const": null
+          }
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "status",
+        "reason",
+        "key_sha256",
+        "source_sha256",
+        "proof_sha256",
+        "canonical_sha256",
+        "signing_input_sha256"
+      ],
+      "properties": {
+        "profile": {
+          "const": "vate-local-jcs-es256-detached-v1"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "invalid",
+            "not_assessed"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MISSING_RECEIPT",
+            "MISSING_PROOF",
+            "INPUT_TOO_LARGE",
+            "INVALID_DETACHED_JWS",
+            "UNSUPPORTED_PROTECTED_HEADER",
+            "UNSUPPORTED_ALGORITHM",
+            "RECEIPT_TYPE_MISMATCH",
+            "UNKNOWN_KEY",
+            "SIGNATURE_MISMATCH",
+            "SIGNATURE_VERIFIED"
+          ]
+        },
+        "key_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proof_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canonical_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signing_input_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "SIGNATURE_VERIFIED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "INPUT_TOO_LARGE",
+                    "INVALID_DETACHED_JWS",
+                    "RECEIPT_TYPE_MISMATCH",
+                    "SIGNATURE_MISMATCH"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": "invalid"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "status": {
+                  "const": "not_assessed"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "SIGNATURE_VERIFIED",
+                  "SIGNATURE_MISMATCH"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "canonical_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "signing_input_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "canonical_sha256": {
+                "const": null
+              },
+              "signing_input_sha256": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "SIGNATURE_VERIFIED",
+                  "SIGNATURE_MISMATCH",
+                  "UNKNOWN_KEY"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "key_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "key_sha256": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "MISSING_RECEIPT",
+                  "INPUT_TOO_LARGE"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "source_sha256": {
+                "const": null
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "source_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "MISSING_RECEIPT",
+                  "INPUT_TOO_LARGE",
+                  "MISSING_PROOF"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "proof_sha256": {
+                "const": null
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "proof_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "issuerAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "authorized_under_policy",
+            "denied",
+            "not_assessed"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "SIGNATURE_NOT_VERIFIED",
+            "GRANT_MATCHED",
+            "ISSUED_AFTER_EVALUATION_TIME",
+            "KEY_NOT_GRANTED_TO_ISSUER",
+            "ROLE_OR_RECORD_KIND_NOT_GRANTED",
+            "SCOPE_NOT_GRANTED",
+            "GRANT_EXPIRED_OR_NOT_YET_VALID"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "authorized_under_policy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "const": "GRANT_MATCHED"
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "status": {
+              "const": "not_assessed"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "reason": {
+              "const": "SIGNATURE_NOT_VERIFIED"
+            }
+          }
+        },
+        "else": {
+          "not": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "GRANT_MATCHED",
+                  "SIGNATURE_NOT_VERIFIED"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirement_id",
+        "event_id",
+        "record_coverage",
+        "timeliness",
+        "coverage_reason",
+        "signature",
+        "issuer_authority",
+        "receipt_linkage",
+        "linkage_reason"
+      ],
+      "properties": {
+        "requirement_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record_coverage": {
+          "type": "string",
+          "enum": [
+            "present",
+            "pending",
+            "missing",
+            "unresolved",
+            "waived_by_receiver"
+          ]
+        },
+        "timeliness": {
+          "type": "string",
+          "enum": [
+            "on_time",
+            "late",
+            "pending",
+            "missing",
+            "not_assessed",
+            "not_applicable"
+          ]
+        },
+        "coverage_reason": {
+          "type": "string",
+          "enum": [
+            "RECEIVER_WAIVER",
+            "OBLIGATION_UNDETERMINED",
+            "AMBIGUOUS_CANDIDATES",
+            "UNKNOWN_ARRIVAL_TIME",
+            "INVENTORY_NOT_CLOSED",
+            "RECORD_PRESENT",
+            "DUE_TIME_NOT_PASSED",
+            "REQUIRED_RECORD_MISSING"
+          ]
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
+        },
+        "issuer_authority": {
+          "$ref": "#/$defs/issuerAuthority"
+        },
+        "receipt_linkage": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "mismatch",
+            "not_assessed"
+          ]
+        },
+        "linkage_reason": {
+          "type": "string",
+          "enum": [
+            "LINKAGE_MATCHED",
+            "NO_SELECTED_RECORD",
+            "MISSING_ADMISSION_FOR_LINKAGE",
+            "UNVERIFIED_ADMISSION_FOR_LINKAGE",
+            "POST_EXEC_ADMISSION_ID_MISMATCH",
+            "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+            "INVALID_RECEIPT_WINDOW",
+            "ADMISSION_NOT_EXECUTABLE",
+            "TRANSACTION_ID_MISMATCH",
+            "RUNTIME_MISMATCH",
+            "ACTION_MISMATCH",
+            "ACTION_BINDING_DIGEST_MISMATCH",
+            "ADMISSION_EFFECTIVE_REQUEST_HASH_MISMATCH",
+            "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+            "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+            "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "RECEIVER_WAIVER"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "waived_by_receiver"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "not_applicable"
+                ]
+              },
+              "event_id": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "OBLIGATION_UNDETERMINED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "unresolved"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "not_assessed"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "AMBIGUOUS_CANDIDATES"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "unresolved"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "not_assessed"
+                ]
+              },
+              "event_id": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "UNKNOWN_ARRIVAL_TIME"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "unresolved"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "not_assessed"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "INVENTORY_NOT_CLOSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "unresolved"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "not_assessed",
+                  "on_time",
+                  "late"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "RECORD_PRESENT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "present"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "on_time",
+                  "late"
+                ]
+              },
+              "event_id": {
+                "$ref": "#/$defs/identifier"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "DUE_TIME_NOT_PASSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "pending"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              },
+              "event_id": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "REQUIRED_RECORD_MISSING"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "record_coverage": {
+                "const": "missing"
+              },
+              "timeliness": {
+                "type": "string",
+                "enum": [
+                  "missing"
+                ]
+              },
+              "event_id": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coverage_reason": {
+                "const": "INVENTORY_NOT_CLOSED"
+              }
+            }
+          },
+          "then": {
+            "if": {
+              "properties": {
+                "event_id": {
+                  "const": null
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "timeliness": {
+                  "const": "not_assessed"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "timeliness": {
+                  "type": "string",
+                  "enum": [
+                    "on_time",
+                    "late"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_id": {
+                "const": null
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "MISSING_RECEIPT"
+                  }
+                }
+              },
+              "linkage_reason": {
+                "const": "NO_SELECTED_RECORD"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "signature": {
+                      "properties": {
+                        "reason": {
+                          "const": "MISSING_RECEIPT"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "linkage_reason": {
+                      "const": "NO_SELECTED_RECORD"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "status": {
+                    "const": "verified"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "authorized_under_policy",
+                      "denied"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "status": {
+                    "const": "not_assessed"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "receipt_linkage": {
+                "const": "matched"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "LINKAGE_MATCHED"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "receipt_linkage": {
+                  "const": "not_assessed"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "linkage_reason": {
+                  "type": "string",
+                  "enum": [
+                    "NO_SELECTED_RECORD",
+                    "MISSING_ADMISSION_FOR_LINKAGE",
+                    "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "linkage_reason": {
+                  "type": "string",
+                  "enum": [
+                    "POST_EXEC_ADMISSION_ID_MISMATCH",
+                    "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+                    "INVALID_RECEIPT_WINDOW",
+                    "ADMISSION_NOT_EXECUTABLE",
+                    "TRANSACTION_ID_MISMATCH",
+                    "RUNTIME_MISMATCH",
+                    "ACTION_MISMATCH",
+                    "ACTION_BINDING_DIGEST_MISMATCH",
+                    "ADMISSION_EFFECTIVE_REQUEST_HASH_MISMATCH",
+                    "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+                    "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+                    "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "historical_archive_integrity_failed",
+        "linkage_or_constraint_mismatch",
+        "signature_or_authority_unsatisfied",
+        "missing_or_ambiguous_records",
+        "awaiting_records",
+        "all_selected_checks_satisfied"
+      ]
+    }
+  }
+}

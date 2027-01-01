@@ -78,6 +78,13 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   checks Python and TypeScript decisions about recovery, retry and transfer.
   A plain ledger with the same clock, route and slot observations matches
   all 16 actions.
+- [**Receiver-selected authority and required records**](reference/receiver-authority-selection/README.md)
+  checks which receipts were due, who could issue them and whether they
+  match the selected operations. Python and TypeScript replay prior reports
+  under their original policies and evaluator versions. A plain ledger with
+  the same observations and rules matches all [16 dispositions](reference/receiver-authority-selection/COMPARISON.md).
+  The [receiving application](reference/receiver-authority-selection/inbox_application.py)
+  exercises the recipient API and SQLite Inbox on saved and synthetic S3 receipts.
 - **Order, budget, and cross-format recipient reconciliation**:
   bilateral pre-committed archive comparison on attenuated purchase linkage in
   [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md); local
@@ -173,12 +180,12 @@ outside their scope.
    Remote cancellation, general PKI revocation and independent proof of
    time or complete history remain open (see [known gaps](docs/known-gaps.md)).
 3. **Let independent receivers select issuer authority and required records.**
-   Exercise the [recipient API](reference/recipient-assessment/README.md)
-   and [inbox](reference/recipient-inbox/README.md) in another application.
-   Have the receiver choose [authorized issuers and keys](reference/recipient-signature-authority/README.md)
+   Have a separately maintained application [compare its reports](reference/receiver-authority-selection/COMPARISON.md#compare-another-reader)
+   on the fixed inputs. Then use its own [issuer grants](reference/recipient-signature-authority/README.md)
    and [collection requirements](reference/required-records/README.md).
-   Check how inventory or evaluator changes affect later decisions while
-   preserving earlier reports.
+   Check whether it can reproduce previous decisions after a real policy
+   or evaluator change and detect replacement of the archive using a
+   report reference retained outside the [inbox](reference/recipient-inbox/README.md).
 
 ### Current Scope
 

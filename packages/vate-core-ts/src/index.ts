@@ -9,3 +9,4 @@ export * from "./sut-result.js";
 export * from "./request-binding.js";
 export * from "./attenuation-control.js";
 export * from "./unused-expiry-handoff.js";
+export * from "./receiver-authority-selection.js";

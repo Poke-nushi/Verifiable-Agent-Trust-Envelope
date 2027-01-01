@@ -135,6 +135,7 @@ jobs:
             scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
             scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py \
             reference/attenuation-control/*.py \
+            reference/receiver-authority-selection/*.py \
             reference/unused-expiry-handoff/*.py
 
       - name: Run repository sanity checks
@@ -409,6 +410,12 @@ jobs:
           echo "VATE_TRIAL_OPENSSL=$trial_openssl" >> "$GITHUB_ENV"
           trial_sha="$(python -c 'import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$trial_openssl")"
           echo "VATE_TRIAL_OPENSSL_SHA256=$trial_sha" >> "$GITHUB_ENV"
+      - name: Check receiver-selected authority, required records and saved reports
+        run: |
+          python -bb -E -s -B scripts/run_ci_tests.py receiver-authority-selection
+          python -I -B -S reference/receiver-authority-selection/run_examples.py --check
+          python -I -B -S reference/receiver-authority-selection/selection_comparison.py --check
+
       - name: Run receipt linkage tests
         run: python -B -m unittest discover -s reference/receipt-linkage-example -p 'test_*.py' -v
 

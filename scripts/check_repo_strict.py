@@ -17,6 +17,7 @@ from pathlib import Path
 
 from check_repo import (
     ATTENUATION_CONTROL, UNUSED_HANDOFF, attenuation_example_pairs,
+    RECEIVER_SELECTION, check_receiver_summary, receiver_example_pairs, receiver_schemas,
     check_handoff_summary, handoff_example_pairs, handoff_schemas,
 )
 from vate_conformance import decode_json_pointer_segment, try_parse_time
@@ -1657,6 +1658,140 @@ def check_unused_expiry_handoff(validator_class, format_checker):
           f"{len(vectors['valid'])} live assessments plus {len(vectors['matrix'])} combinations")
 
 
+def check_receiver_selection(validator_class, format_checker):
+    validators = {}
+    for name, schema in receiver_schemas().items():
+        validator_class.check_schema(schema)
+        validators[name] = validator_class(schema, format_checker=format_checker)
+    positive = negative = 0
+
+    def accept(name, value):
+        nonlocal positive
+        validators[name].validate(value)
+        positive += 1
+
+    def reject(name, value, label):
+        nonlocal negative
+        if validators[name].is_valid(value):
+            raise SystemExit(f"receiver {name} accepted {label}")
+        negative += 1
+
+    for _, obj, name in receiver_example_pairs():
+        accept(name, obj)
+    command = [sys.executable, "-I", "-B", "-S"]
+    cli = command + [str(RECEIVER_SELECTION / "selection_comparison.py")]
+    subprocess.run([*command, str(RECEIVER_SELECTION / "run_examples.py"), "--check"], check=True)
+    subprocess.run([*cli, "--check"], check=True)
+    external = json.loads(subprocess.check_output(cli))
+    accept("external-reader-results", external)
+    vectors = json.loads(subprocess.check_output([*command, str(RECEIVER_SELECTION / "parity_vectors.py")]))
+    for row in vectors["valid"]:
+        # The reader also diagnoses incomplete revision bases and inconsistent saved summaries.
+        if row["name"] in ("basis", "basis-omitted", "saved-count"):
+            reject("scenario-input", row["input"], row["name"])
+        else:
+            accept("scenario-input", row["input"])
+        accept("assessment", row["expected"])
+    for row in vectors["invalid"]:
+        if row["schema"]:
+            reject("scenario-input", row["input"], row["name"])
+
+    folder = RECEIVER_SELECTION / "comparisons"
+    cases = load_json(folder / "scenarios.json")["cases"]
+    report = load_json(folder / "expected-comparison.json")
+    rows = report["cases"]
+    assessments = {row["name"]: row["expected"] for row in vectors["valid"]}
+    for name, wrong in (("waived-parent-unsigned", "all_selected_checks_satisfied"),
+                        ("waived-parent-ungranted", "missing_or_ambiguous_records"),
+                        ("unsigned-inverted", "signature_or_authority_unsatisfied"),
+                        ("evaluation-regression", "all_selected_checks_satisfied"),
+                        ("prefix-regression", "missing_or_ambiguous_records")):
+        sample = {**assessments[name], "review_disposition": wrong}
+        reject("assessment", sample, name)
+        changed = deepcopy(report)
+        changed["cases"]["R01"]["VATE"] = sample
+        reject("comparison-report", changed, name)
+    for name, obj in (("scenario-input", cases["R01"]), ("assessment", rows["R01"]["VATE"]),
+                      ("comparison-report", report), ("external-reader-results", external)):
+        reject(name, {**obj, "extra": True}, "unknown field")
+        for key in obj:
+            reject(name, {k: v for k, v in obj.items() if k != key}, "missing " + key)
+    for key, changes in (
+        ("R01", {"review_disposition": "awaiting_records"}), ("R01", {"selection_sha256": "0"*64+"\n"}),
+        ("R01", {"requirements": []}), ("R01", {"archive_integrity": {"ok": True, "reason": "REQUIREMENT_REMOVED"}}),
+        ("R04", {"review_disposition": "awaiting_records"}), ("R05", {"review_disposition": "missing_or_ambiguous_records"}),
+        ("R06", {"review_disposition": "all_selected_checks_satisfied"}),
+        ("R09", {"review_disposition": "signature_or_authority_unsatisfied"}),
+        ("R15", {"review_disposition": "all_selected_checks_satisfied"}),
+    ):
+        reject("assessment", {**rows[key]["VATE"], **changes}, str(changes))
+
+    # A failed replay still requires a structurally valid revision-one selection.
+    failed = deepcopy(rows["R01"]["VATE"])
+    failed["archive_integrity"] = {"ok": False, "reason": "HISTORICAL_REPORT_TAMPERED"}
+    failed["review_disposition"] = "historical_archive_integrity_failed"
+    accept("assessment", failed)
+    del failed["selection_snapshot"]["revision_basis_digest"]
+    reject("assessment", failed, "revision 1 without revision_basis_digest after failed replay")
+    failed["selection_snapshot"]["revision_basis_digest"] = "a" * 64
+    reject("assessment", failed, "revision 1 with non-null revision_basis_digest after failed replay")
+
+    for key, path, value in (
+        ("R01", "requirements.0.record_coverage", "pending"), ("R01", "requirements.0.event_id", None),
+        ("R01", "requirements.0.timeliness", "late"), ("R01", "requirements.0.signature.status", "invalid"),
+        ("R01", "requirements.0.signature.canonical_sha256", None), ("R01", "requirements.0.signature.extra", False),
+        ("R01", "requirements.0.issuer_authority.status", "denied"), ("R01", "history_summary.preserved_report_count", True),
+        ("R01", "history_summary.evaluator_changed_from_previous", True), ("R01", "selection_snapshot.revision", False),
+        ("R01", "selection_snapshot.included_delivery_count", True),
+        ("R01", "selection_snapshot.included_delivery_count", -1),
+        ("R01", "selection_snapshot.included_delivery_count", 257),
+        ("R01", "delivery_prefix_sha256", "0"*63),
+        ("R01", "requirements.0.linkage_reason", "UNVERIFIED_ADMISSION_FOR_LINKAGE"),
+        ("R01", "requirements.0.linkage_reason", "INVALID_RECEIPT_WINDOW"),
+        ("R01", "requirements.0.receipt_linkage", "mismatch"), ("R03", "requirements.2.timeliness", "pending"),
+        ("R06", "requirements.0.issuer_authority.reason", "GRANT_MATCHED"),
+        ("R08", "requirements.1.issuer_authority", {"status": "authorized_under_policy", "reason": "GRANT_MATCHED"}),
+        ("R10", "requirements.1.event_id", "first"), ("R11", "history_summary.previous_disposition", None),
+        ("R12", "requirements.3.timeliness", "on_time"), ("R14", "requirements.1.linkage_reason", "LINKAGE_MATCHED"),
+        ("R15", "archive_integrity.ok", True),
+    ):
+        changed = deepcopy(report)
+        sample = changed["cases"][key]["VATE"]
+        target = sample
+        parts = path.split(".")
+        for field in parts[:-1]:
+            target = target[int(field) if field.isdigit() else field]
+        target[parts[-1]] = value
+        reject("assessment", sample, key + "/" + path)
+        reject("comparison-report", changed, key + "/" + path)
+    for name, obj in (("comparison-report", report), ("external-reader-results", external)):
+        changed = deepcopy(obj)
+        del changed["cases"]["R16"]
+        reject(name, changed, "missing scenario")
+        changed["cases"]["R17"] = obj["cases"]["R16"]
+        reject(name, changed, "wrong scenario")
+    for changes in ({"review_disposition": "ok"}, {"extra": True}, {"report_sha256": "a"*64+"\n"}):
+        changed = deepcopy(external)
+        changed["cases"]["R01"].update(changes)
+        reject("external-reader-results", changed, str(changes))
+    for count in (False, -1, 17, 1.5):
+        changed = deepcopy(report)
+        changed["summary"]["VATE"]["match_count"] = count
+        reject("comparison-report", changed, str(count))
+    for reader in report["summary"]:
+        changed = deepcopy(report)
+        changed["summary"][reader]["match_count"] -= 1
+        try:
+            check_receiver_summary(changed)
+        except RuntimeError:
+            negative += 1
+        else:
+            raise SystemExit(f"receiver accepted incorrect {reader} totals")
+    print(f"receiver-authority-selection: {positive} positive checks, {negative} negative checks, "
+          f"{len(vectors['valid'])} live assessments, {len(vectors['invalid'])} rejected inputs, "
+          f"{len(vectors['crypto'])} detached proof checks")
+
+
 def main() -> int:
     try:
         from jsonschema import Draft202012Validator, FormatChecker
@@ -1725,6 +1860,7 @@ def main() -> int:
 
     check_attenuation_control(Draft202012Validator, format_checker)
     check_unused_expiry_handoff(Draft202012Validator, format_checker)
+    check_receiver_selection(Draft202012Validator, format_checker)
     binding_root = ROOT / "reference/request-binding"
     binding_example = binding_root / "examples/purchase-cap"
     for name, schema_path in (
