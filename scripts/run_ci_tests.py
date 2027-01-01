@@ -22,6 +22,25 @@ ATTENUATION_TESTS = (
     "test_lineage_comparison.ComparisonTests.test_fixed_decisions",
     "test_lineage_comparison.ComparisonTests.test_strict_comparison",
 )
+HANDOFF_TESTS = (
+    "test_slot_engine.SlotTests.test_peek_does_not_fence_an_earlier_claim",
+    "test_slot_engine.SlotTests.test_expired_claim_commits_clock",
+    "test_slot_engine.SlotTests.test_seal_and_claim_are_serialized",
+    "test_slot_engine.SlotTests.test_clock_write_and_claim_are_serialized",
+    "test_slot_engine.SlotTests.test_concurrent_workers_sample_clock_under_write_lock",
+    "test_slot_engine.SlotTests.test_delayed_worker_uses_live_clock_without_faulting_other_attempts",
+    "test_slot_engine.SlotTests.test_generation_and_claim_are_serialized",
+    "test_unused_expiry_handoff.ReaderTests.test_fixed_examples",
+    "test_unused_expiry_handoff.ReaderTests.test_semantic_vectors",
+    "test_unused_expiry_handoff.ReaderTests.test_route_matrix",
+    "test_unused_expiry_handoff.ReaderTests.test_private_imports_from_file",
+    "test_unused_expiry_handoff.ReaderTests.test_safe_path_scripts",
+    "test_unused_expiry_handoff.ComparisonTests.test_fixed_decisions",
+    "test_unused_expiry_handoff.ComparisonTests.test_conventional_observation_boundary",
+    "test_unused_expiry_handoff.ComparisonTests.test_unmanaged_route_blocks_recovery_in_both_ledgers",
+    "test_unused_expiry_handoff.ComparisonTests.test_strict_comparison",
+    "test_unused_expiry_handoff.ComparisonTests.test_external_cli",
+)
 MAC_PATHS = ("scripts", "test_corpus_references.py", (
     "test_corpus_references.CorpusReferenceTests.test_mac_tmp_artifact_keeps_system_parent_alias_outside_the_corpus",
 ))
@@ -70,8 +89,8 @@ def run_suite(suite, required=()):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=("checks", "focused", "attenuation-control", "macos",
-                                          "macos-paths", "macos-binding", "macos-keychain"))
+    parser.add_argument("group", choices=("checks", "focused", "attenuation-control", "unused-expiry-handoff",
+                                          "macos", "macos-paths", "macos-binding", "macos-keychain"))
     args = parser.parse_args()
     if args.group == "focused":
         groups = json.loads(os.environ["CI_FOCUS"])
@@ -85,6 +104,8 @@ def main():
         suites = list(dict.fromkeys(suites))
     elif args.group == "attenuation-control":
         suites = [("reference/attenuation-control", "test_*.py", ATTENUATION_TESTS)]
+    elif args.group == "unused-expiry-handoff":
+        suites = [("reference/unused-expiry-handoff", "test_*.py", HANDOFF_TESTS)]
     elif args.group != "checks":
         if sys.platform != "darwin":
             parser.error("macos requires a macOS host")

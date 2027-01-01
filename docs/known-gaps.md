@@ -295,6 +295,17 @@ tests a typed link from a held proposal through a fresh permit to a new
 request and receipt. The Python and TypeScript readers share one repository.
 The receiver supplies permit selection and prior closure observations.
 
+The [unused authority experiment](../reference/unused-expiry-handoff/README.md)
+checks an unclaimed execution slot against the operator's committed clock
+and declared routes. The [16 cases](../reference/unused-expiry-handoff/COMPARISON.md)
+include delayed queue workers and a second route outside that clock.
+The local store assumes every governed worker uses the same claim check.
+It cannot establish independent time or complete history against an
+operator that rewrites its store. Unmanaged execution paths, remote
+cancellation and general PKI revocation require separate controls.
+The two in-repository readers have yet to be compared with independent
+implementations exchanging evidence across networks.
+
 Remaining work includes:
 
 - deciding whether future profiles keep `require_new_permit` as an `attenuate`

@@ -32,6 +32,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ATTENUATION_CONTROL = ROOT / "reference/attenuation-control"
+UNUSED_HANDOFF = ROOT / "reference/unused-expiry-handoff"
 DEMO = ROOT / "reference" / "minimal-al2-demo" / "trust_envelope_demo.py"
 HTTP_DEMO = ROOT / "reference" / "http-verifier-demo" / "http_verifier_demo.py"
 VATE_CONFORMANCE = ROOT / "scripts" / "vate_conformance.py"
@@ -245,7 +246,7 @@ def check(root_schema: dict, schema: dict, value, path: str = "root") -> list[st
             errors.append(f"{path}: expected minLength {schema['minLength']}")
         if schema.get("format") == "date-time":
             try:
-                datetime.fromisoformat(value.replace("Z", "+00:00"))
+                datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value)
             except ValueError:
                 errors.append(f"{path}: invalid date-time {value}")
         if schema.get("format") == "uri" and "://" not in value:
@@ -841,7 +842,71 @@ def attenuation_example_pairs():
         yield label + "/assessment", report["cases"][label]["vate"]["assessment"], schemas["assessment"]
 
 
+def handoff_schemas():
+    names = ("scenario-input", "assessment", "comparison-report", "external-reader-results")
+    schemas = {name: json.loads((UNUSED_HANDOFF / "schemas" / f"{name}.schema.json").read_bytes())
+               for name in names}
+    assessment = schemas["assessment"]
+    embedded = schemas["comparison-report"]["$defs"]
+    if embedded["assessment"] != {k: v for k, v in assessment.items() if not k.startswith("$")}:
+        raise RuntimeError("embedded handoff assessment schema drift")
+    for key, definition in assessment["$defs"].items():
+        if embedded[key] != definition:
+            raise RuntimeError(f"handoff assessment definition drift: {key}")
+    for key in ("identifier", "instant"):
+        if schemas["scenario-input"]["$defs"][key] != embedded[key]:
+            raise RuntimeError(f"handoff input definition drift: {key}")
+    if schemas["external-reader-results"]["$defs"]["decision"] != embedded["decision"]:
+        raise RuntimeError("external handoff decision schema drift")
+    return schemas
+
+
+def handoff_example_pairs():
+    paths = sorted((UNUSED_HANDOFF / "examples").glob("*.json"))
+    if len(paths) != 6:
+        raise RuntimeError("unexpected handoff example count")
+    for path in paths:
+        sample = json.loads(path.read_bytes())
+        if set(sample) != {"input", "assessment"}:
+            raise RuntimeError(f"unexpected handoff example members: {path.name}")
+        yield path.name, sample["input"], "scenario-input"
+        yield path.name, sample["assessment"], "assessment"
+    root = UNUSED_HANDOFF / "comparisons"
+    table = json.loads((root / "scenarios.json").read_bytes())
+    report = json.loads((root / "expected-comparison.json").read_bytes())
+    if (set(table) != {"schema_version", "cases"} or
+            table["schema_version"] != "vate-unused-expiry-handoff-scenarios-v1" or
+            table["cases"].keys() != {f"U{i:02}" for i in range(1, 17)} or
+            report["cases"].keys() != table["cases"].keys()):
+        raise RuntimeError("unexpected handoff comparison case set")
+    for key, case in table["cases"].items():
+        yield key, case, "scenario-input"
+        yield key, report["cases"][key]["VATE"], "assessment"
+    check_handoff_summary(report)
+    yield "expected-comparison.json", report, "comparison-report"
+
+
+def check_handoff_summary(report):
+    rows = list(report["cases"].values())
+    reference = [row["VATE"]["decision"] for row in rows]
+    for reader in ("VATE", "L-Full", "L-Conventional"):
+        actual = reference if reader == "VATE" else [row[reader] for row in rows]
+        differences = [a for a, b in zip(actual, reference) if a != b]
+        counts = {"match_count": len(rows) - len(differences),
+                  "proceed_count": len(rows) - actual.count("block"), "block_count": actual.count("block"),
+                  "unsafe_proceed_count": len(differences) - differences.count("block"),
+                  "unnecessary_stall_count": differences.count("block")}
+        if json.dumps(counts, sort_keys=True) != json.dumps(report["summary"][reader], sort_keys=True):
+            raise RuntimeError(f"handoff comparison totals disagree for {reader}")
+
+
 def validate_examples() -> None:
+    handoff = handoff_schemas()
+    for label, example, name in handoff_example_pairs():
+        schema = handoff[name]
+        errors = check(schema, schema, example)
+        if errors:
+            raise RuntimeError(f"handoff {label}/{name} failed validation: {errors}")
     for label, example, schema in attenuation_example_pairs():
         errors = check(schema, schema, example)
         if errors:
@@ -2720,7 +2785,7 @@ def check_status_freshness_boundary_coverage() -> None:
         "2026-07-01T00:00:00.1z",
         "2026-07-01T00:00:00.123456+00:00",
     ):
-        if conformance.try_parse_time(accepted) is None:
+        if conformance.try_parse_time(accepted) is None or check({}, {"type": "string", "format": "date-time"}, accepted):
             raise RuntimeError(f"supported RFC3339 timestamp was rejected: {accepted}")
     for rejected in (
         "2026-07-01T00:00:00.1234567Z",
@@ -6862,6 +6927,9 @@ def main() -> int:
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "run_examples.py"), "--check"])
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "lineage_comparison.py"), "--check"])
     run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "attenuation-control"])
+    for script in ("run_examples.py", "handoff_comparison.py"):
+        run([sys.executable, "-I", "-B", "-S", str(UNUSED_HANDOFF / script), "--check"])
+    run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "unused-expiry-handoff"])
     check_evidence_vocabulary_registry()
     check_artifact_versioning_docs()
     check_post_execution_linkage_kind_coverage()

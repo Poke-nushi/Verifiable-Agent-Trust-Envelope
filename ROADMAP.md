@@ -72,6 +72,12 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   checks in-repository Python and TypeScript reader parity, follows held
   proposals through reauthorization and compares two ledger projections
   using synthetic adjacent evidence.
+- [**Unused authority and handoff**](reference/unused-expiry-handoff/README.md)
+  separates queue intake from acceptance in a local SQLite execution slot.
+  The [16-case comparison](reference/unused-expiry-handoff/COMPARISON.md)
+  checks Python and TypeScript decisions about recovery, retry and transfer.
+  A plain ledger with the same clock, route and slot observations matches
+  all 16 actions.
 - **Order, budget, and cross-format recipient reconciliation**:
   bilateral pre-committed archive comparison on attenuated purchase linkage in
   [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md); local
@@ -157,14 +163,14 @@ outside their scope.
    snapshot. Test which additional observations each implementation needs
    with records from adjacent protocols, including
    [A2A evidence](docs/a2a/evidence-reproduction.md).
-2. **Establish unused authority after expiry and transfer unresolved attempts.**
-   Test how a monotonic clock and control of execution slots can establish
-   that a permit expired unused. Across operators, distinguish queue intake
-   from work acceptance and check whether an earlier worker can still act.
-   Build on [attempt coverage](reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md),
-   [revocation](reference/post-admission-revocation-sample/README.md)
-   and [execution-key recovery](reference/runtime-key-recovery/README.md).
-   Remote cancellation, general PKI revocation, and independent proof of
+2. **Test expiry and handoff with independently maintained readers across
+   networks.** Compare [the same 16 inputs](reference/unused-expiry-handoff/COMPARISON.md#compare-another-reader)
+   first. Then have separate operators exchange clock, slot and
+   [ticket coverage](reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md)
+   records while requests are in flight. Check which routes can still
+   accept work after a stop, [revocation](reference/post-admission-revocation-sample/README.md)
+   or [execution-key recovery](reference/runtime-key-recovery/README.md).
+   Remote cancellation, general PKI revocation and independent proof of
    time or complete history remain open (see [known gaps](docs/known-gaps.md)).
 3. **Let independent receivers select issuer authority and required records.**
    Exercise the [recipient API](reference/recipient-assessment/README.md)

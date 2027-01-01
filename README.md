@@ -128,6 +128,7 @@ decision to later outcome evidence. [Protocol mappings](docs/README.md#crosswalk
 - **Handoffs and lost responses**:
   [Keep unknown outcomes unknown across a runtime handoff](reference/runtime-handoff-sample/README.md),
   [stop a delayed request before the next runtime gets a ticket](reference/runtime-handoff-delayed-ticket/README.md),
+  [check whether a queued job can move to another operator after expiry](reference/unused-expiry-handoff/README.md),
   or [reconcile a lost response against a mock merchant’s order](reference/mock-store/README.md).
 - **Late results and signer authority**:
   [Reassess saved records when a missing result arrives later](reference/recipient-inbox/README.md), and

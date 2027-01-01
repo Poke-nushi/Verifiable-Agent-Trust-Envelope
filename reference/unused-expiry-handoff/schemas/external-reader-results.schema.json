@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:unused-expiry-handoff:external-reader-results:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "cases"],
+  "properties": {
+    "schema_version": {"const": "vate-unused-expiry-handoff-external-v1"},
+    "cases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "U01",
+        "U02",
+        "U03",
+        "U04",
+        "U05",
+        "U06",
+        "U07",
+        "U08",
+        "U09",
+        "U10",
+        "U11",
+        "U12",
+        "U13",
+        "U14",
+        "U15",
+        "U16"
+      ],
+      "properties": {
+        "U01": {"$ref": "#/$defs/result"},
+        "U02": {"$ref": "#/$defs/result"},
+        "U03": {"$ref": "#/$defs/result"},
+        "U04": {"$ref": "#/$defs/result"},
+        "U05": {"$ref": "#/$defs/result"},
+        "U06": {"$ref": "#/$defs/result"},
+        "U07": {"$ref": "#/$defs/result"},
+        "U08": {"$ref": "#/$defs/result"},
+        "U09": {"$ref": "#/$defs/result"},
+        "U10": {"$ref": "#/$defs/result"},
+        "U11": {"$ref": "#/$defs/result"},
+        "U12": {"$ref": "#/$defs/result"},
+        "U13": {"$ref": "#/$defs/result"},
+        "U14": {"$ref": "#/$defs/result"},
+        "U15": {"$ref": "#/$defs/result"},
+        "U16": {"$ref": "#/$defs/result"}
+      }
+    }
+  },
+  "$defs": {
+    "decision": {"type": "string", "enum": ["block", "proceed_recover", "proceed_retry", "proceed_transfer"]},
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "reason_codes"],
+      "properties": {
+        "decision": {"$ref": "#/$defs/decision"},
+        "reason_codes": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*(?![\\s\\S])"},
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

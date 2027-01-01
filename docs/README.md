@@ -180,6 +180,9 @@ after `v0.7.0`; they are not in that archive.
 - [Did an earlier request also write the files?](../reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md)
   Account for every issued ticket. See how a late outcome and a new
   approval affect how the AMEP JavaScript verifier assesses a local write.
+- [Can another operator take the job after expiry?](../reference/unused-expiry-handoff/README.md)
+  Check an unclaimed execution slot, the operator's committed clock and
+  queued workers. Compare two readers and two ledger policies on 16 cases.
 - [Was the same record shared twice?](../reference/amep/receipt-handoff/README.md)
   See how a saved receipt helps the AMEP JavaScript verifier detect a
   repeat. Compare two histories with identical verdicts to find the
