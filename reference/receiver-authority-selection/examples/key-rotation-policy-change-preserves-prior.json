@@ -1,0 +1,585 @@
+{
+  "assessment": {
+    "archive_integrity": {
+      "ok": true,
+      "reason": "VERIFIED"
+    },
+    "delivery_prefix_sha256": "33c923bf3f42a0e28fd9fea45bb258d0b1ef05d8ee7b271193940528dfc04d76",
+    "history_summary": {
+      "evaluator_changed_from_previous": false,
+      "policy_changed_from_previous": true,
+      "preserved_report_count": 1,
+      "previous_disposition": "all_selected_checks_satisfied"
+    },
+    "inventory_sha256": "33c923bf3f42a0e28fd9fea45bb258d0b1ef05d8ee7b271193940528dfc04d76",
+    "receiver_id": "receiver-1",
+    "requirements": [
+      {
+        "coverage_reason": "RECORD_PRESENT",
+        "event_id": "event-A-admission",
+        "issuer_authority": {
+          "reason": "GRANT_MATCHED",
+          "status": "authorized_under_policy"
+        },
+        "linkage_reason": "LINKAGE_MATCHED",
+        "receipt_linkage": "matched",
+        "record_coverage": "present",
+        "requirement_id": "A-admission",
+        "signature": {
+          "canonical_sha256": "06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37",
+          "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+          "profile": "vate-local-jcs-es256-detached-v1",
+          "proof_sha256": "76f12442b0716282f7f50159410e484efa1a09eadfc2d5362b77047a7796e6c3",
+          "reason": "SIGNATURE_VERIFIED",
+          "signing_input_sha256": "f3ca6fad5363ee23ede4c3c76856c351432a12f631f4ac68f712cb6789543aab",
+          "source_sha256": "06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37",
+          "status": "verified"
+        },
+        "timeliness": "on_time"
+      },
+      {
+        "coverage_reason": "RECORD_PRESENT",
+        "event_id": "event-A-post_execution",
+        "issuer_authority": {
+          "reason": "GRANT_EXPIRED_OR_NOT_YET_VALID",
+          "status": "denied"
+        },
+        "linkage_reason": "LINKAGE_MATCHED",
+        "receipt_linkage": "matched",
+        "record_coverage": "present",
+        "requirement_id": "A-post_execution",
+        "signature": {
+          "canonical_sha256": "0dc40b252888b0e133de20dea6d07f5bf5586c56ce209404f9cc3b83ab32c7eb",
+          "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+          "profile": "vate-local-jcs-es256-detached-v1",
+          "proof_sha256": "2964382983c0ded0f30e9c0382fdce7088015b11c91faef58567c4a1ecfc2840",
+          "reason": "SIGNATURE_VERIFIED",
+          "signing_input_sha256": "ea5431a30d44c9ec89e80c768c927daf7f3dfe94a6c0de4c9f07145d41c20f13",
+          "source_sha256": "0dc40b252888b0e133de20dea6d07f5bf5586c56ce209404f9cc3b83ab32c7eb",
+          "status": "verified"
+        },
+        "timeliness": "on_time"
+      },
+      {
+        "coverage_reason": "RECORD_PRESENT",
+        "event_id": "event-B-admission",
+        "issuer_authority": {
+          "reason": "GRANT_MATCHED",
+          "status": "authorized_under_policy"
+        },
+        "linkage_reason": "LINKAGE_MATCHED",
+        "receipt_linkage": "matched",
+        "record_coverage": "present",
+        "requirement_id": "B-admission",
+        "signature": {
+          "canonical_sha256": "fbec1dfde7a8774539d68bab6ad2efbafc90dd36588a7bebcd2afa85b7fdea39",
+          "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+          "profile": "vate-local-jcs-es256-detached-v1",
+          "proof_sha256": "090be69d7f1511d9a4f7861af6ebc084d088c445928fba1a450bbf241f16c961",
+          "reason": "SIGNATURE_VERIFIED",
+          "signing_input_sha256": "31ad0728cb52715c3e3650e4eada9fc7f0892540d1acdf181f19cb896166a3b5",
+          "source_sha256": "fbec1dfde7a8774539d68bab6ad2efbafc90dd36588a7bebcd2afa85b7fdea39",
+          "status": "verified"
+        },
+        "timeliness": "on_time"
+      },
+      {
+        "coverage_reason": "RECORD_PRESENT",
+        "event_id": "event-B-post_execution",
+        "issuer_authority": {
+          "reason": "GRANT_MATCHED",
+          "status": "authorized_under_policy"
+        },
+        "linkage_reason": "LINKAGE_MATCHED",
+        "receipt_linkage": "matched",
+        "record_coverage": "present",
+        "requirement_id": "B-post_execution",
+        "signature": {
+          "canonical_sha256": "212cab997afe10c13d8aa0655af119be1e3baf4cbd08f07d76b85262962021ea",
+          "key_sha256": "2b985badf1bac8293f6b92e8c0acc1139bc5a5ecbbf97a6271dcf0d4f6c68af6",
+          "profile": "vate-local-jcs-es256-detached-v1",
+          "proof_sha256": "e260abe4e146de5a762c222d1948d4c94dd87cfb093dade47e8e1185bca7da7b",
+          "reason": "SIGNATURE_VERIFIED",
+          "signing_input_sha256": "9a1615c42c5d221a6ca88a03a1c7757003cb221ff66e9773d4cf1eac99aa0628",
+          "source_sha256": "212cab997afe10c13d8aa0655af119be1e3baf4cbd08f07d76b85262962021ea",
+          "status": "verified"
+        },
+        "timeliness": "on_time"
+      }
+    ],
+    "review_disposition": "signature_or_authority_unsatisfied",
+    "schema_version": "vate-receiver-authority-selection-assessment-v1",
+    "selection_sha256": "d568294f4c2f49fd59562e42c27a6464defedd9ce194c58527a04bf8914ea15a",
+    "selection_snapshot": {
+      "assessment_cutoff": "2027-01-01T15:00:00Z",
+      "authority_policy": {
+        "grants": [
+          {
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "grant_id": "grant-A-admission",
+            "issuer_id": "reviewer",
+            "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+            "record_kind": "admission",
+            "role": "verifier",
+            "runtime": "warehouse",
+            "transaction_id": "order-A",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T20:00:00Z"
+          },
+          {
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "grant_id": "grant-A-post_execution",
+            "issuer_id": "warehouse",
+            "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+            "record_kind": "post_execution",
+            "role": "runtime",
+            "runtime": "warehouse",
+            "transaction_id": "order-A",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T15:00:00Z"
+          },
+          {
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "grant_id": "grant-B-admission",
+            "issuer_id": "reviewer",
+            "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+            "record_kind": "admission",
+            "role": "verifier",
+            "runtime": "warehouse",
+            "transaction_id": "order-B",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T20:00:00Z"
+          },
+          {
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "grant_id": "grant-B-post_execution",
+            "issuer_id": "warehouse",
+            "key_sha256": "2b985badf1bac8293f6b92e8c0acc1139bc5a5ecbbf97a6271dcf0d4f6c68af6",
+            "record_kind": "post_execution",
+            "role": "runtime",
+            "runtime": "warehouse",
+            "transaction_id": "order-B",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T20:00:00Z"
+          }
+        ],
+        "policy_id": "policy-2",
+        "verification_keys": [
+          {
+            "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+            "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="
+          },
+          {
+            "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+            "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI/EdmmXgHd1UQ247QQCk9msafdDDbun2t5jzpgimeBLedInhz0Q=="
+          },
+          {
+            "key_sha256": "2b985badf1bac8293f6b92e8c0acc1139bc5a5ecbbf97a6271dcf0d4f6c68af6",
+            "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXsvk0aYzCkTI9++VHUvxZebGtyHvramF+0FmG8bn/WyHNGQMSZj/fjdLBs4aZKLs2CqwNjhPuD2aebEnon1QMg=="
+          }
+        ]
+      },
+      "evaluation_time": "2027-01-01T15:00:00Z",
+      "evaluator_profile": "vate-receiver-eval-v1",
+      "included_delivery_count": 4,
+      "inventory_state": "closed",
+      "namespace": "branch-7",
+      "previous_report_sha256": "cd2eafbe337caa85408079114b4c48a0bd4ebd964adeedb69b505cf06f0c80f3",
+      "requirements": [
+        {
+          "due_at": "2027-01-01T12:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "expected_effective_request_hash": "f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e",
+            "runtime": "warehouse",
+            "transaction_id": "order-A"
+          },
+          "obligation": "required",
+          "operation_id": "Op-A",
+          "record_kind": "admission",
+          "requirement_id": "A-admission"
+        },
+        {
+          "due_at": "2027-01-01T12:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "expected_effective_request_hash": "f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e",
+            "runtime": "warehouse",
+            "transaction_id": "order-A"
+          },
+          "obligation": "required",
+          "operation_id": "Op-A",
+          "record_kind": "post_execution",
+          "requirement_id": "A-post_execution"
+        },
+        {
+          "due_at": "2027-01-01T15:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "expected_effective_request_hash": "629d0f8dd1a325f5e237640654939d74bc2b23c39bc55815a565a4536140413f",
+            "runtime": "warehouse",
+            "transaction_id": "order-B"
+          },
+          "obligation": "required",
+          "operation_id": "Op-B",
+          "record_kind": "admission",
+          "requirement_id": "B-admission"
+        },
+        {
+          "due_at": "2027-01-01T15:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "expected_effective_request_hash": "629d0f8dd1a325f5e237640654939d74bc2b23c39bc55815a565a4536140413f",
+            "runtime": "warehouse",
+            "transaction_id": "order-B"
+          },
+          "obligation": "required",
+          "operation_id": "Op-B",
+          "record_kind": "post_execution",
+          "requirement_id": "B-post_execution"
+        }
+      ],
+      "review_set_id": "orders",
+      "revision": 2,
+      "revision_basis_digest": "4f517501eca8230b2fbfb49cd165413f00919d628f21c42b47b0446e8d06afac"
+    }
+  },
+  "input": {
+    "current_revision": {
+      "assessment_cutoff": "2027-01-01T15:00:00Z",
+      "authority_policy": {
+        "grants": [
+          {
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "grant_id": "grant-A-admission",
+            "issuer_id": "reviewer",
+            "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+            "record_kind": "admission",
+            "role": "verifier",
+            "runtime": "warehouse",
+            "transaction_id": "order-A",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T20:00:00Z"
+          },
+          {
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "grant_id": "grant-A-post_execution",
+            "issuer_id": "warehouse",
+            "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+            "record_kind": "post_execution",
+            "role": "runtime",
+            "runtime": "warehouse",
+            "transaction_id": "order-A",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T15:00:00Z"
+          },
+          {
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "grant_id": "grant-B-admission",
+            "issuer_id": "reviewer",
+            "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+            "record_kind": "admission",
+            "role": "verifier",
+            "runtime": "warehouse",
+            "transaction_id": "order-B",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T20:00:00Z"
+          },
+          {
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "grant_id": "grant-B-post_execution",
+            "issuer_id": "warehouse",
+            "key_sha256": "2b985badf1bac8293f6b92e8c0acc1139bc5a5ecbbf97a6271dcf0d4f6c68af6",
+            "record_kind": "post_execution",
+            "role": "runtime",
+            "runtime": "warehouse",
+            "transaction_id": "order-B",
+            "valid_from": "2027-01-01T06:00:00Z",
+            "valid_until": "2027-01-01T20:00:00Z"
+          }
+        ],
+        "policy_id": "policy-2",
+        "verification_keys": [
+          {
+            "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+            "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="
+          },
+          {
+            "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+            "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI/EdmmXgHd1UQ247QQCk9msafdDDbun2t5jzpgimeBLedInhz0Q=="
+          },
+          {
+            "key_sha256": "2b985badf1bac8293f6b92e8c0acc1139bc5a5ecbbf97a6271dcf0d4f6c68af6",
+            "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXsvk0aYzCkTI9++VHUvxZebGtyHvramF+0FmG8bn/WyHNGQMSZj/fjdLBs4aZKLs2CqwNjhPuD2aebEnon1QMg=="
+          }
+        ]
+      },
+      "evaluation_time": "2027-01-01T15:00:00Z",
+      "evaluator_profile": "vate-receiver-eval-v1",
+      "included_delivery_count": 4,
+      "inventory_state": "closed",
+      "namespace": "branch-7",
+      "previous_report_sha256": "cd2eafbe337caa85408079114b4c48a0bd4ebd964adeedb69b505cf06f0c80f3",
+      "requirements": [
+        {
+          "due_at": "2027-01-01T12:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "expected_effective_request_hash": "f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e",
+            "runtime": "warehouse",
+            "transaction_id": "order-A"
+          },
+          "obligation": "required",
+          "operation_id": "Op-A",
+          "record_kind": "admission",
+          "requirement_id": "A-admission"
+        },
+        {
+          "due_at": "2027-01-01T12:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+            "expected_effective_request_hash": "f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e",
+            "runtime": "warehouse",
+            "transaction_id": "order-A"
+          },
+          "obligation": "required",
+          "operation_id": "Op-A",
+          "record_kind": "post_execution",
+          "requirement_id": "A-post_execution"
+        },
+        {
+          "due_at": "2027-01-01T15:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "expected_effective_request_hash": "629d0f8dd1a325f5e237640654939d74bc2b23c39bc55815a565a4536140413f",
+            "runtime": "warehouse",
+            "transaction_id": "order-B"
+          },
+          "obligation": "required",
+          "operation_id": "Op-B",
+          "record_kind": "admission",
+          "requirement_id": "B-admission"
+        },
+        {
+          "due_at": "2027-01-01T15:00:00Z",
+          "expected_context": {
+            "action": "reserve",
+            "action_binding_digest": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+            "expected_effective_request_hash": "629d0f8dd1a325f5e237640654939d74bc2b23c39bc55815a565a4536140413f",
+            "runtime": "warehouse",
+            "transaction_id": "order-B"
+          },
+          "obligation": "required",
+          "operation_id": "Op-B",
+          "record_kind": "post_execution",
+          "requirement_id": "B-post_execution"
+        }
+      ],
+      "review_set_id": "orders",
+      "revision": 2,
+      "revision_basis_digest": "4f517501eca8230b2fbfb49cd165413f00919d628f21c42b47b0446e8d06afac"
+    },
+    "deliveries": [
+      {
+        "entry_id": "A",
+        "event_id": "event-A-admission",
+        "payload_sha256": "06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37",
+        "proof_jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjVjZDI1MmZiMGNlODkzMjQzNmZhZjhjY2QxMDQwOTgxYjg5ZWU0YWQ2YjlmZTllMmEyYjdlNzFhYWNiMjdjZDMiLCJ0eXAiOiJ1cm46dmF0ZTpsb2NhbDpqY3MtZXMyNTY6YWRtaXNzaW9uOnYxIn0..FenJAc3FAqwKwaF636xLxX4j2RcbYvhIwlhjjmjRUOsYP9VHmxJKR6zhPnfvzEZwd7m3GVdzc_GawgD2Z-Pfog",
+        "received_at": "2027-01-01T10:00:00Z",
+        "record_slot": "admission"
+      },
+      {
+        "entry_id": "A",
+        "event_id": "event-A-post_execution",
+        "payload_sha256": "0dc40b252888b0e133de20dea6d07f5bf5586c56ce209404f9cc3b83ab32c7eb",
+        "proof_jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImRjMGNlNjMzZGJjYzkxM2RhZmFmYTRiODlhYzQ0ZDhjZTY4M2ZkZmMzZjYwYzhiZGYyMTIxM2I5ZjJiNTM0YmEiLCJ0eXAiOiJ1cm46dmF0ZTpsb2NhbDpqY3MtZXMyNTY6cG9zdF9leGVjdXRpb246djEifQ..PJvqlYBsynyo03upzjWIDwgB8EJWYqJaljFgW7FYuaoDQxqLxE1MyQOoWIeFXFcrnn3M5raR9KuLlu9uzDugKw",
+        "received_at": "2027-01-01T10:00:00Z",
+        "record_slot": "post_execution"
+      },
+      {
+        "entry_id": "B",
+        "event_id": "event-B-admission",
+        "payload_sha256": "fbec1dfde7a8774539d68bab6ad2efbafc90dd36588a7bebcd2afa85b7fdea39",
+        "proof_jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjVjZDI1MmZiMGNlODkzMjQzNmZhZjhjY2QxMDQwOTgxYjg5ZWU0YWQ2YjlmZTllMmEyYjdlNzFhYWNiMjdjZDMiLCJ0eXAiOiJ1cm46dmF0ZTpsb2NhbDpqY3MtZXMyNTY6YWRtaXNzaW9uOnYxIn0..bCEoPhdIZvBznLurGL6EoJqw211kygj9NTM8gXJ4FJw-mnYb4ZPfJr55f7b6DVXtW7hpqIhW2gy1Lb25vIXDTQ",
+        "received_at": "2027-01-01T14:00:00Z",
+        "record_slot": "admission"
+      },
+      {
+        "entry_id": "B",
+        "event_id": "event-B-post_execution",
+        "payload_sha256": "212cab997afe10c13d8aa0655af119be1e3baf4cbd08f07d76b85262962021ea",
+        "proof_jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6IjJiOTg1YmFkZjFiYWM4MjkzZjZiOTJlOGMwYWNjMTEzOWJjNWE1ZWNiYmY5N2E2MjcxZGNmMGQ0ZjZjNjhhZjYiLCJ0eXAiOiJ1cm46dmF0ZTpsb2NhbDpqY3MtZXMyNTY6cG9zdF9leGVjdXRpb246djEifQ..JkOwkRAyB9dP8P6hbvcd2Frn3iVYACwm_dR6h_hZH1TMoxFxQXcusnzKnwnJ6InC6eZlW-0OkDivBCURJSV-Eg",
+        "received_at": "2027-01-01T14:00:00Z",
+        "record_slot": "post_execution"
+      }
+    ],
+    "objects": {
+      "06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37": "{\"action\":\"reserve\",\"action_binding_digest\":\"559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd\",\"decision\":{\"outcome\":\"allow\"},\"expires_at\":\"2027-01-01T10:00:00Z\",\"issued_at\":\"2027-01-01T07:00:00Z\",\"issuer_id\":\"reviewer\",\"receipt_id\":\"adm-A\",\"receipt_type\":\"admission\",\"request\":{\"input_hash\":\"f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e\"},\"role\":\"verifier\",\"runtime\":\"warehouse\",\"transaction_id\":\"order-A\"}",
+      "0dc40b252888b0e133de20dea6d07f5bf5586c56ce209404f9cc3b83ab32c7eb": "{\"action\":\"reserve\",\"action_binding_digest\":\"559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd\",\"admission_digest\":\"06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37\",\"admission_receipt_id\":\"adm-A\",\"effective_request_hash\":\"f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e\",\"executed_at\":\"2027-01-01T08:00:00Z\",\"issued_at\":\"2027-01-01T09:00:00Z\",\"issuer_id\":\"warehouse\",\"receipt_id\":\"post-A\",\"receipt_type\":\"post_execution\",\"role\":\"runtime\",\"runtime\":\"warehouse\",\"side_effects\":{\"currency\":\"USD\",\"reported_amount\":101,\"tool_used\":\"reserve\"},\"transaction_id\":\"order-A\"}",
+      "212cab997afe10c13d8aa0655af119be1e3baf4cbd08f07d76b85262962021ea": "{\"action\":\"reserve\",\"action_binding_digest\":\"df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c\",\"admission_digest\":\"fbec1dfde7a8774539d68bab6ad2efbafc90dd36588a7bebcd2afa85b7fdea39\",\"admission_receipt_id\":\"adm-B\",\"effective_request_hash\":\"629d0f8dd1a325f5e237640654939d74bc2b23c39bc55815a565a4536140413f\",\"executed_at\":\"2027-01-01T08:00:00Z\",\"issued_at\":\"2027-01-01T09:00:00Z\",\"issuer_id\":\"warehouse\",\"receipt_id\":\"post-B\",\"receipt_type\":\"post_execution\",\"role\":\"runtime\",\"runtime\":\"warehouse\",\"side_effects\":{\"currency\":\"USD\",\"reported_amount\":101,\"tool_used\":\"reserve\"},\"transaction_id\":\"order-B\"}",
+      "fbec1dfde7a8774539d68bab6ad2efbafc90dd36588a7bebcd2afa85b7fdea39": "{\"action\":\"reserve\",\"action_binding_digest\":\"df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c\",\"decision\":{\"outcome\":\"allow\"},\"expires_at\":\"2027-01-01T10:00:00Z\",\"issued_at\":\"2027-01-01T07:00:00Z\",\"issuer_id\":\"reviewer\",\"receipt_id\":\"adm-B\",\"receipt_type\":\"admission\",\"request\":{\"input_hash\":\"629d0f8dd1a325f5e237640654939d74bc2b23c39bc55815a565a4536140413f\"},\"role\":\"verifier\",\"runtime\":\"warehouse\",\"transaction_id\":\"order-B\"}"
+    },
+    "prior_saved_reports": [
+      {
+        "archive_integrity": {
+          "ok": true,
+          "reason": "VERIFIED"
+        },
+        "delivery_prefix_sha256": "21471f3b74b8e5920f3457f2c748f5973b353843f9b55388b05d0f7c505767e1",
+        "history_summary": {
+          "evaluator_changed_from_previous": false,
+          "policy_changed_from_previous": false,
+          "preserved_report_count": 0,
+          "previous_disposition": null
+        },
+        "inventory_sha256": "21471f3b74b8e5920f3457f2c748f5973b353843f9b55388b05d0f7c505767e1",
+        "receiver_id": "receiver-1",
+        "requirements": [
+          {
+            "coverage_reason": "RECORD_PRESENT",
+            "event_id": "event-A-admission",
+            "issuer_authority": {
+              "reason": "GRANT_MATCHED",
+              "status": "authorized_under_policy"
+            },
+            "linkage_reason": "LINKAGE_MATCHED",
+            "receipt_linkage": "matched",
+            "record_coverage": "present",
+            "requirement_id": "A-admission",
+            "signature": {
+              "canonical_sha256": "06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37",
+              "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+              "profile": "vate-local-jcs-es256-detached-v1",
+              "proof_sha256": "76f12442b0716282f7f50159410e484efa1a09eadfc2d5362b77047a7796e6c3",
+              "reason": "SIGNATURE_VERIFIED",
+              "signing_input_sha256": "f3ca6fad5363ee23ede4c3c76856c351432a12f631f4ac68f712cb6789543aab",
+              "source_sha256": "06be02bd0862eac406bca6d696ce46e6de08e42d1e000a93231c922d928eab37",
+              "status": "verified"
+            },
+            "timeliness": "on_time"
+          },
+          {
+            "coverage_reason": "RECORD_PRESENT",
+            "event_id": "event-A-post_execution",
+            "issuer_authority": {
+              "reason": "GRANT_MATCHED",
+              "status": "authorized_under_policy"
+            },
+            "linkage_reason": "LINKAGE_MATCHED",
+            "receipt_linkage": "matched",
+            "record_coverage": "present",
+            "requirement_id": "A-post_execution",
+            "signature": {
+              "canonical_sha256": "0dc40b252888b0e133de20dea6d07f5bf5586c56ce209404f9cc3b83ab32c7eb",
+              "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+              "profile": "vate-local-jcs-es256-detached-v1",
+              "proof_sha256": "2964382983c0ded0f30e9c0382fdce7088015b11c91faef58567c4a1ecfc2840",
+              "reason": "SIGNATURE_VERIFIED",
+              "signing_input_sha256": "ea5431a30d44c9ec89e80c768c927daf7f3dfe94a6c0de4c9f07145d41c20f13",
+              "source_sha256": "0dc40b252888b0e133de20dea6d07f5bf5586c56ce209404f9cc3b83ab32c7eb",
+              "status": "verified"
+            },
+            "timeliness": "on_time"
+          }
+        ],
+        "review_disposition": "all_selected_checks_satisfied",
+        "schema_version": "vate-receiver-authority-selection-assessment-v1",
+        "selection_sha256": "bc35dbc3b79b1f50bc640e58cb136e751015fe72b1c0c7c632817e50c6b00f9d",
+        "selection_snapshot": {
+          "assessment_cutoff": "2027-01-01T13:00:00Z",
+          "authority_policy": {
+            "grants": [
+              {
+                "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+                "grant_id": "grant-A-admission",
+                "issuer_id": "reviewer",
+                "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+                "record_kind": "admission",
+                "role": "verifier",
+                "runtime": "warehouse",
+                "transaction_id": "order-A",
+                "valid_from": "2027-01-01T06:00:00Z",
+                "valid_until": "2027-01-01T20:00:00Z"
+              },
+              {
+                "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+                "grant_id": "grant-A-post_execution",
+                "issuer_id": "warehouse",
+                "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+                "record_kind": "post_execution",
+                "role": "runtime",
+                "runtime": "warehouse",
+                "transaction_id": "order-A",
+                "valid_from": "2027-01-01T06:00:00Z",
+                "valid_until": "2027-01-01T20:00:00Z"
+              }
+            ],
+            "policy_id": "policy-1",
+            "verification_keys": [
+              {
+                "key_sha256": "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3",
+                "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="
+              },
+              {
+                "key_sha256": "dc0ce633dbcc913dafafa4b89ac44d8ce683fdfc3f60c8bdf21213b9f2b534ba",
+                "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI/EdmmXgHd1UQ247QQCk9msafdDDbun2t5jzpgimeBLedInhz0Q=="
+              },
+              {
+                "key_sha256": "2b985badf1bac8293f6b92e8c0acc1139bc5a5ecbbf97a6271dcf0d4f6c68af6",
+                "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXsvk0aYzCkTI9++VHUvxZebGtyHvramF+0FmG8bn/WyHNGQMSZj/fjdLBs4aZKLs2CqwNjhPuD2aebEnon1QMg=="
+              }
+            ]
+          },
+          "evaluation_time": "2027-01-01T13:00:00Z",
+          "evaluator_profile": "vate-receiver-eval-v1",
+          "included_delivery_count": 2,
+          "inventory_state": "closed",
+          "namespace": "branch-7",
+          "previous_report_sha256": null,
+          "requirements": [
+            {
+              "due_at": "2027-01-01T12:00:00Z",
+              "expected_context": {
+                "action": "reserve",
+                "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+                "expected_effective_request_hash": "f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e",
+                "runtime": "warehouse",
+                "transaction_id": "order-A"
+              },
+              "obligation": "required",
+              "operation_id": "Op-A",
+              "record_kind": "admission",
+              "requirement_id": "A-admission"
+            },
+            {
+              "due_at": "2027-01-01T12:00:00Z",
+              "expected_context": {
+                "action": "reserve",
+                "action_binding_digest": "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd",
+                "expected_effective_request_hash": "f633a66c7da902759b20eb498120b080ff5ca25e1367d2fb8efb9e1aeac7f41e",
+                "runtime": "warehouse",
+                "transaction_id": "order-A"
+              },
+              "obligation": "required",
+              "operation_id": "Op-A",
+              "record_kind": "post_execution",
+              "requirement_id": "A-post_execution"
+            }
+          ],
+          "review_set_id": "orders",
+          "revision": 1,
+          "revision_basis_digest": null
+        }
+      }
+    ],
+    "receiver_id": "receiver-1",
+    "schema_version": "vate-receiver-authority-selection-v1"
+  }
+}

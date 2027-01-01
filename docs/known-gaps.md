@@ -338,8 +338,12 @@ applies existing core, runner and schema checks to stored receipt pairs.
 The [Recipient Assessment API](../reference/recipient-assessment/README.md)
 exposes that assessment and the S3 observation assessment through Python and a
 JSON CLI. It preserves each evaluator's complete result, unsupported
-requirements and source identity. Application reuse and version-update trials
-remain needed beyond the local vectors and tests.
+requirements and source identity. The [receiving application](../reference/receiver-authority-selection/inbox_application.py)
+uses that API with a saved S3 pair and a synthetic second transaction.
+Preparing an Inbox review job records evaluator source hashes, Python
+runtime identity and the selected OpenSSL executable's path and digest
+when enabled. A job prepared without OpenSSL cannot resume with it
+enabled. The application prepares a new job and retains the earlier report.
 
 The separate [Recipient Signature and Issuer Authority
 Example](../reference/recipient-signature-authority/README.md) verifies detached
@@ -353,8 +357,11 @@ issuer/key selection remain outside that experimental contract.
 The [JCS / ES256 example](../reference/recipient-jcs-signature-authority/README.md)
 adds a separate local signing contract for canonical JSON. It reuses the same
 receiver-selected authority policy and preserves the existing receipt result.
-External issuer/key mappings and interoperability with another implementation
-of that signing contract remain unverified.
+The [receiver selection comparison](../reference/receiver-authority-selection/COMPARISON.md)
+checks Python and TypeScript implementations on compact, integer-only receipt
+texts. Its two evaluator versions differ in the checks on reported amounts
+and tools. The SQLite application uses the separate raw-byte signature trial.
+External issuer mappings and independently maintained readers remain untested.
 
 The separate [Required Record Review](../reference/required-records/README.md)
 detects omitted records against an explicit receiver-selected set of operations
@@ -373,8 +380,13 @@ The [package intake example](../reference/recipient-inbox/PACKAGE-INTAKE.md)
 derives collection status for a selected static local package from reads,
 digest checks and registration. Its generated receiver choices do not establish
 external collection completeness or independent inventory authority.
-Independent requirement selection, collection governance and application/update
-trials remain needed beyond these local controls.
+[Replaying frozen selections](../reference/receiver-authority-selection/CONTRACT.md#history-and-report-bytes)
+checks each revision against its original delivery log prefix, cutoff
+and evaluation time. A dated confirmation can resolve an unknown arrival
+in a later review without changing the earlier report. An operator who can
+replace the complete archive and all its references can also replace that
+history. Independent anchoring, inventory governance and a separately
+maintained application's upgrade path remain open.
 
 Remaining work includes:
 

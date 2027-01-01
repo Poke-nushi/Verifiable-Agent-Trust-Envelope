@@ -23,6 +23,8 @@ The package covers the following operations.
 - distinct `corpus-fixture-validation` and `generated-receipts` evidence fields
 - explicit original/effective request binding for the purchase-cap v1 contract
 - attenuation replay, caller acceptance, reported effects, purpose and permit lineage
+- replay of receiver-selected grants, record requirements and prior reviews with
+  [`assessReceiverAuthoritySelection`](src/receiver-authority-selection.ts)
 - offline assessment of unused authority before recovery, retry or
   cross-operator handoff with [`assessUnusedExpiryHandoff`](src/unused-expiry-handoff.ts)
 
@@ -145,6 +147,31 @@ recovery of an open attempt from starting a new attempt. The reader assumes
 authenticated operator snapshots and a complete inventory. It runs offline.
 The [comparison](../../reference/unused-expiry-handoff/COMPARISON.md)
 includes the Python reader and two ledger policies.
+
+## Review Receiver-Selected Records
+
+Pass one [scenario](../../reference/receiver-authority-selection/schemas/scenario-input.schema.json)
+as UTF-8 JSON bytes or a decoded object. Both interfaces reject unpaired
+surrogates in names and values. The byte interface also checks duplicate
+names and integer token spelling.
+
+```typescript
+import { assessReceiverAuthoritySelection, digestDescriptorForJson, type JsonValue } from "@vate/reference-core";
+
+const report = assessReceiverAuthoritySelection(scenarioBytes);
+const { requirements, archive_integrity, history_summary, review_disposition } = report;
+const report_sha256 = digestDescriptorForJson(report as unknown as JsonValue).value;
+```
+
+The [reader](src/receiver-authority-selection.ts) calls `JcsEs256Verifier`
+with each revision's selected keys. Each selection fixes the first
+`included_delivery_count` events before the reader applies the cutoff.
+A post requires a verified, authorized admission even when its collection
+was waived. Keep the complete report with its selection
+and retain the digest separately for the next revision. The
+[contract](../../reference/receiver-authority-selection/CONTRACT.md)
+defines the digest bases and the [comparison](../../reference/receiver-authority-selection/COMPARISON.md)
+accepts the disposition and report digest for each of 16 inputs.
 
 ## Check an External JCS Reference
 

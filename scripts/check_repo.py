@@ -32,6 +32,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ATTENUATION_CONTROL = ROOT / "reference/attenuation-control"
+RECEIVER_SELECTION = ROOT / "reference/receiver-authority-selection"
 UNUSED_HANDOFF = ROOT / "reference/unused-expiry-handoff"
 DEMO = ROOT / "reference" / "minimal-al2-demo" / "trust_envelope_demo.py"
 HTTP_DEMO = ROOT / "reference" / "http-verifier-demo" / "http_verifier_demo.py"
@@ -900,7 +901,71 @@ def check_handoff_summary(report):
             raise RuntimeError(f"handoff comparison totals disagree for {reader}")
 
 
+def receiver_schemas():
+    folder = RECEIVER_SELECTION / "schemas"
+    schemas = {path.name.split(".")[0]: json.loads(path.read_bytes()) for path in folder.glob("*.schema.json")}
+    if set(schemas) != {"scenario-input", "assessment", "comparison-report", "external-reader-results"}:
+        raise RuntimeError("unexpected receiver schema set")
+    assessment = schemas["assessment"]
+    for name in ("scenario-input", "comparison-report"):
+        embedded = schemas[name]["$defs"]
+        if embedded["assessment"] != {k: v for k, v in assessment.items() if not k.startswith("$")}:
+            raise RuntimeError(f"{name} embedded receiver report differs")
+        for key, value in assessment["$defs"].items():
+            if embedded[key] != value:
+                raise RuntimeError(f"{name} receiver definition differs: {key}")
+    for key in ("digest", "disposition"):
+        if schemas["external-reader-results"]["$defs"][key] != assessment["$defs"][key]:
+            raise RuntimeError(f"external receiver definition differs: {key}")
+    return schemas
+
+
+def check_receiver_summary(report):
+    rows = report["cases"]
+    expected = [row["VATE"]["review_disposition"] for row in rows.values()]
+    success = "all_selected_checks_satisfied"
+    for name in ("VATE", "L-Full", "L-Conventional"):
+        actual = expected if name == "VATE" else [row[name] for row in rows.values()]
+        differences = [(a, b) for a, b in zip(actual, expected) if a != b]
+        counts = {"match_count": len(rows) - len(differences),
+                  "false_satisfaction_count": sum(a == success for a, _ in differences),
+                  "unnecessary_hold_count": sum(b == success for _, b in differences)}
+        if json.dumps(counts, sort_keys=True) != json.dumps(report["summary"][name], sort_keys=True):
+            raise RuntimeError(f"receiver totals disagree for {name}")
+
+
+def receiver_example_pairs():
+    paths = sorted((RECEIVER_SELECTION / "examples").glob("*.json"))
+    if len(paths) != 6:
+        raise RuntimeError("unexpected receiver example count")
+    for path in paths:
+        sample = json.loads(path.read_bytes())
+        if set(sample) != {"input", "assessment"}:
+            raise RuntimeError(f"unexpected receiver example members: {path.name}")
+        yield path.name, sample["input"], "scenario-input"
+        yield path.name, sample["assessment"], "assessment"
+    folder = RECEIVER_SELECTION / "comparisons"
+    table = json.loads((folder / "scenarios.json").read_bytes())
+    report = json.loads((folder / "expected-comparison.json").read_bytes())
+    if (set(table) != {"schema_version", "cases"} or
+            table["schema_version"] != "vate-receiver-authority-selection-scenarios-v1" or
+            table["cases"].keys() != {f"R{i:02}" for i in range(1, 17)} or
+            report["cases"].keys() != table["cases"].keys()):
+        raise RuntimeError("unexpected receiver comparison case set")
+    for key, case in table["cases"].items():
+        yield key, case, "scenario-input"
+        yield key, report["cases"][key]["VATE"], "assessment"
+    check_receiver_summary(report)
+    yield "expected-comparison.json", report, "comparison-report"
+
+
 def validate_examples() -> None:
+    receiver = receiver_schemas()
+    for label, example, name in receiver_example_pairs():
+        schema = receiver[name]
+        errors = check(schema, schema, example)
+        if errors:
+            raise RuntimeError(f"receiver {label}/{name} failed validation: {errors}")
     handoff = handoff_schemas()
     for label, example, name in handoff_example_pairs():
         schema = handoff[name]
@@ -6927,6 +6992,10 @@ def main() -> int:
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "run_examples.py"), "--check"])
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "lineage_comparison.py"), "--check"])
     run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "attenuation-control"])
+    for script in ("run_examples.py", "selection_comparison.py"):
+        run([sys.executable, "-I", "-B", "-S", str(RECEIVER_SELECTION / script), "--check"])
+    # The live application additionally needs jsonschema and OpenSSL in the receipts job.
+    run([sys.executable, "-I", "-B", "-S", str(RECEIVER_SELECTION / "test_receiver_selection.py")])
     for script in ("run_examples.py", "handoff_comparison.py"):
         run([sys.executable, "-I", "-B", "-S", str(UNUSED_HANDOFF / script), "--check"])
     run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "unused-expiry-handoff"])

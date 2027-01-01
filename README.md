@@ -131,6 +131,8 @@ decision to later outcome evidence. [Protocol mappings](docs/README.md#crosswalk
   [check whether a queued job can move to another operator after expiry](reference/unused-expiry-handoff/README.md),
   or [reconcile a lost response against a mock merchant’s order](reference/mock-store/README.md).
 - **Late results and signer authority**:
+  [Choose required receipts and issuer grants](reference/receiver-authority-selection/README.md)
+  and reproduce earlier reports after a delivery or policy change.
   [Reassess saved records when a missing result arrives later](reference/recipient-inbox/README.md), and
   [check detached signatures and receiver-selected issuer authority separately](reference/recipient-signature-authority/README.md).
 

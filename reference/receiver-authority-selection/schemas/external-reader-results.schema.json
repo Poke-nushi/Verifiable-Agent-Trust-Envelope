@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:receiver-authority-selection:v1:external-reader-results",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "vate-receiver-authority-selection-external-v1"
+    },
+    "cases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08",
+        "R09",
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R15",
+        "R16"
+      ],
+      "properties": {
+        "R01": {
+          "$ref": "#/$defs/result"
+        },
+        "R02": {
+          "$ref": "#/$defs/result"
+        },
+        "R03": {
+          "$ref": "#/$defs/result"
+        },
+        "R04": {
+          "$ref": "#/$defs/result"
+        },
+        "R05": {
+          "$ref": "#/$defs/result"
+        },
+        "R06": {
+          "$ref": "#/$defs/result"
+        },
+        "R07": {
+          "$ref": "#/$defs/result"
+        },
+        "R08": {
+          "$ref": "#/$defs/result"
+        },
+        "R09": {
+          "$ref": "#/$defs/result"
+        },
+        "R10": {
+          "$ref": "#/$defs/result"
+        },
+        "R11": {
+          "$ref": "#/$defs/result"
+        },
+        "R12": {
+          "$ref": "#/$defs/result"
+        },
+        "R13": {
+          "$ref": "#/$defs/result"
+        },
+        "R14": {
+          "$ref": "#/$defs/result"
+        },
+        "R15": {
+          "$ref": "#/$defs/result"
+        },
+        "R16": {
+          "$ref": "#/$defs/result"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "historical_archive_integrity_failed",
+        "linkage_or_constraint_mismatch",
+        "signature_or_authority_unsatisfied",
+        "missing_or_ambiguous_records",
+        "awaiting_records",
+        "all_selected_checks_satisfied"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "review_disposition",
+        "report_sha256"
+      ],
+      "properties": {
+        "review_disposition": {
+          "$ref": "#/$defs/disposition"
+        },
+        "report_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    }
+  }
+}
