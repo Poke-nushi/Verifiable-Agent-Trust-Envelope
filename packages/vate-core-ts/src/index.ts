@@ -8,3 +8,4 @@ export * from "./artifact-reference.js";
 export * from "./sut-result.js";
 export * from "./request-binding.js";
 export * from "./attenuation-control.js";
+export * from "./unused-expiry-handoff.js";

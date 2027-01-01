@@ -2,26 +2,29 @@
 
 ## Status
 
-This package provides request-binding and attenuation checks, digest, artifact-reference,
-SUT-result and explicitly selected JCS signature helpers for VATE draft
-implementation reviews.
+This package checks request binding and attenuation for VATE draft
+implementation reviews. `assessUnusedExpiryHandoff` assesses unused
+authority and cross-operator handoff offline. The package also provides
+digest, artifact-reference, SUT-result and selected JCS signature helpers.
 
 It is package-private and unpublished. Use the Python conformance runner for
 corpus checks and external SUT comparisons.
 
 ## Scope
 
-The package currently covers:
+The package covers the following operations.
 
-- sorted-key compact JSON bytes for the v0.3 fixture digest basis;
-- SHA-256 digest descriptors using lowercase hexadecimal values;
-- RFC 8785 JCS bytes and explicit external JSON digest assessment;
-- one explicit local JCS / detached JWS ES256 signature profile;
-- digest-bound artifact reference checks against caller-supplied bytes;
-- schema-shaped SUT result entries for `schemas/sut-result.schema.json`;
-- distinct `corpus-fixture-validation` and `generated-receipts` evidence fields;
-- explicit original/effective request binding for the purchase-cap v1 contract;
-- attenuation replay, caller acceptance, reported effects, purpose and permit lineage.
+- sorted-key compact JSON bytes for the v0.3 fixture digest basis
+- SHA-256 digest descriptors using lowercase hexadecimal values
+- RFC 8785 JCS bytes and explicit external JSON digest assessment
+- one explicit local JCS / detached JWS ES256 signature profile
+- digest-bound artifact reference checks against caller-supplied bytes
+- schema-shaped SUT result entries for `schemas/sut-result.schema.json`
+- distinct `corpus-fixture-validation` and `generated-receipts` evidence fields
+- explicit original/effective request binding for the purchase-cap v1 contract
+- attenuation replay, caller acceptance, reported effects, purpose and permit lineage
+- offline assessment of unused authority before recovery, retry or
+  cross-operator handoff with [`assessUnusedExpiryHandoff`](src/unused-expiry-handoff.ts)
 
 `stableJsonString`, `stableJsonBytes`, and `digestDescriptorForJson` use the
 [limited Python fixture input contract](../../docs/conformance/digest-basis.md#typescript-object-helper-input-contract).
@@ -122,6 +125,26 @@ JCS/ES256 proof and the signer's role separately. Read
 `successor.lineage_layer` alongside `successor.assessment`.
 The [comparison guide](../../reference/attenuation-control/COMPARISON.md)
 describes the five lineage outcomes and the tests that run both readers on the same bytes.
+
+## Check an Attempt Before Retry or Transfer
+
+Pass one [scenario](../../reference/unused-expiry-handoff/schemas/scenario-input.schema.json)
+as UTF-8 bytes or a decoded JSON object to
+[`assessUnusedExpiryHandoff`](src/unused-expiry-handoff.ts). Use bytes
+to reject duplicate JSON members and floating-point tokens.
+
+```typescript
+import { assessUnusedExpiryHandoff } from "@vate/reference-core";
+
+const report = assessUnusedExpiryHandoff(scenarioBytes);
+const { decision, should_dispatch, reason_codes, attempt_assessments } = report;
+```
+
+The [contract](../../reference/unused-expiry-handoff/CONTRACT.md) distinguishes
+recovery of an open attempt from starting a new attempt. The reader assumes
+authenticated operator snapshots and a complete inventory. It runs offline.
+The [comparison](../../reference/unused-expiry-handoff/COMPARISON.md)
+includes the Python reader and two ledger policies.
 
 ## Check an External JCS Reference
 

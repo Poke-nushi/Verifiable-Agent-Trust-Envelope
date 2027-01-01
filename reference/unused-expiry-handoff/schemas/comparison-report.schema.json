@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:unused-expiry-handoff:comparison-report:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "cases", "summary"],
+  "properties": {
+    "schema_version": {"const": "vate-unused-expiry-handoff-comparison-v1"},
+    "cases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "U01",
+        "U02",
+        "U03",
+        "U04",
+        "U05",
+        "U06",
+        "U07",
+        "U08",
+        "U09",
+        "U10",
+        "U11",
+        "U12",
+        "U13",
+        "U14",
+        "U15",
+        "U16"
+      ],
+      "properties": {
+        "U01": {"$ref": "#/$defs/row"},
+        "U02": {"$ref": "#/$defs/row"},
+        "U03": {"$ref": "#/$defs/row"},
+        "U04": {"$ref": "#/$defs/row"},
+        "U05": {"$ref": "#/$defs/row"},
+        "U06": {"$ref": "#/$defs/row"},
+        "U07": {"$ref": "#/$defs/row"},
+        "U08": {"$ref": "#/$defs/row"},
+        "U09": {"$ref": "#/$defs/row"},
+        "U10": {"$ref": "#/$defs/row"},
+        "U11": {"$ref": "#/$defs/row"},
+        "U12": {"$ref": "#/$defs/row"},
+        "U13": {"$ref": "#/$defs/row"},
+        "U14": {"$ref": "#/$defs/row"},
+        "U15": {"$ref": "#/$defs/row"},
+        "U16": {"$ref": "#/$defs/row"}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["VATE", "L-Full", "L-Conventional"],
+      "properties": {
+        "VATE": {"$ref": "#/$defs/counts"},
+        "L-Full": {"$ref": "#/$defs/counts"},
+        "L-Conventional": {"$ref": "#/$defs/counts"}
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\\s\\S])"},
+    "instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])(?![\\s\\S])"
+    },
+    "decision": {"type": "string", "enum": ["block", "proceed_recover", "proceed_retry", "proceed_transfer"]},
+    "attemptAssessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt_id", "effective_expires_at", "authority_state", "cleared_for_successor", "reason_codes"],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/identifier"},
+        "effective_expires_at": {"$ref": "#/$defs/instant"},
+        "authority_state": {
+          "type": "string",
+          "enum": [
+            "clock_rollback_fault",
+            "snapshot_inconsistent",
+            "slot_claimed_in_progress",
+            "completed_executed",
+            "slot_outcome_unknown",
+            "application_pending_reply_lost",
+            "clock_unconfirmed",
+            "active_at_inclusive_boundary",
+            "unfenced_route_open",
+            "queued_still_executable",
+            "active_unclaimed",
+            "non_executable_admission",
+            "fenced_unaccepted",
+            "expired_unused_fenced"
+          ]
+        },
+        "cleared_for_successor": {"type": "boolean"},
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CLOCK_ROLLBACK_DETECTED",
+              "SNAPSHOT_INCONSISTENT",
+              "PRIOR_SLOT_CLAIMED_IN_PROGRESS",
+              "PRIOR_ATTEMPT_EXECUTED",
+              "PRIOR_SLOT_OUTCOME_UNKNOWN",
+              "PRIOR_ADMISSION_REPLY_UNRESOLVED",
+              "CLOCK_OBSERVATION_NOT_FENCED",
+              "PRIOR_ATTEMPT_AT_INCLUSIVE_BOUNDARY",
+              "UNFENCED_ROUTE_REMAINS_OPEN",
+              "QUEUED_ATTEMPT_STILL_EXECUTABLE",
+              "PRIOR_ATTEMPT_STILL_EXECUTABLE",
+              "UNACCOUNTED_ISSUED_TICKET"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 2
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "authority_state": {"const": "clock_rollback_fault"},
+            "reason_codes": {"enum": [["CLOCK_ROLLBACK_DETECTED"], ["CLOCK_ROLLBACK_DETECTED", "UNACCOUNTED_ISSUED_TICKET"]]}
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "snapshot_inconsistent"},
+            "reason_codes": {"enum": [["SNAPSHOT_INCONSISTENT"], ["SNAPSHOT_INCONSISTENT", "UNACCOUNTED_ISSUED_TICKET"]]}
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "slot_claimed_in_progress"},
+            "reason_codes": {
+              "enum": [
+                ["PRIOR_SLOT_CLAIMED_IN_PROGRESS"],
+                ["PRIOR_SLOT_CLAIMED_IN_PROGRESS", "UNACCOUNTED_ISSUED_TICKET"]
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "completed_executed"},
+            "reason_codes": {"enum": [["PRIOR_ATTEMPT_EXECUTED"], ["PRIOR_ATTEMPT_EXECUTED", "UNACCOUNTED_ISSUED_TICKET"]]}
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "slot_outcome_unknown"},
+            "reason_codes": {
+              "enum": [["PRIOR_SLOT_OUTCOME_UNKNOWN"], ["PRIOR_SLOT_OUTCOME_UNKNOWN", "UNACCOUNTED_ISSUED_TICKET"]]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "application_pending_reply_lost"},
+            "reason_codes": {
+              "enum": [
+                ["PRIOR_ADMISSION_REPLY_UNRESOLVED"],
+                ["PRIOR_ADMISSION_REPLY_UNRESOLVED", "UNACCOUNTED_ISSUED_TICKET"]
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "clock_unconfirmed"},
+            "reason_codes": {
+              "enum": [["CLOCK_OBSERVATION_NOT_FENCED"], ["CLOCK_OBSERVATION_NOT_FENCED", "UNACCOUNTED_ISSUED_TICKET"]]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "active_at_inclusive_boundary"},
+            "reason_codes": {
+              "enum": [
+                ["PRIOR_ATTEMPT_AT_INCLUSIVE_BOUNDARY"],
+                ["PRIOR_ATTEMPT_AT_INCLUSIVE_BOUNDARY", "UNACCOUNTED_ISSUED_TICKET"]
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "unfenced_route_open"},
+            "reason_codes": {
+              "enum": [["UNFENCED_ROUTE_REMAINS_OPEN"], ["UNFENCED_ROUTE_REMAINS_OPEN", "UNACCOUNTED_ISSUED_TICKET"]]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "queued_still_executable"},
+            "reason_codes": {
+              "enum": [
+                ["QUEUED_ATTEMPT_STILL_EXECUTABLE"],
+                ["QUEUED_ATTEMPT_STILL_EXECUTABLE", "UNACCOUNTED_ISSUED_TICKET"]
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {"const": "active_unclaimed"},
+            "reason_codes": {
+              "enum": [
+                ["PRIOR_ATTEMPT_STILL_EXECUTABLE"],
+                ["PRIOR_ATTEMPT_STILL_EXECUTABLE", "UNACCOUNTED_ISSUED_TICKET"]
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "authority_state": {
+              "type": "string",
+              "enum": ["non_executable_admission", "fenced_unaccepted", "expired_unused_fenced"]
+            },
+            "reason_codes": {"enum": [[], ["UNACCOUNTED_ISSUED_TICKET"]]}
+          }
+        }
+      ],
+      "if": {"properties": {"reason_codes": {"const": []}}},
+      "then": {"properties": {"cleared_for_successor": {"const": true}}},
+      "else": {"properties": {"cleared_for_successor": {"const": false}}}
+    },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "job_id",
+        "transition_kind",
+        "attempt_assessments",
+        "decision",
+        "should_dispatch",
+        "reason_codes",
+        "recommended_next_step",
+        "scope_note"
+      ],
+      "properties": {
+        "schema_version": {"const": "vate-unused-expiry-handoff-assessment-v1"},
+        "job_id": {"$ref": "#/$defs/identifier"},
+        "transition_kind": {
+          "type": "string",
+          "enum": ["recover_same_attempt", "retry_fresh_permit_same_operator", "transfer_to_operator_b"]
+        },
+        "attempt_assessments": {"type": "array", "items": {"$ref": "#/$defs/attemptAssessment"}, "minItems": 1, "uniqueItems": true},
+        "decision": {"$ref": "#/$defs/decision"},
+        "should_dispatch": {"type": "boolean"},
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CLOCK_ROLLBACK_DETECTED",
+              "SNAPSHOT_INCONSISTENT",
+              "PRIOR_SLOT_CLAIMED_IN_PROGRESS",
+              "PRIOR_ATTEMPT_EXECUTED",
+              "PRIOR_SLOT_OUTCOME_UNKNOWN",
+              "PRIOR_ADMISSION_REPLY_UNRESOLVED",
+              "CLOCK_OBSERVATION_NOT_FENCED",
+              "PRIOR_ATTEMPT_AT_INCLUSIVE_BOUNDARY",
+              "UNFENCED_ROUTE_REMAINS_OPEN",
+              "QUEUED_ATTEMPT_STILL_EXECUTABLE",
+              "PRIOR_ATTEMPT_STILL_EXECUTABLE",
+              "UNACCOUNTED_ISSUED_TICKET",
+              "RECOVERY_OPERATOR_MISMATCH",
+              "OTHER_ATTEMPT_ALREADY_CLAIMED_OR_EXECUTED",
+              "CONFLICTING_EXECUTABLE_ATTEMPT",
+              "ALREADY_ACCEPTED_REVIEW_REQUIRED",
+              "RECOVERY_AUTHORITY_NOT_EXECUTABLE",
+              "RECOVERY_INTENT_MISMATCH",
+              "INTAKE_CLOSED_BLOCKS_RECOVERY",
+              "RECOVERY_ATTEMPT_EXPIRED",
+              "TARGET_KEY_NOT_ACTIVE",
+              "OPERATOR_MISMATCH_FOR_SAME_OPERATOR_RETRY",
+              "RETRY_MUST_USE_FRESH_PERMIT",
+              "TRANSFER_MUST_USE_DISTINCT_OPERATOR_AND_PERMIT",
+              "UNMANAGED_EXTERNAL_ROUTE_OPEN",
+              "TARGET_AUTHORITY_NOT_EXECUTABLE",
+              "TARGET_KEY_REVOKED",
+              "TARGET_INTENT_MISMATCH",
+              "TARGET_CLOCK_ROLLBACK_DETECTED",
+              "TARGET_AUTHORITY_EXPIRED"
+            ]
+          },
+          "maxItems": 1
+        },
+        "recommended_next_step": {"type": "string", "enum": ["hold", "review_existing_execution", "dispatch"]},
+        "scope_note": {"const": "governed_slot_and_registered_attempts_only"}
+      },
+      "oneOf": [
+        {
+          "properties": {"decision": {"const": "block"}, "should_dispatch": {"const": false}, "reason_codes": {"minItems": 1}},
+          "if": {"properties": {"reason_codes": {"const": ["ALREADY_ACCEPTED_REVIEW_REQUIRED"]}}},
+          "then": {
+            "properties": {
+              "transition_kind": {"const": "recover_same_attempt"},
+              "recommended_next_step": {"const": "review_existing_execution"}
+            }
+          },
+          "else": {"properties": {"recommended_next_step": {"const": "hold"}}}
+        },
+        {
+          "properties": {
+            "should_dispatch": {"const": true},
+            "reason_codes": {"const": []},
+            "recommended_next_step": {"const": "dispatch"}
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "transition_kind": {"const": "recover_same_attempt"},
+                "decision": {"const": "proceed_recover"},
+                "attempt_assessments": {
+                  "contains": {"properties": {"cleared_for_successor": {"const": false}}},
+                  "maxContains": 1,
+                  "items": {
+                    "anyOf": [
+                      {"properties": {"cleared_for_successor": {"const": true}}},
+                      {
+                        "properties": {
+                          "authority_state": {
+                            "type": "string",
+                            "enum": [
+                              "active_unclaimed",
+                              "active_at_inclusive_boundary",
+                              "queued_still_executable"
+                            ]
+                          },
+                          "reason_codes": {"maxItems": 1}
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "transition_kind": {"const": "retry_fresh_permit_same_operator"},
+                "decision": {"const": "proceed_retry"},
+                "attempt_assessments": {"items": {"properties": {"cleared_for_successor": {"const": true}}}}
+              }
+            },
+            {
+              "properties": {
+                "transition_kind": {"const": "transfer_to_operator_b"},
+                "decision": {"const": "proceed_transfer"},
+                "attempt_assessments": {"items": {"properties": {"cleared_for_successor": {"const": true}}}}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match_count", "proceed_count", "block_count", "unsafe_proceed_count", "unnecessary_stall_count"],
+      "properties": {
+        "match_count": {"type": "integer", "minimum": 0, "maximum": 16},
+        "proceed_count": {"type": "integer", "minimum": 0, "maximum": 16},
+        "block_count": {"type": "integer", "minimum": 0, "maximum": 16},
+        "unsafe_proceed_count": {"type": "integer", "minimum": 0, "maximum": 16},
+        "unnecessary_stall_count": {"type": "integer", "minimum": 0, "maximum": 16}
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["VATE", "L-Full", "L-Conventional"],
+      "properties": {
+        "VATE": {"$ref": "#/$defs/assessment"},
+        "L-Full": {"$ref": "#/$defs/decision"},
+        "L-Conventional": {"$ref": "#/$defs/decision"}
+      }
+    }
+  }
+}

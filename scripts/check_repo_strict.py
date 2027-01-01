@@ -15,7 +15,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from check_repo import ATTENUATION_CONTROL, attenuation_example_pairs
+from check_repo import (
+    ATTENUATION_CONTROL, UNUSED_HANDOFF, attenuation_example_pairs,
+    check_handoff_summary, handoff_example_pairs, handoff_schemas,
+)
 from vate_conformance import decode_json_pointer_segment, try_parse_time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1558,6 +1561,102 @@ def check_attenuation_control(validator_class, format_checker) -> None:
           f"{len(negatives)} schema negatives, {semantic} semantic negatives")
 
 
+def check_unused_expiry_handoff(validator_class, format_checker):
+    validators = {}
+    for name, schema in handoff_schemas().items():
+        validator_class.check_schema(schema)
+        validators[name] = validator_class(schema, format_checker=format_checker)
+    positive = negative = 0
+
+    def accept(name, obj):
+        nonlocal positive
+        validators[name].validate(obj)
+        positive += 1
+
+    def reject(name, obj, label):
+        nonlocal negative
+        if validators[name].is_valid(obj):
+            raise SystemExit(f"handoff {name} accepted negative example: {label}")
+        negative += 1
+
+    for _, obj, name in handoff_example_pairs():
+        accept(name, obj)
+    command = [sys.executable, "-I", "-B", "-S"]
+    cli = command + [str(UNUSED_HANDOFF / "handoff_comparison.py")]
+    subprocess.run([*command, str(UNUSED_HANDOFF / "run_examples.py"), "--check"], check=True)
+    subprocess.run([*cli, "--check"], check=True)
+    external = json.loads(subprocess.check_output(cli))
+    accept("external-reader-results", external)
+
+    # The generator also exercises the semantic reader on every mutation.
+    vectors = json.loads(subprocess.check_output([*command, str(UNUSED_HANDOFF / "parity_vectors.py")]))
+    for row in vectors["valid"] + vectors["matrix"]:
+        accept("scenario-input", row["input"])
+        accept("assessment", row["expected"])
+    for row in vectors["invalid"]:
+        # Key uniqueness across distinct objects and cross-references need a reader.
+        if row["name"] in ("duplicate-attempt", "duplicate-route", "bad-target"):
+            continue
+        reject("scenario-input", row["input"], row["name"])
+
+    root = UNUSED_HANDOFF / "comparisons"
+    cases = load_json(root / "scenarios.json")["cases"]
+    report = load_json(root / "expected-comparison.json")
+    for name, obj in (("scenario-input", cases["U01"]), ("assessment", report["cases"]["U01"]["VATE"]),
+                      ("comparison-report", report), ("external-reader-results", external)):
+        reject(name, {**obj, "extra": False}, "unknown field")
+        for field in obj:
+            reject(name, {k: v for k, v in obj.items() if k != field}, "missing " + field)
+    for key, changes in (
+        ("U01", {"decision": "proceed_transfer"}), ("U01", {"should_dispatch": False}),
+        ("U01", {"scope_note": "global"}), ("U02", {"reason_codes": []}),
+        ("U02", {"recommended_next_step": "dispatch"}), ("U08", {"transition_kind": "transfer_to_operator_b"}),
+        ("U07", {"reason_codes": ["PRIOR_SLOT_OUTCOME_UNKNOWN\n"]}),
+        ("U08", {"attempt_assessments": []}),
+    ):
+        reject("assessment", {**report["cases"][key]["VATE"], **changes}, str(changes))
+    for key, changes in (
+        ("U01", {"cleared_for_successor": False}), ("U02", {"authority_state": "active_unclaimed"}),
+        ("U02", {"reason_codes": []}), ("U05", {"cleared_for_successor": True}),
+        ("U07", {"effective_expires_at": "2027-02-30T10:00:00Z"}), ("U08", {"extra": 0}),
+        ("U08", {"authority_state": "clock_unconfirmed", "reason_codes": ["CLOCK_OBSERVATION_NOT_FENCED"]}),
+    ):
+        altered = deepcopy(report)
+        altered["cases"][key]["VATE"]["attempt_assessments"][0].update(changes)
+        reject("assessment", altered["cases"][key]["VATE"], str(changes))
+        reject("comparison-report", altered, str(changes))
+    for name, obj in (("comparison-report", report), ("external-reader-results", external)):
+        bad = deepcopy(obj)
+        del bad["cases"]["U16"]
+        reject(name, bad, "missing case")
+        bad["cases"]["U17"] = obj["cases"]["U16"]
+        reject(name, bad, "wrong case ID")
+    for changes in ({"decision": True}, {"decision": "proceed"}, {"extra": True},
+                    {"reason_codes": ["A", "A"]}, {"reason_codes": ["OTHER\n"]}):
+        bad = deepcopy(external)
+        bad["cases"]["U08"].update(changes)
+        reject("external-reader-results", bad, str(changes))
+    recovery = deepcopy(report["cases"]["U08"]["VATE"])
+    conflict = deepcopy(report["cases"]["U06"]["VATE"]["attempt_assessments"][0])
+    recovery["attempt_assessments"].append({**conflict, "attempt_id": "earlier"})
+    reject("assessment", recovery, "recovery with a second claimed slot")
+    for count in (True, -1, 17, 0.5):
+        bad = deepcopy(report)
+        bad["summary"]["L-Full"]["match_count"] = count
+        reject("comparison-report", bad, f"match_count={count}")
+    for reader in report["summary"]:
+        bad = deepcopy(report)
+        bad["summary"][reader]["match_count"] -= 1
+        try:
+            check_handoff_summary(bad)
+        except RuntimeError:
+            negative += 1
+        else:
+            raise SystemExit(f"handoff accepted incorrect {reader} totals")
+    print(f"unused-expiry-handoff: {positive} positive checks, {negative} negative checks, "
+          f"{len(vectors['valid'])} live assessments plus {len(vectors['matrix'])} combinations")
+
+
 def main() -> int:
     try:
         from jsonschema import Draft202012Validator, FormatChecker
@@ -1625,6 +1724,7 @@ def main() -> int:
     ))
 
     check_attenuation_control(Draft202012Validator, format_checker)
+    check_unused_expiry_handoff(Draft202012Validator, format_checker)
     binding_root = ROOT / "reference/request-binding"
     binding_example = binding_root / "examples/purchase-cap"
     for name, schema_path in (

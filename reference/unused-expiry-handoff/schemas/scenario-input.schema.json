@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:schema:unused-expiry-handoff:scenario-input:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "job", "prior_attempts", "transition"],
+  "properties": {
+    "schema_version": {"const": "vate-unused-expiry-handoff-v1"},
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "expected_intent_digest", "unmanaged_external_route_possible"],
+      "properties": {
+        "job_id": {"$ref": "#/$defs/identifier"},
+        "expected_intent_digest": {"$ref": "#/$defs/digest"},
+        "unmanaged_external_route_possible": {"type": "boolean"}
+      }
+    },
+    "prior_attempts": {"type": "array", "items": {"$ref": "#/$defs/attempt"}, "minItems": 1, "uniqueItems": true},
+    "transition": {"oneOf": [{"$ref": "#/$defs/recovery"}, {"$ref": "#/$defs/successor"}]}
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*(?![\\s\\S])"},
+    "instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])(?![\\s\\S])"
+    },
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
+    "generation": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot_state", "persisted_clock_high", "clock_monotonic_ok", "clock_write_committed"],
+      "properties": {
+        "slot_state": {
+          "type": "string",
+          "enum": ["unclaimed", "claimed_in_progress", "completed_executed", "outcome_unknown"]
+        },
+        "persisted_clock_high": {"$ref": "#/$defs/instant"},
+        "clock_monotonic_ok": {"type": "boolean"},
+        "clock_write_committed": {"type": "boolean"},
+        "claimed_at": {"$ref": "#/$defs/instant"},
+        "peeked_at": {"$ref": "#/$defs/instant"}
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route_id",
+        "governed_by_slot_clock",
+        "route_sealed",
+        "intake_closed",
+        "late_admission_blocked",
+        "excluded_generations"
+      ],
+      "properties": {
+        "route_id": {"$ref": "#/$defs/identifier"},
+        "governed_by_slot_clock": {"type": "boolean"},
+        "route_sealed": {"type": "boolean"},
+        "intake_closed": {"type": "boolean"},
+        "late_admission_blocked": {"type": "boolean"},
+        "excluded_generations": {"type": "array", "items": {"$ref": "#/$defs/generation"}, "uniqueItems": true}
+      }
+    },
+    "ticket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_id", "route_id", "worker_generation"],
+      "properties": {
+        "ticket_id": {"$ref": "#/$defs/identifier"},
+        "route_id": {"$ref": "#/$defs/identifier"},
+        "worker_generation": {"$ref": "#/$defs/generation"}
+      }
+    },
+    "queuedTicket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_id", "route_id", "worker_generation", "accepted"],
+      "properties": {
+        "ticket_id": {"$ref": "#/$defs/identifier"},
+        "route_id": {"$ref": "#/$defs/identifier"},
+        "worker_generation": {"$ref": "#/$defs/generation"},
+        "accepted": {"type": "boolean"}
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt_id",
+        "operator_id",
+        "permit_id",
+        "intent_digest",
+        "runtime_key_status",
+        "permit_expires_at",
+        "admission_expires_at",
+        "admission_outcome",
+        "should_execute",
+        "require_new_permit",
+        "admission_status",
+        "slot_snapshot",
+        "routes",
+        "queue_entries",
+        "known_issued_ticket_ids",
+        "accounted_ticket_ids"
+      ],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/identifier"},
+        "operator_id": {"$ref": "#/$defs/identifier"},
+        "permit_id": {"$ref": "#/$defs/identifier"},
+        "intent_digest": {"$ref": "#/$defs/digest"},
+        "runtime_key_status": {"type": "string", "enum": ["active", "revoked", "suspended"]},
+        "permit_expires_at": {"$ref": "#/$defs/instant"},
+        "admission_expires_at": {"$ref": "#/$defs/instant"},
+        "admission_outcome": {"type": "string", "enum": ["allow", "attenuate", "deny", "unknown"]},
+        "should_execute": {"type": "boolean"},
+        "require_new_permit": {"type": "boolean"},
+        "admission_status": {"type": "string", "enum": ["issued", "pending_reply_lost"]},
+        "ticket_expires_at": {"$ref": "#/$defs/instant"},
+        "slot_snapshot": {"$ref": "#/$defs/slot"},
+        "routes": {"type": "array", "items": {"$ref": "#/$defs/route"}, "uniqueItems": true},
+        "queue_entries": {"type": "array", "items": {"$ref": "#/$defs/queuedTicket"}, "uniqueItems": true},
+        "issued_tickets": {"type": "array", "items": {"$ref": "#/$defs/ticket"}, "uniqueItems": true},
+        "known_issued_ticket_ids": {"type": "array", "items": {"$ref": "#/$defs/identifier"}, "uniqueItems": true},
+        "accounted_ticket_ids": {"type": "array", "items": {"$ref": "#/$defs/identifier"}, "uniqueItems": true}
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt_id",
+        "operator_id",
+        "permit_id",
+        "intent_digest",
+        "runtime_key_status",
+        "permit_expires_at",
+        "admission_expires_at",
+        "admission_outcome",
+        "should_execute",
+        "require_new_permit",
+        "target_clock_monotonic_ok"
+      ],
+      "properties": {
+        "attempt_id": {"$ref": "#/$defs/identifier"},
+        "operator_id": {"$ref": "#/$defs/identifier"},
+        "permit_id": {"$ref": "#/$defs/identifier"},
+        "intent_digest": {"$ref": "#/$defs/digest"},
+        "runtime_key_status": {"type": "string", "enum": ["active", "revoked", "suspended"]},
+        "permit_expires_at": {"$ref": "#/$defs/instant"},
+        "admission_expires_at": {"$ref": "#/$defs/instant"},
+        "admission_outcome": {"type": "string", "enum": ["allow", "attenuate", "deny"]},
+        "should_execute": {"type": "boolean"},
+        "require_new_permit": {"type": "boolean"},
+        "offer_expires_at": {"$ref": "#/$defs/instant"},
+        "target_clock_monotonic_ok": {"type": "boolean"},
+        "target_persisted_clock_high": {"$ref": "#/$defs/instant"}
+      }
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "evaluated_at",
+        "target_operator_id",
+        "target_attempt_id",
+        "dispatch_route_id",
+        "worker_generation"
+      ],
+      "properties": {
+        "kind": {"const": "recover_same_attempt"},
+        "evaluated_at": {"$ref": "#/$defs/instant"},
+        "target_operator_id": {"$ref": "#/$defs/identifier"},
+        "target_attempt_id": {"$ref": "#/$defs/identifier"},
+        "dispatch_route_id": {"$ref": "#/$defs/identifier"},
+        "worker_generation": {"$ref": "#/$defs/generation"}
+      }
+    },
+    "successor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "evaluated_at", "target"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["retry_fresh_permit_same_operator", "transfer_to_operator_b"]},
+        "evaluated_at": {"$ref": "#/$defs/instant"},
+        "target": {"$ref": "#/$defs/target"}
+      }
+    }
+  }
+}

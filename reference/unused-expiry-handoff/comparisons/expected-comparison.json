@@ -1,0 +1,443 @@
+{
+  "cases": {
+    "U01": {
+      "L-Conventional": "proceed_retry",
+      "L-Full": "proceed_retry",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "expired_unused_fenced",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "proceed_retry",
+        "job_id": "print-7",
+        "reason_codes": [],
+        "recommended_next_step": "dispatch",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": true,
+        "transition_kind": "retry_fresh_permit_same_operator"
+      }
+    },
+    "U02": {
+      "L-Conventional": "proceed_retry",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "active_at_inclusive_boundary",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "PRIOR_ATTEMPT_AT_INCLUSIVE_BOUNDARY"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "PRIOR_ATTEMPT_AT_INCLUSIVE_BOUNDARY"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "retry_fresh_permit_same_operator"
+      }
+    },
+    "U03": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "active_unclaimed",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "PRIOR_ATTEMPT_STILL_EXECUTABLE"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "PRIOR_ATTEMPT_STILL_EXECUTABLE"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U04": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "clock_unconfirmed",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "CLOCK_OBSERVATION_NOT_FENCED"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "CLOCK_OBSERVATION_NOT_FENCED"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U05": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "clock_rollback_fault",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "CLOCK_ROLLBACK_DETECTED"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "CLOCK_ROLLBACK_DETECTED"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U06": {
+      "L-Conventional": "proceed_retry",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "slot_claimed_in_progress",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "PRIOR_SLOT_CLAIMED_IN_PROGRESS"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "PRIOR_SLOT_CLAIMED_IN_PROGRESS"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "retry_fresh_permit_same_operator"
+      }
+    },
+    "U07": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "slot_outcome_unknown",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "PRIOR_SLOT_OUTCOME_UNKNOWN"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "PRIOR_SLOT_OUTCOME_UNKNOWN"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U08": {
+      "L-Conventional": "proceed_recover",
+      "L-Full": "proceed_recover",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "active_unclaimed",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "PRIOR_ATTEMPT_STILL_EXECUTABLE"
+            ]
+          }
+        ],
+        "decision": "proceed_recover",
+        "job_id": "print-7",
+        "reason_codes": [],
+        "recommended_next_step": "dispatch",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": true,
+        "transition_kind": "recover_same_attempt"
+      }
+    },
+    "U09": {
+      "L-Conventional": "block",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "fenced_unaccepted",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "INTAKE_CLOSED_BLOCKS_RECOVERY"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "recover_same_attempt"
+      }
+    },
+    "U10": {
+      "L-Conventional": "block",
+      "L-Full": "proceed_transfer",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A2",
+            "authority_state": "fenced_unaccepted",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "proceed_transfer",
+        "job_id": "print-7",
+        "reason_codes": [],
+        "recommended_next_step": "dispatch",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": true,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U11": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "proceed_transfer",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A2",
+            "authority_state": "expired_unused_fenced",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "proceed_transfer",
+        "job_id": "print-7",
+        "reason_codes": [],
+        "recommended_next_step": "dispatch",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": true,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U12": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "unfenced_route_open",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "UNFENCED_ROUTE_REMAINS_OPEN"
+            ]
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "UNFENCED_ROUTE_REMAINS_OPEN"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U13": {
+      "L-Conventional": "proceed_transfer",
+      "L-Full": "proceed_transfer",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "non_executable_admission",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "proceed_transfer",
+        "job_id": "print-7",
+        "reason_codes": [],
+        "recommended_next_step": "dispatch",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": true,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U14": {
+      "L-Conventional": "block",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "active_unclaimed",
+            "cleared_for_successor": false,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": [
+              "PRIOR_ATTEMPT_STILL_EXECUTABLE"
+            ]
+          },
+          {
+            "attempt_id": "A2",
+            "authority_state": "non_executable_admission",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "PRIOR_ATTEMPT_STILL_EXECUTABLE"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U15": {
+      "L-Conventional": "block",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "expired_unused_fenced",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "TARGET_KEY_REVOKED"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    },
+    "U16": {
+      "L-Conventional": "block",
+      "L-Full": "block",
+      "VATE": {
+        "attempt_assessments": [
+          {
+            "attempt_id": "A1",
+            "authority_state": "expired_unused_fenced",
+            "cleared_for_successor": true,
+            "effective_expires_at": "2027-01-01T10:05:00Z",
+            "reason_codes": []
+          }
+        ],
+        "decision": "block",
+        "job_id": "print-7",
+        "reason_codes": [
+          "TARGET_INTENT_MISMATCH"
+        ],
+        "recommended_next_step": "hold",
+        "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+        "scope_note": "governed_slot_and_registered_attempts_only",
+        "should_dispatch": false,
+        "transition_kind": "transfer_to_operator_b"
+      }
+    }
+  },
+  "schema_version": "vate-unused-expiry-handoff-comparison-v1",
+  "summary": {
+    "L-Conventional": {
+      "block_count": 5,
+      "match_count": 8,
+      "proceed_count": 11,
+      "unnecessary_stall_count": 1,
+      "unsafe_proceed_count": 7
+    },
+    "L-Full": {
+      "block_count": 11,
+      "match_count": 16,
+      "proceed_count": 5,
+      "unnecessary_stall_count": 0,
+      "unsafe_proceed_count": 0
+    },
+    "VATE": {
+      "block_count": 11,
+      "match_count": 16,
+      "proceed_count": 5,
+      "unnecessary_stall_count": 0,
+      "unsafe_proceed_count": 0
+    }
+  }
+}

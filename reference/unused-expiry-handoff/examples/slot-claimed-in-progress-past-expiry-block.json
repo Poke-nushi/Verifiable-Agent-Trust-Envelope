@@ -1,0 +1,87 @@
+{
+  "assessment": {
+    "attempt_assessments": [
+      {
+        "attempt_id": "A1",
+        "authority_state": "slot_claimed_in_progress",
+        "cleared_for_successor": false,
+        "effective_expires_at": "2027-01-01T10:05:00Z",
+        "reason_codes": [
+          "PRIOR_SLOT_CLAIMED_IN_PROGRESS"
+        ]
+      }
+    ],
+    "decision": "block",
+    "job_id": "print-7",
+    "reason_codes": [
+      "PRIOR_SLOT_CLAIMED_IN_PROGRESS"
+    ],
+    "recommended_next_step": "hold",
+    "schema_version": "vate-unused-expiry-handoff-assessment-v1",
+    "scope_note": "governed_slot_and_registered_attempts_only",
+    "should_dispatch": false,
+    "transition_kind": "retry_fresh_permit_same_operator"
+  },
+  "input": {
+    "job": {
+      "expected_intent_digest": "6d9b25e23fab291d50c289e481c15b3c571221535b9f580cd083c5f6235d686b",
+      "job_id": "print-7",
+      "unmanaged_external_route_possible": false
+    },
+    "prior_attempts": [
+      {
+        "accounted_ticket_ids": [],
+        "admission_expires_at": "2027-01-01T10:05:00Z",
+        "admission_outcome": "allow",
+        "admission_status": "issued",
+        "attempt_id": "A1",
+        "intent_digest": "6d9b25e23fab291d50c289e481c15b3c571221535b9f580cd083c5f6235d686b",
+        "known_issued_ticket_ids": [],
+        "operator_id": "A",
+        "permit_expires_at": "2027-01-01T10:10:00Z",
+        "permit_id": "permit-A1",
+        "queue_entries": [],
+        "require_new_permit": false,
+        "routes": [
+          {
+            "excluded_generations": [],
+            "governed_by_slot_clock": true,
+            "intake_closed": false,
+            "late_admission_blocked": false,
+            "route_id": "api",
+            "route_sealed": false
+          }
+        ],
+        "runtime_key_status": "active",
+        "should_execute": true,
+        "slot_snapshot": {
+          "claimed_at": "2027-01-01T10:04:59Z",
+          "clock_monotonic_ok": true,
+          "clock_write_committed": true,
+          "persisted_clock_high": "2027-01-01T10:05:00.000001Z",
+          "slot_state": "claimed_in_progress"
+        }
+      }
+    ],
+    "schema_version": "vate-unused-expiry-handoff-v1",
+    "transition": {
+      "evaluated_at": "2027-01-01T10:05:05Z",
+      "kind": "retry_fresh_permit_same_operator",
+      "target": {
+        "admission_expires_at": "2027-01-01T10:10:00Z",
+        "admission_outcome": "allow",
+        "attempt_id": "A3",
+        "intent_digest": "6d9b25e23fab291d50c289e481c15b3c571221535b9f580cd083c5f6235d686b",
+        "offer_expires_at": "2027-01-01T10:06:00Z",
+        "operator_id": "A",
+        "permit_expires_at": "2027-01-01T10:10:00Z",
+        "permit_id": "permit-A3",
+        "require_new_permit": false,
+        "runtime_key_status": "active",
+        "should_execute": true,
+        "target_clock_monotonic_ok": true,
+        "target_persisted_clock_high": "2027-01-01T10:05:05Z"
+      }
+    }
+  }
+}

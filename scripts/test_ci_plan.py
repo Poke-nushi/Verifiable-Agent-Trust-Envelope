@@ -5,7 +5,10 @@ import re
 import unittest
 from unittest.mock import patch
 
-import ci_plan as ci
+if __package__:
+    from . import ci_plan as ci
+else:
+    import ci_plan as ci
 
 
 def pr(*paths):
@@ -41,6 +44,25 @@ class PlanTests(unittest.TestCase):
         self.assertIn("python scripts/check_repo_strict.py", workflow_job("core"))
         self.assertIn("npm run ts:test", workflow_job("node"))
         self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/attenuation-control.test.ts").is_file())
+
+    def test_unused_expiry_handoff_selection(self):
+        root = "reference/unused-expiry-handoff/"
+        self.assertEqual(pr(root + "README.md", root + "COMPARISON.md"), (set(), set()))
+        for path in ("CONTRACT.md", "unused_expiry_handoff.py", "slot_engine.py", "run_examples.py",
+                     "plain_ledger.py", "handoff_comparison.py", "parity_vectors.py", "test_slot_engine.py",
+                     "test_unused_expiry_handoff.py", "examples/post-expiry-unused-fenced-retry.json",
+                     "schemas/scenario-input.schema.json", "schemas/assessment.schema.json",
+                     "schemas/external-reader-results.schema.json", "schemas/comparison-report.schema.json",
+                     "comparisons/scenarios.json", "comparisons/expected-comparison.json"):
+            with self.subTest(path=path):
+                self.assertTrue((ci.ROOT / root / path).is_file())
+                self.assertEqual(pr(root + path), ({"core", "authority", "node"}, set()))
+        authority = workflow_job("authority")
+        self.assertIn("python -bb -E -s -B scripts/run_ci_tests.py unused-expiry-handoff", authority)
+        for name in ("run_examples.py", "handoff_comparison.py"):
+            self.assertIn("python -I -B -S " + root + name + " --check", authority)
+        self.assertIn(root + "*.py", workflow_job("core"))
+        self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/unused-expiry-handoff.test.ts").is_file())
 
     def test_order_consumers(self):
         root = "reference/mock-store/"
@@ -200,7 +222,7 @@ jobs:
             "request-binding", "required-records", "runtime-handoff-delayed-ticket",
             "runtime-jwt", "runtime-key-recovery", "shared-budget-examples",
             "uibc-receiving-example", "x402-mcp-receiving", "nenrin-s3-crosswalk-example/tests",
-            "uibc-v03-receiving-example/reader",
+            "uibc-v03-receiving-example/reader", "unused-expiry-handoff",
         }
         explicit = {
             "a2a-task-evidence-purchase/test_purchase.py",
