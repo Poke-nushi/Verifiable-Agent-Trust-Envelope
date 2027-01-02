@@ -11,7 +11,7 @@ The active conformance artifact line on `main` is **`2026-09`**.
 
 Four identifiers remain deliberately separate:
 
-- repository release: GitHub discussion-draft pre-release `v0.7.0`
+- repository release: GitHub discussion-draft pre-release `v0.8.0`
 - AL2 profile: `VATE-AL2-Verifier-Admission-v0.3`
 - active machine-readable artifact line: `2026-09`
 - exact corpus snapshot: the manifest digest in
@@ -59,7 +59,7 @@ without changing case IDs, expected outcomes, the AL2 profile, or the `2026-09`
 artifact line. The separate request-binding corpus has digest
 `sha-256:48859e14eb7d61c0fc14b038562cd2965dcfb993752210309348ef6d3b0ebe93`.
 
-The snapshot after `v0.7.0` has 76 cases, 217 manifest artifacts and digest
+The `v0.8.0` AL2 corpus snapshot has 76 cases, 217 manifest artifacts and digest
 `sha-256:af6c5a7b5227d1c3769b4b9ea67a45f63a460c40c8cb64f2f1f769b2e91f18e0`.
 The [issued metadata](../../examples/a2a/metadata-admission-issued.json)
 now points to the same narrowed admission as the post-execution example.

@@ -2,7 +2,12 @@
 
 This file records dated public changes to the discussion draft.
 
-## Unreleased
+## v0.8.0
+
+Released January 2, 2027 as a discussion-draft pre-release. The
+[release notes](docs/release-notes/v0.8.0.md) walk through a signed purchase
+across a key migration. The [release verification record](docs/release-gate-v0.8.0.md)
+identifies the reviewed implementation, corpus digests and local checks.
 
 ### Recipient workflow v2 and ML-DSA-65 detached proofs
 
@@ -11,11 +16,111 @@ This file records dated public changes to the discussion draft.
   The [TypeScript helpers](packages/vate-core-ts/README.md#review-a-signed-workflow)
   verify detached ES256 and ML-DSA-65 proofs, assess the same receipts and
   replay each saved revision under its original policy.
+- The [JOSE/JCS profile](docs/profiles/vate-proof-profile-jose-jcs-v0.2.md#recipient-workflow-profile)
+  and [migration notes](docs/profiles/vate-jose-proof-profile-notes-2026-09.md#recipient-proof-migration)
+  describe RFC 9864 algorithm identifiers and RFC 9964 ML-DSA keys.
+  `vate-jcs-detached-proof-v2` reads the protected algorithm before checking
+  signature length. Issuer policy applies each cutoff to the signed `issued_at`.
 - `vate_recipient.py` now disables long-option prefix abbreviation
   (`allow_abbrev=False`) for the main parser and all subcommands.
+  `vate-recipient-assessment-api-v1` retains its receipt-pair and S3 calling
+  contract and decision outcomes with the current pinned evaluators.
+  Standalone three-file v1 wrappers still work with their matching evaluators.
+- After the runner split, `receipt-linkage-example` records
+  [seven source files](reference/receipt-linkage-example/SOURCE-PINS.json)
+  in `native_result.source_files`, up from five in `v0.7.0`. An S3 policy
+  pinned to `v0.7.0` source hashes yields `SOURCE_TRUST_UNVERIFIED` on
+  `v0.8.0`. Use the `v0.7.0` checkout for those captures or update the
+  [policy pins](reference/recipient-assessment/CONTRACT.md#compatibility-and-source-identity)
+  for new captures made with `v0.8.0`.
 - Added a [16-case comparison](reference/recipient-assessment/COMPARISON.md)
   of dispositions, per-requirement reasons and complete report digests.
   Two ledger projections compare dispositions under different inputs.
+
+### Receiver decisions and replay
+
+- [Attenuation control](reference/attenuation-control/README.md) separates
+  the verifier's decision, caller acceptance, reported effects and the
+  requester's remaining needs. The [14-case comparison](reference/attenuation-control/COMPARISON.md)
+  follows `require_new_permit: true` holds through reauthorization and
+  checks changes derived from reported before and after states.
+- [Unused expiry and handoff](reference/unused-expiry-handoff/README.md)
+  separates queue intake from a worker claiming an execution slot. The
+  [16 cases](reference/unused-expiry-handoff/COMPARISON.md) check whether
+  the first operator can still accept work before recovery, retry or transfer.
+- [Receiver authority selection](reference/receiver-authority-selection/README.md)
+  checks which records are due and who may issue them. The
+  [16-case comparison](reference/receiver-authority-selection/COMPARISON.md)
+  replays saved revisions byte for byte under their original policies and
+  evaluators. A [SQLite Inbox application](reference/receiver-authority-selection/inbox_application.py)
+  retains earlier assessments across a late delivery and a change of grants.
+
+### Runtime handoff, revocation and recovery
+
+- The [cross-runtime handoff](reference/runtime-handoff-delayed-ticket/README.md)
+  shows when a provider refuses a delayed request before issuing a successor
+  ticket. [Attempt coverage](reference/runtime-handoff-delayed-ticket/attempt-coverage/README.md)
+  accounts for issued tickets omitted from the handoff request.
+- The [status authority](reference/post-admission-revocation-sample/README.md)
+  migrates from `ES256` to `ML-DSA-65` signatures. An [offline audit](reference/post-admission-revocation-sample/ARCHIVE-AUDIT.md)
+  checks archived revocation notices and their handling across the change.
+- [Runtime-key recovery](reference/runtime-key-recovery/README.md) preserves
+  earlier revocations and accepted operations when a receiver registers a
+  replacement execution key. Two readers replay signed [ES256](reference/runtime-key-recovery/STATUS-REPLAY.md)
+  and [ML-DSA-65](reference/runtime-key-recovery/ML-DSA-REPLAY.md) records.
+
+### Purchases, shared budgets and report delivery
+
+- [Receipt model v0.3](docs/receipt-model-v0.3.md) distinguishes a
+  post-execution receipt's authorized issuer and signer from the runtime
+  whose attempt is reported.
+- Six [purchase receiver-selection cases](reference/request-binding/receiver-selection/README.md)
+  distinguish two requests for the same amount. The [late-result Inbox](reference/recipient-inbox/purchase-late-result/README.md)
+  replays the assessment before and after the result arrives.
+- The [mock store](reference/mock-store/README.md) reconciles lost checkout
+  replies, distinguishes merchant and observer signatures, and replays
+  [partial captures](reference/mock-store/partial-capture/README.md).
+  [Shared-budget examples](reference/shared-budget-examples/README.md)
+  compare a per-order cap with a [reservation before checkout](reference/shared-budget-examples/mock-checkout/README.md).
+- [Purchase reauthorization](reference/request-binding/PURCHASE-REAUTHORIZATION.md)
+  distinguishes a new approval from one that resolves a specific hold.
+  [Report delivery](reference/request-binding/FOLDER-SHARING.md) checks
+  approval separately at each access grant and notification after handoff.
+- The [order handoff](reference/mock-store/ORDER-HANDOFF.md) checks inclusive
+  offer and admission expiry against exclusive buyer cutoffs. A successor
+  can [trace the approved delivery](reference/mock-store/APPROVED-ORDER.md)
+  and check [permission to pay for a lookup](reference/mock-store/LOOKUP-HANDOFF.md).
+  [Changing suppliers](reference/mock-store/SUPPLIER-CHANGE.md) also requires
+  checking whether the first printer can still accept a delayed order.
+
+### External comparisons and receiving packages
+
+- In [ReceiptOS Verify #5](docs/interop/receiptos-purchase-linkage.md), both
+  maintainers committed to output archive hashes before exchanging results.
+  Both readers distinguished matching, missing and conflicting references
+  to the approved purchase. The [comparison index](docs/interop/README.md)
+  links each result to its inputs and lists who ran it.
+- [AMEP cases 1–3](reference/amep/README.md) cover lost responses,
+  interrupted work and confirmed nonexecution. The [receipt-handoff replay](reference/amep/receipt-handoff/README.md)
+  checks when an earlier receipt reveals a repeated release.
+  [ICAM case 3](docs/interop/icam-handoff-comparison.md) compares two SQLite
+  setups with different paths still open for writes.
+- CI checks [Restoration RB captures](reference/restoration-rb-receiving/README.md)
+  from `agent-evidence-vectors` against VATE and `agent-evidence-verify`
+  and runs the [NENRIN S3 crosswalk](.github/workflows/nenrin-s3-crosswalk.yml)
+  on saved records.
+- The [A2A Task purchase example](reference/a2a-task-evidence-purchase/README.md)
+  checks the cited receipt and approved limit with pinned `capsule-evidence`
+  and SCITT/COSE dependencies. The [DPS/SCITT refund example](docs/interop/dps-scitt-refund/README.md)
+  checks which packet cites the receiver's selected approval.
+- The [OAuth first-hop replay](docs/interop/oauth-first-hop-vate-example.md)
+  compares the `v0.7.0` reader with an earlier revision. The
+  [OpenFGA 1.23.0 trials](docs/interop/openfga-1.23.0/README.md) cover
+  delegation withdrawal and signed authority updates.
+- The offline [ADC verifier](reference/adc-verifier/CONTRACT.md) compares
+  benchmark decisions, commands and outcome receipts. The
+  [UIBC v0.3 replay](reference/uibc-v03-receiving-example/README.md) uses
+  the corrected Ed25519 verifier and checks the receiver's key separately.
 
 ### A2A admission references
 
@@ -38,8 +143,8 @@ This file records dated public changes to the discussion draft.
 - Linkage fixtures and generated receipts now check reason ordering
   against the admission decision. In cases without `sut_inputs`, the
   [context and submitted references](docs/conformance/corpus-format.md#profile-specific-checks)
-  must select the same evidence type. Freshness comparisons retain
-  microsecond precision even across centuries.
+  must select the same evidence type.
+- Freshness comparisons retain microsecond precision even across centuries.
 - When comparing an integer with a floating-point value, the runner
   uses the decimal representation it writes to JSON. The digest basis
   stays the same.
@@ -82,7 +187,8 @@ This file records dated public changes to the discussion draft.
   match without comparing both hashes. Keep the original runner and inputs
   to reproduce that result. A [new bundle check](docs/conformance/report-integrity.md#rechecking-a-saved-comparison)
   can reject the old fixture or confirm an intact record of a failed comparison.
-- Package `scripts/vate_conformance.py` with `scripts/vate_inputs.py` and
+- The runner now separates its checks across [12 modules](scripts/_vate_conformance/)
+  and a test helper. Package `scripts/vate_conformance.py` with `scripts/vate_inputs.py` and
   the full `scripts/_vate_conformance/` directory. Keep the corpus,
   registries and reference helpers alongside them. Of the runner modules,
   the [receipt linkage example](reference/receipt-linkage-example/README.md)
@@ -128,8 +234,8 @@ explain how to identify your copy. The updated package has
 `1260f8dec679603ca1389e7f8942fe8d0a69053ac1f9aea1789d584e51c61f89`.
 On macOS with Python 3.14, the source inventory check, 118 tests across
 four suites, six synthetic histories and replay after moving the saved
-evidence passed for this package. The November 18 results below apply
-to the earlier package.
+evidence passed for this package. The [v0.7.0 section](#v070) records the
+November 18 validation of the earlier package.
 
 To identify your copy, compare the manifest hash from the validation
 instructions with the value above. From the matching checkout, run
@@ -138,6 +244,15 @@ with the sample's locked dependencies. For a file inventory and hash check
 alone, add `--integrity-only`. With just the extracted sample, run
 `python3 -E -s -B check_environment.py --sources-only` in its directory.
 These two shorter checks establish internal consistency only.
+
+### Repository checks and test dependencies
+
+- [CI](CONTRIBUTING.md#which-checks-run) selects checks by changed path,
+  verifies test execution and runs Linux suites in parallel. The MUSUBI
+  checks reuse pinned inputs and retry transient download failures.
+- Updated the Vite test dependency and retired the withdrawn picomatch
+  exception. The [npm audit check](scripts/check_npm_audit.py) applies the
+  same moderate threshold with and without development dependencies.
 
 ## v0.7.0
 

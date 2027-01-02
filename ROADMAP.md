@@ -13,15 +13,35 @@ for dated release changes and archived version DOIs.
 
 ## Current Direction
 
-### Post-v0.7.0 Work On `main`
+<a name="post-v070-work-on-main"></a>
 
-[`v0.7.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.7.0)
-([`10.5281/zenodo.24330626`](https://doi.org/10.5281/zenodo.24330626)) is the
-latest tagged release archive. Subsequent work on `main` can be cited by commit
-and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
-`2026-09` artifact line, the
-[76-case AL2 corpus](conformance/al2-vate-v0.3/corpus.json), and the
-[four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json):
+### v0.8.0 release
+
+`v0.8.0` ([release notes](docs/release-notes/v0.8.0.md),
+[release verification](docs/release-gate-v0.8.0.md)) is the current
+discussion-draft pre-release baseline. It retains the
+`VATE-AL2-Verifier-Admission-v0.3` semantic profile and the `2026-09`
+artifact line. The [76-case AL2 corpus](conformance/al2-vate-v0.3/corpus.json)
+has a [new digest](docs/conformance/artifact-versioning.md#current-decision)
+for the corrected A2A admission reference. The
+[four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json)
+is unchanged.
+
+#### Recipient Workflow v2
+
+The [Python API](reference/recipient-assessment/README.md#review-a-signed-workflow)
+and [TypeScript core](packages/vate-core-ts/README.md#review-a-signed-workflow)
+review v0.3 receipts across an ES256 to ML-DSA-65 change. Each revision
+records which operations were due, which issuers could sign, and which
+constraints and handoff observations applied.
+
+In the [workflow comparison](reference/recipient-assessment/COMPARISON.md),
+both readers and the in-repository plain ledger `L-Full` match 16/16
+reference dispositions with the same rules and observations.
+`L-Conventional` matches 6/16. Checking submitted receipt pairs against a
+key ring misses, for example, the receiver's cutoff for new ES256 receipts.
+
+#### Receiver checks and reference runner
 
 - **Conformance runner verification and comparison hardening**: the
   [reference runner](scripts/vate_conformance.py) directly verifies
@@ -36,12 +56,10 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   linkage-success fixtures.
 - **Reference-runner modularization** separates corpus loading, receipt
   evaluation, report generation and bundle verification across
-  [12 layered modules](scripts/_vate_conformance/). A separate helper,
-  [seams.py](scripts/_vate_conformance/seams.py), supports test patches. The
+  [12 layered modules](scripts/_vate_conformance/). The
   [receipt linkage example](reference/receipt-linkage-example/README.md)
   reuses three of these modules. The four commands (`index`, `run`,
-  `compare`, `verify-bundle`), `2026-09` report formats and corpus digests
-  are unchanged.
+  `compare`, `verify-bundle`) and `2026-09` report formats are unchanged.
 - **Post-quantum status migration and execution-key recovery**: the
   [post-admission runtime-key revocation sample](reference/post-admission-revocation-sample/README.md)
   adds status-authority signature migration from `ES256` to `ML-DSA-65`
@@ -76,34 +94,48 @@ and retains the `VATE-AL2-Verifier-Admission-v0.3` semantic profile, the
   separates queue intake from acceptance in a local SQLite execution slot.
   The [16-case comparison](reference/unused-expiry-handoff/COMPARISON.md)
   checks Python and TypeScript decisions about recovery, retry and transfer.
-  A plain ledger with the same clock, route and slot observations matches
-  all 16 actions.
+  An in-repository plain ledger with the same rules and the first operator's
+  committed clock, route inventory and slot claims matches 16/16 actions.
+  The conventional ledger matches 8/16. Without the slot claim, it can
+  mistake work in progress for an unused ticket.
 - [**Receiver-selected authority and required records**](reference/receiver-authority-selection/README.md)
   checks which receipts were due, who could issue them and whether they
   match the selected operations. Python and TypeScript replay prior reports
-  under their original policies and evaluator versions. A plain ledger with
-  the same observations and rules matches all [16 dispositions](reference/receiver-authority-selection/COMPARISON.md).
+  under their original policies and evaluator versions. An in-repository
+  plain ledger with the same records, history and rules matches
+  [16/16 dispositions](reference/receiver-authority-selection/COMPARISON.md).
+  Checking only the latest submissions against a key ring matches 7/16
+  without the receiver's required records, deadlines, grants or prior reports.
   The [receiving application](reference/receiver-authority-selection/inbox_application.py)
   exercises the recipient API and SQLite Inbox on saved and synthetic S3 receipts.
-- **Order, budget, and cross-format recipient reconciliation**:
-  bilateral pre-committed archive comparison on attenuated purchase linkage in
-  [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md); local
-  [mock store reconciliation](reference/mock-store/README.md) (lost checkout
-  responses, signed merchant vs. observer reports, and
-  [partial-capture notice replay](reference/mock-store/partial-capture/README.md))
-  and [shared-budget examples](reference/shared-budget-examples/README.md);
-  [six purchase receiver-selection vectors](reference/request-binding/receiver-selection/README.md)
-  and [purchase Inbox late-result replay](reference/recipient-inbox/purchase-late-result/README.md);
-  and pinned receiving checks for [A2A Task purchase receipts](reference/a2a-task-evidence-purchase/README.md),
-  [DPS/SCITT refund packets](docs/interop/dps-scitt-refund/README.md),
-  [OAuth first-hop delegation revocation](docs/interop/oauth-first-hop-vate-example.md)
-  ([OpenFGA 1.23.0 observations](docs/interop/openfga-1.23.0/README.md)),
-  offline [ADC benchmark bundles](reference/adc-verifier/CONTRACT.md), and the
-  corrected [UIBC v0.3 Ed25519 verifier](reference/uibc-v03-receiving-example/README.md).
+- **Order, budget, and cross-format recipient reconciliation**
+  - [Six purchase receiver-selection vectors](reference/request-binding/receiver-selection/README.md)
+    and [late-result replay](reference/recipient-inbox/purchase-late-result/README.md)
+    link a purchase to the selected approval. [Purchase reauthorization](reference/request-binding/PURCHASE-REAUTHORIZATION.md)
+    checks whether a new approval resolves a specific hold.
+    [Report delivery](reference/request-binding/FOLDER-SHARING.md) checks
+    each access grant and notification after a handoff.
+  - The [mock store](reference/mock-store/README.md) reconciles lost checkout
+    responses, distinguishes merchant and observer signatures and replays
+    [partial-capture notices](reference/mock-store/partial-capture/README.md).
+    [Shared-budget examples](reference/shared-budget-examples/README.md)
+    compare per-order limits with reservations before checkout.
+  - The [order handoff](reference/mock-store/ORDER-HANDOFF.md),
+    [lookup handoff](reference/mock-store/LOOKUP-HANDOFF.md) and
+    [supplier change](reference/mock-store/SUPPLIER-CHANGE.md) examples
+    check order deadlines, permission to pay for a lookup and whether the
+    first supplier can still accept an order.
+  - In [ReceiptOS Verify `#5`](docs/interop/receiptos-purchase-linkage.md),
+    both maintainers committed to archive hashes before comparing purchase
+    linkage. Pinned receiving checks cover [A2A Task purchase receipts](reference/a2a-task-evidence-purchase/README.md),
+    [DPS/SCITT refund packets](docs/interop/dps-scitt-refund/README.md),
+    [OAuth first-hop delegation revocation](docs/interop/oauth-first-hop-vate-example.md)
+    ([OpenFGA 1.23.0 observations](docs/interop/openfga-1.23.0/README.md)),
+    offline [ADC benchmark bundles](reference/adc-verifier/CONTRACT.md) and the
+    corrected [UIBC v0.3 Ed25519 verifier](reference/uibc-v03-receiving-example/README.md).
 
-Each local sample and pinned comparison evaluates its stated inputs and trust
-assumptions without altering archived release pins or establishing general
-protocol equivalence or production key custody.
+Each local example and comparison covers the stated inputs, trust
+assumptions and software versions. Archived results retain their original pins.
 
 <a name="v070-release"></a>
 <a name="planned-local-migration"></a>
@@ -111,10 +143,14 @@ protocol equivalence or production key custody.
 <a name="v050-execution-evidence-and-recipient-review"></a>
 <a name="available-execution-and-review-evidence"></a>
 
-### Active Baseline From `v0.7.0` And Prior Releases
+<a name="active-baseline-from-v070-and-prior-releases"></a>
 
-Current `main` builds on capabilities introduced across `v0.5.0` through
-[`v0.7.0`](docs/release-notes/v0.7.0.md) ([release verification](docs/release-gate-v0.7.0.md)):
+### Earlier releases
+
+The [`v0.7.0` release](docs/release-notes/v0.7.0.md) is archived at
+[`10.5281/zenodo.24330626`](https://doi.org/10.5281/zenodo.24330626).
+Its [verification record](docs/release-gate-v0.7.0.md) identifies the earlier
+AL2 snapshot. `v0.8.0` builds on the following work from `v0.5.0` through `v0.7.0`.
 
 - **Request byte binding, authority snapshots, and local migration**:
   [purchase request binding](reference/request-binding/README.md)
@@ -157,28 +193,6 @@ Current `main` builds on capabilities introduced across `v0.5.0` through
   [documentation guide](docs/README.md#runnable-examples) for runnable setup
   notes.
 
-Local demos use one operator and explicit local trust assumptions; contributor
-package runs and checker-reuse records remain distinct from independent VATE
-verifier conformance runs, and live cross-network issuer authenticity remains
-outside their scope.
-
-### Recipient Workflow v2
-
-The [Python API](reference/recipient-assessment/README.md#review-a-signed-workflow)
-and [TypeScript core](packages/vate-core-ts/README.md#review-a-signed-workflow)
-review v0.3 receipts across an ES256 to ML-DSA-65 change. Each revision
-records which operations were due, which issuers could sign, and which
-constraints and handoff observations applied.
-
-In the [16-case comparison](reference/recipient-assessment/COMPARISON.md),
-both in-repository readers and L-Full match 16/16 reference dispositions.
-L-Conventional matches 6/16 with fewer policy and history inputs.
-
-The next comparison needs a separately maintained reader. Start with the
-dispositions, then compare requirement reasons and complete report digests.
-For a multi-revision replay test, retain the first report digest outside the
-archive and check replay after rotating keys and adding a late delivery.
-
 ### Next Technical Work
 
 1. **Compare all three attenuation modes with independently maintained
@@ -203,6 +217,11 @@ archive and check replay after rotating keys and adding a late delivery.
    Check whether it can reproduce previous decisions after a real policy
    or evaluator change and detect replacement of the archive using a
    report reference retained outside the [inbox](reference/recipient-inbox/README.md).
+4. **Compare a separately maintained workflow reader.** Start with the
+   [16 dispositions](reference/recipient-assessment/COMPARISON.md), then
+   compare requirement reasons and complete report digests. Retain the first
+   report digest outside the archive and check replay after rotating keys
+   and adding a late delivery.
 
 ### Current Scope
 
@@ -282,9 +301,9 @@ certification, official compatibility, or future compatibility.
 ## Earlier Releases And Archived Snapshots
 
 [Releases and citation history](docs/README.md#releases-and-citation-history)
-lists every tagged discussion-draft snapshot (`v0.1.0` through `v0.7.0`) and
-its Zenodo version DOI, with links to release notes and verification gates where
-available. See [CHANGELOG.md](CHANGELOG.md) for dated changes, the
+lists discussion-draft snapshots from `v0.1.0` through `v0.8.0`, with release
+notes, verification records and Zenodo version DOIs where available.
+See [CHANGELOG.md](CHANGELOG.md) for dated changes, the
 [v0.3.1 receipt audit walkthrough](docs/receipt-audit-walkthrough-v0.3.1.md),
 and the [A2A metadata review package](docs/a2a/README.md).
 

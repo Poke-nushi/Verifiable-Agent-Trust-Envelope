@@ -148,7 +148,7 @@ decision to later outcome evidence. [Protocol mappings](docs/README.md#crosswalk
 Choose the test cases for the question you want to answer.
 
 - For admission decisions and receipt linkage, use the
-  [AL2 corpus](conformance/al2-vate-v0.3/corpus.json) (76 cases at `v0.7.0`).
+  [AL2 corpus](conformance/al2-vate-v0.3/corpus.json) (76 cases at `v0.8.0`).
 - To test the same purchase-binding contract across four `allow`, `attenuate`, and `deny` cases (with case
   IDs separate from the standalone bundle above), use the
   [four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json).
@@ -227,11 +227,11 @@ sensitive security reports, use the
 
 ## Status and scope
 
-[`v0.7.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.7.0)
-is the published discussion-draft pre-release. Its
+[`v0.8.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0)
+([release notes](docs/release-notes/v0.8.0.md)) is the current discussion-draft pre-release. Its
 [AL2 verifier admission profile](docs/profiles/vate-al2-verifier-admission-profile-v0.3.md)
 is `VATE-AL2-Verifier-Admission-v0.3`. Its machine-readable formats use the `2026-09`
-artifact line. The [release verification record](docs/release-gate-v0.7.0.md) pins both
+artifact line. The [release verification record](docs/release-gate-v0.8.0.md) pins both
 test corpora and their digests. Later work on `main` can be cited by commit.
 
 The draft and reference software are for technical review and are not production-ready.
@@ -286,11 +286,12 @@ evaluation used the fixed `v0.4.0` snapshot.
 
 ## How to cite
 
-Cite the [technical report](https://doi.org/10.5281/zenodo.22685689) for the model and its
-evaluation, the [version DOI](https://doi.org/10.5281/zenodo.24330626) for the exact
-`v0.7.0` software, or the [concept DOI](https://doi.org/10.5281/zenodo.19839768) for the
-software series. [Citation metadata](CITATION.cff) ·
-[Earlier releases](docs/README.md#releases-and-citation-history)
+Cite the [`v0.8.0` GitHub tag](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0)
+for this discussion-draft pre-release and the [concept DOI](https://doi.org/10.5281/zenodo.19839768)
+for the software series. The version DOI [`10.5281/zenodo.24330626`](https://doi.org/10.5281/zenodo.24330626)
+identifies the archived `v0.7.0` release. For the model and its evaluation, cite the
+[technical report](https://doi.org/10.5281/zenodo.22685689).
+[Citation metadata](CITATION.cff) · [Release history](docs/README.md#releases-and-citation-history)
 
 <a name="authoring-note"></a>
 

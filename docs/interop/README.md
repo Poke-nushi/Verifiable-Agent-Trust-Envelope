@@ -111,7 +111,7 @@ still requires separate receiver-selected context:
     Hydra/OpenFGA persisted-grant cases and optional VATE linkage).
   - [OAuth first-hop delegation revocation trial](oauth-first-hop-revocation-trial.md)
     (14 Hydra/OpenFGA first-hop revocation and guard-control cases), its
-    [post-v0.7.0 VATE receiving replay](oauth-first-hop-vate-example.md), and
+    [VATE v0.7.0 receiving replay](oauth-first-hop-vate-example.md), and
     [OpenFGA 1.23.0 observations](openfga-1.23.0/README.md).
 - **Seal verification, call association, and relay or advisory logs**:
   - [UIBC v0.3 receiving example](../../reference/uibc-v03-receiving-example/README.md):

@@ -6,7 +6,8 @@
 **Language style:** English primary
 
 This document preserves the v0.1 artifact model. For the AL2 rules used in
-the v0.7.0 release, see the [verifier admission profile v0.3](profiles/vate-al2-verifier-admission-profile-v0.3.md).
+the [v0.8.0 release](release-notes/v0.8.0.md), see the
+[verifier admission profile v0.3](profiles/vate-al2-verifier-admission-profile-v0.3.md).
 [Section 11](#11-reference-architecture) illustrates its admission and handoff boundaries.
 
 ---
