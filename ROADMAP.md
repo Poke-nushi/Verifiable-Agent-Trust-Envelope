@@ -17,15 +17,16 @@ for dated release changes and archived version DOIs.
 
 ### v0.8.0 release
 
-`v0.8.0` ([release notes](docs/release-notes/v0.8.0.md),
-[release verification](docs/release-gate-v0.8.0.md)) is the current
+[`v0.8.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0)
+([10.5281/zenodo.25900111](https://doi.org/10.5281/zenodo.25900111)) is the current
 discussion-draft pre-release baseline. It retains the
 `VATE-AL2-Verifier-Admission-v0.3` semantic profile and the `2026-09`
 artifact line. The [76-case AL2 corpus](conformance/al2-vate-v0.3/corpus.json)
 has a [new digest](docs/conformance/artifact-versioning.md#current-decision)
 for the corrected A2A admission reference. The
 [four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json)
-is unchanged.
+is unchanged. See the [release notes](docs/release-notes/v0.8.0.md) and
+[release verification](docs/release-gate-v0.8.0.md).
 
 #### Recipient Workflow v2
 

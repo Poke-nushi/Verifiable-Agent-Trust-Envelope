@@ -286,11 +286,10 @@ evaluation used the fixed `v0.4.0` snapshot.
 
 ## How to cite
 
-Cite the [`v0.8.0` GitHub tag](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0)
-for this discussion-draft pre-release and the [concept DOI](https://doi.org/10.5281/zenodo.19839768)
-for the software series. The version DOI [`10.5281/zenodo.24330626`](https://doi.org/10.5281/zenodo.24330626)
-identifies the archived `v0.7.0` release. For the model and its evaluation, cite the
-[technical report](https://doi.org/10.5281/zenodo.22685689).
+Cite the [technical report](https://doi.org/10.5281/zenodo.22685689) for the model and its
+evaluation, the [version DOI](https://doi.org/10.5281/zenodo.25900111) (`10.5281/zenodo.25900111`)
+for the exact `v0.8.0` software, or the [concept DOI](https://doi.org/10.5281/zenodo.19839768)
+for the software series.
 [Citation metadata](CITATION.cff) · [Release history](docs/README.md#releases-and-citation-history)
 
 <a name="authoring-note"></a>
