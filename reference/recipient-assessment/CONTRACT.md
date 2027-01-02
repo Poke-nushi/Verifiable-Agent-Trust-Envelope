@@ -1,8 +1,9 @@
 # Local recipient API contract
 
-Identifier: `vate-recipient-assessment-api-v1`. This is the calling and reporting
-contract of the local reference API. Existing VATE receipt schemas, digest rules,
-reason codes and `vate-local-s3-observation-v1` retain their meanings.
+The following sections define `vate-recipient-assessment-api-v1`. For the
+additional workflow call, see [Workflow API v2](#workflow-api-v2).
+Existing VATE receipt schemas, digest rules, reason codes and
+`vate-local-s3-observation-v1` retain their meanings.
 
 ## Calls and original inputs
 
@@ -116,7 +117,9 @@ Branch on `code`; `detail` is diagnostic text and is not a stable string contrac
 | `CLI_USAGE_ERROR` | Required CLI arguments are missing or invalid. |
 
 Put `--api-contract`, optional `--source-root` and `--timeout` before the CLI
-subcommand. Evaluation subcommands accept repeatable `--check` arguments.
+subcommand. `vate_recipient.py` disables long-option prefix abbreviation
+(`allow_abbrev=False`) for the main parser and all subcommands.
+Evaluation subcommands accept repeatable `--check` arguments.
 The CLI prints one JSON response to stdout, except that `--help` prints usage
 text and exits 0.
 
@@ -169,3 +172,48 @@ changing a version label or resealing a manifest is not that decision.
 
 The vector index preserves raw input identity and ordered semantic expectations.
 Use it with application-specific controls when checking an update.
+
+## Workflow API v2
+
+Pass `expected_api_contract="vate-recipient-assessment-api-v2"` to
+`RecipientAssessor`. The module exports `API_CONTRACT` for v1,
+`API_CONTRACT_V2` for v2 and `SUPPORTED_API_CONTRACTS` in that order.
+The v2 `capabilities()` result lists `receipt_pair`, `s3_observation` and
+`unified_workflow`. Receipt and S3 calls retain their native results,
+workers and source identities under either API contract.
+
+`assess_workflow(scenario: bytes, *, requested_checks=())` accepts up to
+2,097,152 bytes of [scenario JSON](WORKFLOW-CONTRACT.md). The CLI form is
+`workflow --scenario FILE` with repeatable `--check NAME`. Only v2 accepts
+this operation. Under v1, `assess_workflow` raises `AssessmentError` with
+`UNSUPPORTED_FOR_API_CONTRACT`. The CLI exits 64.
+
+The four new check names are `attenuation_control`, `unused_expiry_handoff`,
+`historical_integrity` and `expected_effect_rules`. Requesting any of them
+on `assess_receipts` or `assess_s3` under v1 raises `AssessmentError` with
+`UNKNOWN_CHECK` (CLI exit 64). Under v2, those calls return the native
+assessment and list the names in `requested_checks.unsupported` (CLI exit 4).
+
+The workflow supports `receipt_linkage`, `signatures_and_issuer_authority`,
+`operation_population_coverage`, `attenuation_control`, `unused_expiry_handoff`,
+`historical_integrity` and `expected_effect_rules`. It leaves
+`s3_observation_binding`, `independent_execution_observation` and
+`current_permission_to_execute` unsupported. A check request describes
+what the caller needs. The receiver's plan determines which rules apply.
+
+The workflow envelope names the selected `api_contract`, the `0.2.0`
+`wrapper` and the `vate-recipient-workflow-v2` evaluator. It records
+`invocation.status` as `returned`, the `requested_checks` breakdown and
+`inputs.scenario` with `supplied`, `byte_length` and `raw_sha256`.
+`native_result` is the complete [assessment](schemas/workflow-assessment.schema.json).
+Use only that object for saved reports and report digests. The isolated
+`_worker_v2.py` runs the sources pinned by [WORKFLOW-SOURCES.json](WORKFLOW-SOURCES.json).
+The API checks these pins before and after evaluation. V1 installations
+need only the original wrapper, worker, manifest and evaluator sources.
+
+A malformed scenario raises `AssessmentError` with `SCHEMA_INVALID`.
+Errors on v2 calls carry the v2 identifier. Unknown contract requests
+use the v1 error envelope. The workflow CLI exits 0 for
+`all_selected_checks_satisfied`, 2 for `awaiting_records` and 1 for
+other returned dispositions. Unsupported requests take precedence with
+exit 4. Invocation errors exit 64.

@@ -20,7 +20,7 @@ from required_records import (Problem, encode, sha, native_error, MIB,
 
 HERE = Path(__file__).resolve().parent
 LOADED_BRIDGE_SHA256, LOADED_BRIDGE_ERROR = capture_loaded_source(Path(__file__), sys._getframe().f_code)
-PIN_SHA = '0513804212d1b1a69fa33491e809b76effd9cd6f1ae69b691992af81f96349c7'
+PIN_SHA = '2ad4ccffdbdaf6a39cfc478c72771c46e100d15ca7b49fab143fd81883c464e2'
 OUTPUT_CAP = 2*MIB
 CLEANUP_SECONDS = 5
 INBOX_OWNER = 'VATE_INBOX_PROCESS_OWNER'

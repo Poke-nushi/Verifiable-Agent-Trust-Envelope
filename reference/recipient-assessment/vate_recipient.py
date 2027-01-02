@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Versioned local entry point for the fixed receipt and S3 assessors."""
+"""Versioned local entry point for receipt pairs, S3 observations and signed workflows."""
 from __future__ import annotations
 
 import argparse
 import base64
+from functools import wraps
 import hashlib
 import json
 import math
@@ -14,6 +15,12 @@ import sys
 import tempfile
 
 API_CONTRACT = "vate-recipient-assessment-api-v1"
+API_CONTRACT_V2 = "vate-recipient-assessment-api-v2"
+SUPPORTED_API_CONTRACTS = (API_CONTRACT, API_CONTRACT_V2)
+_WRAPPER_FILES_V2 = ("vate_recipient.py", "_worker_v2.py", "WORKFLOW-SOURCES.json")
+_WORKFLOW_MANIFEST_SHA256 = "5dacdd64274fb01ab5b8c92dc4f7eb55efbf8c5f36076484d0d2ffee060e9896"
+_WORKFLOW_WORKER_SHA256 = "0ac1863a968acaafba79e6f00b14bb397ca92de1b914f1477f2f9a6940a2cdca"
+_SCENARIO_LIMIT = 2 * 1024 * 1024
 WRAPPER_VERSION = "0.1.0"
 _HERE = Path(__file__).resolve().parent
 _MANIFEST_SHA256 = "c16c0d611ef2804aea62feea9de72ea59daffcce98f31050ea8fd6a6fa5e7a39"
@@ -35,10 +42,17 @@ _SUPPORTED = {
 }
 
 
+_WORKFLOW_CHECKS = ("receipt_linkage", "signatures_and_issuer_authority", "operation_population_coverage",
+                    "attenuation_control", "unused_expiry_handoff", "historical_integrity", "expected_effect_rules")
+_CHECKS_V2 = _CHECKS + tuple(c for c in _WORKFLOW_CHECKS if c not in _CHECKS)
+_SUPPORTED_V2 = {**_SUPPORTED, "unified_workflow": _WORKFLOW_CHECKS}
+
+
 class AssessmentError(Exception):
     """An API/configuration/invocation failure, without a native verdict."""
 
-    def __init__(self, code: str, detail: str) -> None:
+    def __init__(self, code: str, detail: str, api_contract=API_CONTRACT) -> None:
+        self.api_contract = api_contract
         self.code = code
         self.detail = detail
         super().__init__(code + ": " + detail)
@@ -47,7 +61,7 @@ class AssessmentError(Exception):
         return type(self), (self.code, self.detail), self.__dict__
 
     def as_dict(self) -> dict:
-        return {"api_contract": API_CONTRACT, "invocation": {"status": "error"},
+        return {"api_contract": getattr(self, "api_contract", API_CONTRACT), "invocation": {"status": "error"},
                 "error": {"code": self.code, "detail": self.detail}}
 
 
@@ -65,10 +79,10 @@ def _manifest() -> dict:
     return json.loads(raw)
 
 
-def _wrapper_sources() -> dict:
+def _wrapper_sources(names=_WRAPPER_FILES) -> dict:
     try:
         return {"reference/recipient-assessment/" + name: (_HERE / name).read_bytes()
-                for name in _WRAPPER_FILES}
+                for name in names}
     except OSError as exc:
         raise AssessmentError("WRAPPER_SOURCE_UNAVAILABLE", str(exc)) from exc
 
@@ -100,8 +114,30 @@ def _wrapper_identity() -> dict:
     return {"version": WRAPPER_VERSION, "source_files": files}
 
 
+def _workflow_wrapper() -> dict:
+    # V1 source archives contain no workflow files. Check this separate
+    # closure only on explicit v2 selection, including the loaded API code.
+    if _WRAPPER_IMPORT_ERROR is not None:
+        raise AssessmentError(*_WRAPPER_IMPORT_ERROR)
+    files = _wrapper_sources(_WRAPPER_FILES_V2)
+    prefix = "reference/recipient-assessment/"
+    hashes = {name: _sha(raw) for name, raw in files.items()}
+    if hashes[prefix + "WORKFLOW-SOURCES.json"] != _WORKFLOW_MANIFEST_SHA256:
+        raise AssessmentError("SOURCE_MANIFEST_ERROR", "fixed workflow manifest changed")
+    if (hashes[prefix + "vate_recipient.py"] != _LOADED_WRAPPER_HASHES[prefix + "vate_recipient.py"]
+            or hashes[prefix + "_worker_v2.py"] != _WORKFLOW_WORKER_SHA256):
+        raise AssessmentError("WRAPPER_SOURCE_CHANGED", "workflow wrapper sources changed")
+    return {"version": "0.2.0", "source_files": hashes}
+
+
 def _native_identity(root: Path, evaluator: str) -> dict:
-    identity = _manifest()[evaluator]
+    if evaluator == "unified_workflow":
+        raw = _wrapper_sources(("WORKFLOW-SOURCES.json",))["reference/recipient-assessment/WORKFLOW-SOURCES.json"]
+        if _sha(raw) != _WORKFLOW_MANIFEST_SHA256:
+            raise AssessmentError("SOURCE_MANIFEST_ERROR", "fixed workflow manifest changed")
+        identity = json.loads(raw)[evaluator]
+    else:
+        identity = _manifest()[evaluator]
     for relative, expected in identity["source_files"].items():
         try:
             path = root
@@ -126,25 +162,39 @@ def _wire_bytes(raw: bytes | None) -> str | None:
     return base64.b64encode(raw).decode("ascii") if raw is not None else None
 
 
-def _requested(evaluator: str, checks) -> dict:
+def _requested(evaluator: str, checks, contract=API_CONTRACT) -> dict:
+    known, supported = (_CHECKS_V2, _SUPPORTED_V2) if contract == API_CONTRACT_V2 else (_CHECKS, _SUPPORTED)
     if not isinstance(checks, (tuple, list)) or any(not isinstance(c, str) for c in checks):
         raise AssessmentError("INPUT_TYPE_ERROR", "requested_checks must be a list or tuple of check names")
     if len(set(checks)) != len(checks):
         raise AssessmentError("INVALID_CHECK_REQUEST", "duplicate requested check")
-    unknown = [c for c in checks if c not in _CHECKS]
+    unknown = [c for c in checks if c not in known]
     if unknown:
         raise AssessmentError("UNKNOWN_CHECK", "unknown requested check: " + ", ".join(unknown))
     return {"requested": list(checks),
-            "supported": [c for c in checks if c in _SUPPORTED[evaluator]],
-            "unsupported": [c for c in checks if c not in _SUPPORTED[evaluator]]}
+            "supported": [c for c in checks if c in supported[evaluator]],
+            "unsupported": [c for c in checks if c not in supported[evaluator]]}
+
+
+def _contract_errors(method):
+    @wraps(method)
+    def call(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except AssessmentError as exc:
+            exc.api_contract = self._api_contract
+            raise
+    return call
 
 
 class RecipientAssessor:
     """Use a trusted local source tree; inputs never select executable modules."""
 
+    @_contract_errors
     def __init__(self, *, expected_api_contract: str, source_root=None,
                  timeout_seconds: float = 30.0) -> None:
-        if expected_api_contract != API_CONTRACT:
+        self._api_contract = API_CONTRACT_V2 if expected_api_contract == API_CONTRACT_V2 else API_CONTRACT
+        if expected_api_contract not in SUPPORTED_API_CONTRACTS:
             raise AssessmentError("UNKNOWN_API_CONTRACT", "expected API contract is not supported")
         try:
             timeout_valid = (not isinstance(timeout_seconds, bool) and isinstance(timeout_seconds, (int, float))
@@ -158,15 +208,21 @@ class RecipientAssessor:
         except (TypeError, ValueError, OSError, RuntimeError) as exc:
             raise AssessmentError("INVALID_CONFIGURATION", "invalid source_root") from exc
         self._timeout = timeout_seconds
-        _wrapper_identity()
+        self._wrapper()
 
+    def _wrapper(self):
+        return _workflow_wrapper() if self._api_contract == API_CONTRACT_V2 else _wrapper_identity()
+
+    @_contract_errors
     def capabilities(self) -> dict:
         """Static supported groups, not an execution trace or trust decision."""
-        return {"api_contract": API_CONTRACT, "wrapper": _wrapper_identity(), "evaluators": {
+        v2 = self._api_contract == API_CONTRACT_V2
+        return {"api_contract": self._api_contract, "wrapper": self._wrapper(), "evaluators": {
             key: {"supported_checks": list(value),
-                  "unsupported_checks": [c for c in _CHECKS if c not in value]}
-            for key, value in _SUPPORTED.items()}}
+                  "unsupported_checks": [c for c in (_CHECKS_V2 if v2 else _CHECKS) if c not in value]}
+            for key, value in (_SUPPORTED_V2 if v2 else _SUPPORTED).items()}}
 
+    @_contract_errors
     def assess_receipts(self, admission: bytes | None, post: bytes | None, *,
                         requested_checks=()) -> dict:
         for name, value in (("admission", admission), ("post", post)):
@@ -178,6 +234,7 @@ class RecipientAssessor:
         payload = {"admission": _wire_bytes(admission), "post": _wire_bytes(post)}
         return self._invoke("receipt_pair", payload, inputs, requested_checks)
 
+    @_contract_errors
     def assess_s3(self, bundle, receiver_policy: bytes, *, requested_checks=()) -> dict:
         if not isinstance(receiver_policy, bytes):
             raise AssessmentError("INPUT_TYPE_ERROR", "receiver_policy must be original bytes")
@@ -194,9 +251,23 @@ class RecipientAssessor:
         payload = {"bundle": selected, "receiver_policy": _wire_bytes(receiver_policy)}
         return self._invoke("s3_observation", payload, inputs, requested_checks)
 
+    @_contract_errors
+    def assess_workflow(self, scenario: bytes, *, requested_checks=()) -> dict:
+        if self._api_contract != API_CONTRACT_V2:
+            raise AssessmentError("UNSUPPORTED_FOR_API_CONTRACT", "workflow requires the v2 API contract")
+        if not isinstance(scenario, bytes):
+            raise AssessmentError("INPUT_TYPE_ERROR", "scenario must be original bytes")
+        if len(scenario) > _SCENARIO_LIMIT:
+            raise AssessmentError("INPUT_SIZE_ERROR", "scenario exceeds the local 2 MiB bound")
+        return self._invoke("unified_workflow", {"scenario": _wire_bytes(scenario)},
+                            {"scenario": _raw_identity(scenario)}, requested_checks)
+
     def _invoke(self, evaluator: str, payload: dict, inputs: dict, requested_checks) -> dict:
-        checks = _requested(evaluator, requested_checks)
-        wrapper = _wrapper_identity()
+        checks = _requested(evaluator, requested_checks, self._api_contract)
+        workflow = evaluator == "unified_workflow"
+        worker = "_worker_v2.py" if workflow else "_worker.py"
+        wrapper_identity = self._wrapper if workflow else _wrapper_identity
+        wrapper = wrapper_identity()
         identity = _native_identity(self._root, evaluator)
         request = {"evaluator": evaluator, "source_root": str(self._root), "payload": payload}
         executable = sys.executable
@@ -208,7 +279,7 @@ class RecipientAssessor:
             # removes it even if the worker times out or cannot start.
             with tempfile.TemporaryDirectory(prefix="vate-recipient-bytecode-") as cache:
                 completed = subprocess.run(
-                    [executable, "-I", "-B", "-X", "pycache_prefix=" + cache, str(_HERE / "_worker.py")],
+                    [executable, "-I", "-B", "-X", "pycache_prefix=" + cache, str(_HERE / worker)],
                     input=json.dumps(request, ensure_ascii=True).encode("utf-8"),
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(_HERE),
                     timeout=self._timeout, check=False,
@@ -219,8 +290,11 @@ class RecipientAssessor:
             raise AssessmentError("INVALID_CONFIGURATION", "timeout_seconds exceeds the platform subprocess timeout range") from exc
         except OSError as exc:
             raise AssessmentError("WORKER_START_FAILED", str(exc)) from exc
-        if _wrapper_identity() != wrapper:
+        if wrapper_identity() != wrapper:
             raise AssessmentError("WRAPPER_SOURCE_CHANGED", "wrapper sources changed during invocation")
+        if workflow:
+            # Check the source closure even if the worker returned an input error.
+            _native_identity(self._root, evaluator)
         if completed.returncode != 0:
             raise AssessmentError("WORKER_FAILED", "native worker exited with code " + str(completed.returncode))
         try:
@@ -237,13 +311,17 @@ class RecipientAssessor:
         if (set(response) != {"native_result", "evaluator"} or not isinstance(response["native_result"], dict)
                 or response["evaluator"] != identity):
             raise AssessmentError("WORKER_PROTOCOL_ERROR", "invalid worker result or evaluator identity")
-        _native_identity(self._root, evaluator)
-        return {"api_contract": API_CONTRACT, "wrapper": wrapper, "evaluator": identity,
+        if not workflow:
+            _native_identity(self._root, evaluator)
+        return {"api_contract": self._api_contract, "wrapper": wrapper, "evaluator": identity,
                 "invocation": {"status": "returned"}, "requested_checks": checks,
                 "inputs": inputs, "native_result": response["native_result"]}
 
 
 class _Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
     def error(self, message):
         raise AssessmentError("CLI_USAGE_ERROR", message)
 
@@ -299,14 +377,41 @@ def main(argv=None) -> int:
     s3.add_argument("--bundle", type=Path, required=True)
     s3.add_argument("--receiver-policy", type=Path, required=True)
     s3.add_argument("--check", action="append", default=[], help="Requested check name; repeat as needed")
+    workflow = commands.add_parser("workflow", help="Review a receiver-selected v2 workflow scenario")
+    workflow.add_argument("--scenario", type=Path, required=True)
+    workflow.add_argument("--check", action="append", default=[], help="Requested check name; repeat as needed")
+    tokens = sys.argv[1:] if argv is None else argv
+    contract = API_CONTRACT
+    # argparse can fail before returning a Namespace. Only scan main options
+    # and their values, stopping at the first positional (including a command).
+    options = iter(tokens)
+    for token in options:
+        if token in ("-", "--") or not token.startswith("-"):
+            break
+        if token in ("--api-contract", "--source-root", "--timeout"):
+            value = next(options, None)
+            if value is None or value.startswith("--"):
+                break
+            if token == "--api-contract":
+                contract = value
+        elif token.startswith("--api-contract="):
+            contract = token.split("=", 1)[1]
+    contract = API_CONTRACT_V2 if contract == API_CONTRACT_V2 else API_CONTRACT
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_args(tokens)
+        contract = API_CONTRACT_V2 if args.api_contract == API_CONTRACT_V2 else API_CONTRACT
         assessor = RecipientAssessor(expected_api_contract=args.api_contract, source_root=args.source_root,
                                      timeout_seconds=args.timeout)
         if args.command == "capabilities":
             result, code = assessor.capabilities(), 0
         else:
-            if args.command == "receipts":
+            if args.command == "workflow":
+                if args.api_contract != API_CONTRACT_V2:
+                    raise AssessmentError("UNSUPPORTED_FOR_API_CONTRACT", "workflow requires the v2 API contract")
+                result = assessor.assess_workflow(_read_input(args.scenario, _SCENARIO_LIMIT), requested_checks=args.check)
+                disposition = result["native_result"]["review_disposition"]
+                code = {"all_selected_checks_satisfied": 0, "awaiting_records": 2}.get(disposition, 1)
+            elif args.command == "receipts":
                 result = assessor.assess_receipts(_read_input(args.admission, _RECEIPT_LIMIT),
                                                   _read_input(args.post, _RECEIPT_LIMIT), requested_checks=args.check)
                 code = {"matched": 0, "mismatch": 1, "not_assessed": 2}[result["native_result"]["record_linkage"]]
@@ -324,11 +429,12 @@ def main(argv=None) -> int:
             if result["requested_checks"]["unsupported"]:
                 code = 4
     except AssessmentError as exc:
+        exc.api_contract = contract
         result, code = exc.as_dict(), 64
     try:
         output = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
     except (ValueError, RecursionError):
-        result = AssessmentError("WORKER_PROTOCOL_ERROR", "worker result cannot be encoded as JSON").as_dict()
+        result = AssessmentError("WORKER_PROTOCOL_ERROR", "worker result cannot be encoded as JSON", contract).as_dict()
         code = 64
         output = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
     print(output)

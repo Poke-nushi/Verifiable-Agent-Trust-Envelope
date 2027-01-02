@@ -130,6 +130,10 @@ decision to later outcome evidence. [Protocol mappings](docs/README.md#crosswalk
   [stop a delayed request before the next runtime gets a ticket](reference/runtime-handoff-delayed-ticket/README.md),
   [check whether a queued job can move to another operator after expiry](reference/unused-expiry-handoff/README.md),
   or [reconcile a lost response against a mock merchant’s order](reference/mock-store/README.md).
+- **Purchases across a signing-key migration**: [Review a signed workflow](reference/recipient-assessment/README.md#review-a-signed-workflow)
+  where an ES256 admission lowers the spending limit to USD 25 and an ML-DSA-65
+  receipt reports USD 24.50. Check who could sign each record and whether
+  the reported effects include the expected change.
 - **Late results and signer authority**:
   [Choose required receipts and issuer grants](reference/receiver-authority-selection/README.md)
   and reproduce earlier reports after a delivery or policy change.
@@ -150,6 +154,10 @@ Choose the test cases for the question you want to answer.
   [four-case `request-binding-v1` corpus](conformance/request-binding-v1/corpus.json).
   Its [comparison procedure](reference/request-binding/README.md#use-the-ordinary-runner)
   checks the receipt against request bytes supplied by your implementation.
+
+For signed transaction reviews, [compare a recipient workflow reader](reference/recipient-assessment/COMPARISON.md)
+on 16 separate scenarios. Start with one decision per case. Add reasons or
+report digests to locate differences in policy, linkage or replay.
 
 For the AL2 comparison, evaluate your verifier on the cases listed in `corpus.json` (or start with the
 three-case [external SUT template](examples/external-sut-template/README.md)) and save its decisions and
@@ -259,7 +267,8 @@ the corpus, result, and reports.
   receipt-pair linkage checks and reference admission (`VateVerifier.admit` defaults to the purchase-cap
   byte-binding profile; other operation domains supply their own validated adapter).
 - Use the [Recipient Assessment API](reference/recipient-assessment/README.md)
-  from Python or the command line to check stored receipt pairs or S3 observation bundles.
+  from Python or the command line to review signed workflows, stored receipt
+  pairs or S3 observation bundles.
 - The [documentation guide](docs/README.md) and
   [external comparisons index](docs/interop/README.md) catalog runnable examples, bilateral comparisons,
   protocol mappings, and release history.

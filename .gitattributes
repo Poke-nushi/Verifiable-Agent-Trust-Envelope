@@ -85,3 +85,7 @@ reference/uibc-v03-receiving-example/** -text whitespace=cr-at-eol,-blank-at-eof
 # The receiver checks regenerated JSON byte for byte.
 reference/receiver-authority-selection/examples/** text eol=lf
 reference/receiver-authority-selection/comparisons/** text eol=lf
+reference/recipient-assessment/examples/*.json text eol=lf
+reference/recipient-assessment/comparisons/*.json text eol=lf
+reference/recipient-assessment/WORKFLOW-SOURCES.json text eol=lf
+reference/recipient-assessment/*.py text eol=lf

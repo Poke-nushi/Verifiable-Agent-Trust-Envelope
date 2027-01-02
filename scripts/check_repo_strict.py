@@ -18,6 +18,7 @@ from pathlib import Path
 from check_repo import (
     ATTENUATION_CONTROL, UNUSED_HANDOFF, attenuation_example_pairs,
     RECEIVER_SELECTION, check_receiver_summary, receiver_example_pairs, receiver_schemas,
+    RECIPIENT_WORKFLOW, workflow_example_pairs, workflow_schemas,
     check_handoff_summary, handoff_example_pairs, handoff_schemas,
 )
 from vate_conformance import decode_json_pointer_segment, try_parse_time
@@ -1658,6 +1659,173 @@ def check_unused_expiry_handoff(validator_class, format_checker):
           f"{len(vectors['valid'])} live assessments plus {len(vectors['matrix'])} combinations")
 
 
+def check_workflow_requirement_rows(assessment):
+    selected = [r["requirement_id"] for r in assessment["selection_snapshot"]["requirements"]]
+    emitted = [r["requirement_id"] for r in assessment["requirements"]]
+    if emitted != selected or len(set(selected)) != len(selected):
+        raise RuntimeError(f"workflow requirement IDs differ or repeat: selected={selected}, emitted={emitted}")
+
+
+def check_recipient_workflow(validator_class, format_checker):
+    validators = {}
+    for name, schema in workflow_schemas().items():
+        validator_class.check_schema(schema)
+        validators[name] = validator_class(schema, format_checker=format_checker)
+    receipts = {kind: validator_class(load_json(ROOT / "schemas" / (kind + "-receipt.schema.json")),
+                                      format_checker=format_checker)
+                for kind in ("admission", "post-execution")}
+    positive = negative = 0
+    samples = {}
+    for label, obj, name in workflow_example_pairs():
+        validators[name].validate(obj)
+        positive += 1
+        samples[name, label] = obj
+        if name == "assessment":
+            check_workflow_requirement_rows(obj)
+        elif name == "scenario":
+            for saved in obj["prior_saved_reports"]:
+                check_workflow_requirement_rows(saved)
+            for event in obj["deliveries"]:
+                receipt = json.loads(obj["objects"][event["payload_sha256"]])
+                receipts[event["record_kind"].replace("_", "-")].validate(receipt)
+                positive += 1
+        elif name == "comparison-report":
+            for case in obj["cases"].values():
+                check_workflow_requirement_rows(case["VATE"])
+
+    def reject(name, obj):
+        nonlocal negative
+        if validators[name].is_valid(obj):
+            raise SystemExit(f"workflow {name} accepted a negative mutation")
+        negative += 1
+
+    scenario = samples["scenario", "W01"]
+    for key, value in (("inventory_state", "assumed"), ("included_delivery_count", True),
+                       ("verifier_capabilities", {"enabled_algorithms": ["none"]}), ("revision_basis_digest", "0"*64)):
+        reject("scenario", dict(scenario, current_revision={**scenario["current_revision"], key: value}))
+    for extra in ({"jwk_akp_pub": "A"*2603}, {"alg": "unknown"}):
+        bad = deepcopy(scenario)
+        bad["current_revision"]["authority_policy"]["verification_keys"][0].update(extra)
+        reject("scenario", bad)
+    bad = deepcopy(samples["scenario", "W15"])
+    bad["current_revision"]["revision_basis_digest"] = None
+    reject("scenario", bad)
+    bad = deepcopy(samples["scenario", "W15"])
+    del bad["prior_saved_reports"][0]["selection_snapshot"]["revision_basis_digest"]
+    reject("scenario", bad)
+    bad = deepcopy(samples["assessment", "W01"])
+    bad.update(archive_integrity=dict(ok=False, reason="HISTORICAL_REPORT_TAMPERED"),
+               review_disposition="historical_integrity_failed")
+    validators["assessment"].validate(bad)
+    positive += 1
+    del bad["selection_snapshot"]["revision_basis_digest"]
+    reject("assessment", bad)
+
+    report = samples["comparison-report", "expected-workflow-comparison.json"]
+
+    def reject_assessment(label, changed):
+        reject("assessment", changed)
+        reject("scenario", dict(samples["scenario", "W15"], prior_saved_reports=[changed]))
+        embedded = deepcopy(report)
+        embedded["cases"][label]["VATE"] = changed
+        reject("comparison-report", embedded)
+
+    # Keep the decisive row so that JSON Schema still accepts each mutation.
+    for label, indices in (("W04", [1]), ("W13", [1]), ("W02", [0, 2, 3]), ("W01", [1, 0]), ("W01", [0, 0])):
+        original = samples["assessment", label]
+        bad = dict(original, requirements=[original["requirements"][i] for i in indices])
+        validators["assessment"].validate(bad)
+        try:
+            check_workflow_requirement_rows(bad)
+        except RuntimeError:
+            negative += 1
+        else:
+            raise SystemExit(f"workflow {label} accepted requirement rows {indices}")
+
+    # W04 has a source and an unassessed proof. Model the preceding stop
+    # before mutating one nullable field at a time at each verification stage.
+    missing_proof = deepcopy(samples["assessment", "W04"])
+    row = missing_proof["requirements"][1]
+    row["primary_reason"] = "MISSING_PROOF"
+    row["signature"].update(reason="MISSING_PROOF", proof_sha256=None, claimed_alg=None, key_sha256=None)
+    validators["assessment"].validate(missing_proof)
+    positive += 1
+    for label, original in (("W13", samples["assessment", "W13"]), ("W04", missing_proof),
+                            ("W04", samples["assessment", "W04"])):
+        for field in ("source_sha256", "proof_sha256", "claimed_alg", "key_sha256",
+                      "canonical_sha256", "signing_input_sha256"):
+            bad = deepcopy(original)
+            signature = bad["requirements"][1]["signature"]
+            signature[field] = None if signature[field] is not None else ("ES256" if field == "claimed_alg" else "0"*64)
+            reject_assessment(label, bad)
+    for field, value in (("evaluator_changed_from_previous", True), ("policy_changed_from_previous", True),
+                         ("previous_disposition", "awaiting_records")):
+        bad = deepcopy(samples["assessment", "W01"])
+        bad["history_summary"][field] = value
+        reject_assessment("W01", bad)
+
+    tiers = validators["assessment"].schema["$defs"]["disposition"]["enum"]
+    for label, expected in zip(("W16", "W08", "W10", "W04", "W12", "W13", "W01"), tiers, strict=True):
+        original = samples["assessment", label]
+        if original["review_disposition"] != expected:
+            raise SystemExit(f"workflow {label} no longer covers {expected}")
+        for wrong in tiers:
+            if wrong != expected:
+                reject("assessment", dict(original, review_disposition=wrong))
+        wrong = tiers[(tiers.index(expected) + 1) % len(tiers)]
+        reject_assessment(label, dict(original, review_disposition=wrong))
+
+    for label, index, field, value in (
+        ("W01", 0, "linkage_reason", "UNKNOWN_REASON"),
+        ("W01", 0, "receipt_linkage", "not_assessed"),
+        ("W02", 0, "receipt_linkage", "mismatch"),
+        ("W02", 1, "coverage_reason", "UNKNOWN_ARRIVAL_TIME"),
+        ("W02", 1, "event_id", "new-event"),
+        ("W01", 0, "event_id", None),
+        ("W01", 1, "coverage_reason", "REQUIRED_RECORD_MISSING"),
+        ("W01", 0, "primary_reason", "ADMISSION_HELD_FOR_NEW_PERMIT"),
+        ("W01", 0, "primary_reason", "UNKNOWN_REASON"),
+        ("W03", 1, "primary_reason", "NO_MATCHING_GRANT"),
+        ("W03", 1, "signature.claimed_alg", "ML-DSA-65"),
+        ("W04", 1, "signature.status", "invalid"),
+        ("W04", 1, "primary_reason", "MISSING_PROOF"),
+        ("W05", 0, "issuer_authority.reason", "AUTHORIZED_GRANT"),
+        ("W08", 2, "primary_reason", "PREDECESSOR_ALREADY_ACCEPTED"),
+        ("W10", 1, "receipt_linkage", "matched"),
+        ("W12", 2, "primary_reason", "DUE_TIME_NOT_PASSED"),
+        ("W13", 1, "timeliness", "missing"),
+        ("W14", 1, "primary_reason", "LINKAGE_MATCHED"),
+    ):
+        changed = deepcopy(samples["assessment", label])
+        target = changed["requirements"][index]
+        if "." in field:
+            parent, field = field.split(".")
+            target = target[parent]
+        target[field] = value
+        reject_assessment(label, changed)
+    bad = deepcopy(samples["external-results", "external"])
+    bad["cases"]["W01"]["requirement_reasons"]["A-admission"] = "UNKNOWN_REASON"
+    reject("external-results", bad)
+    for name, item in (("scenario", scenario), ("assessment", original), ("comparison-report", report),
+                       ("external-results", samples["external-results", "external"])):
+        reject(name, dict(item, unexpected=True))
+    external = samples["external-results", "external"]
+    for field in ("report_sha256", "requirement_reasons"):
+        for case in external["cases"].values():
+            del case[field]
+        validators["external-results"].validate(external)
+        positive += 1
+    for change in (dict(report_sha256="bad"), dict(requirement_reasons={}), dict(review_disposition="ok")):
+        bad = deepcopy(external)
+        bad["cases"]["W01"].update(change)
+        reject("external-results", bad)
+    del external["cases"]["W16"]
+    reject("external-results", external)
+    for script in ("run_workflow_examples.py", "workflow_comparison.py"):
+        subprocess.run([sys.executable, "-I", "-B", "-S", str(RECIPIENT_WORKFLOW / script), "--check"], check=True)
+    print(f"recipient-workflow: {positive} positive checks, {negative} negative checks")
+
+
 def check_receiver_selection(validator_class, format_checker):
     validators = {}
     for name, schema in receiver_schemas().items():
@@ -1861,6 +2029,7 @@ def main() -> int:
     check_attenuation_control(Draft202012Validator, format_checker)
     check_unused_expiry_handoff(Draft202012Validator, format_checker)
     check_receiver_selection(Draft202012Validator, format_checker)
+    check_recipient_workflow(Draft202012Validator, format_checker)
     binding_root = ROOT / "reference/request-binding"
     binding_example = binding_root / "examples/purchase-cap"
     for name, schema_path in (

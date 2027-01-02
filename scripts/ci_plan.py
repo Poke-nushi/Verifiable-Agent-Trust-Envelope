@@ -119,7 +119,11 @@ for folder in ("receipt-linkage-example", "recipient-assessment", "recipient-jcs
                "recipient-signature-authority", "required-records", "s3-observation-example"):
     REFERENCE[folder] = {"receipts", "purchase", "receiving-examples", "a2a-replay", "nenrin"}
 
+REFERENCE["recipient-assessment"].update({"core", "node"})
+
 SPECIAL = {
+    "reference/post-admission-revocation-sample/fixtures/ml-dsa-65/known-answer.json":
+        STATUS | {"receiving-examples", "core", "receipts", "node"},
     ".github/workflows/receiving-examples.yml": {"receiving-examples"},
     ".github/workflows/agentic-datacenter-verifier.yml": {"adc-fixed-pack"},
     ".github/workflows/nenrin-s3-crosswalk.yml": {"nenrin"},

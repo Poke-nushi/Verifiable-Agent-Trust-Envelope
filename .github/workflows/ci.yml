@@ -135,6 +135,7 @@ jobs:
             scripts/check_runner_structure.py scripts/sync_evaluator_pins.py \
             scripts/sync_runtime_handoff_sample.py scripts/run_ci_tests.py scripts/check_repo.py scripts/check_repo_strict.py \
             reference/attenuation-control/*.py \
+            reference/recipient-assessment/*.py \
             reference/receiver-authority-selection/*.py \
             reference/unused-expiry-handoff/*.py
 
@@ -430,6 +431,9 @@ jobs:
         run: |
           python -B reference/recipient-assessment/run_vectors.py
           python -B -m unittest discover -s reference/recipient-assessment -p 'test_*.py' -v
+          python -bb -E -s -B scripts/run_ci_tests.py recipient-workflow
+          python -I -B -S reference/recipient-assessment/run_workflow_examples.py --check
+          python -I -B -S reference/recipient-assessment/workflow_comparison.py --check
 
       - name: Check detached signatures and receiver-selected issuer authority
         run: |

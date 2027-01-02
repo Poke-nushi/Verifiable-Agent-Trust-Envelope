@@ -6,6 +6,9 @@ declare module "node:crypto" {
   export function createPublicKey(options: { key: Uint8Array; format: "der"; type: "spki" }): KeyObject;
   export function verify(algorithm: "sha256", data: Uint8Array,
     key: { key: KeyObject; dsaEncoding: "ieee-p1363" }, signature: Uint8Array): boolean;
+  export function createHash(algorithm: "shake128" | "shake256", options: { outputLength: number }): {
+    update(bytes: Uint8Array): { digest(): Uint8Array };
+  };
   export function createHash(algorithm: "sha256"): {
     update(bytes: Uint8Array): {
       digest(encoding: "hex"): string;
