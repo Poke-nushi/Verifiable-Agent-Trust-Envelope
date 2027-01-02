@@ -398,9 +398,7 @@ references by digest. It is not an official A2A extension.
 
 ## Releases and citation history
 
-Cite the [`v0.8.0` GitHub tag](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0)
-while Zenodo archival is pending. For archived releases, cite the version DOI
-for the snapshot you used. The concept DOI
+Cite the exact version DOI for the snapshot you used. The concept DOI
 [10.5281/zenodo.19839768](https://doi.org/10.5281/zenodo.19839768) identifies
 the software series across all versions. The technical report has its own DOI,
 [10.5281/zenodo.22685689](https://doi.org/10.5281/zenodo.22685689).
@@ -412,7 +410,7 @@ The [Zenodo record in JSON](https://zenodo.org/api/records/22685689) lists the f
 
 | Version | Snapshot | Version DOI | Records |
 | --- | --- | --- | --- |
-| [`v0.8.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0) | January 2, 2027. Signed recipient workflows, reauthorization and handoff pre-release. | Pending Zenodo archival ([series DOI](https://doi.org/10.5281/zenodo.19839768)) | [Notes](release-notes/v0.8.0.md), [verification](release-gate-v0.8.0.md) |
+| [`v0.8.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0) | January 2, 2027. Signed recipient workflows, reauthorization and handoff pre-release. Source commit `5fa84ba9068b1f5c1e4f7ef973fceadb96b5cd73` | [10.5281/zenodo.25900111](https://doi.org/10.5281/zenodo.25900111) | [Notes](release-notes/v0.8.0.md), [verification](release-gate-v0.8.0.md) |
 | [`v0.7.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.7.0) | November 18, 2026. Purchase request binding and authority lifecycle pre-release. Source commit `d96d31a2ecadca90a5c79cb8d3668e5390ee0177` | [10.5281/zenodo.24330626](https://doi.org/10.5281/zenodo.24330626) | [Notes](release-notes/v0.7.0.md), [verification](release-gate-v0.7.0.md) |
 | [`v0.6.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.6.0) | October 24, 2026 UTC (October 25 JST). Receiving, reassessment and runtime-key revocation pre-release. Source commit `b7e4081949b4b8b147bebbcf7ce92791107ac1d2` | [10.5281/zenodo.23626404](https://doi.org/10.5281/zenodo.23626404) | [Notes](release-notes/v0.6.0.md), [gate](release-gate-v0.6.0.md) |
 | [`v0.5.0`](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.5.0) | October 14, 2026. Execution-evidence and recipient-review pre-release | [10.5281/zenodo.23378498](https://doi.org/10.5281/zenodo.23378498) | [Notes](release-notes/v0.5.0.md), [gate](release-gate-v0.5.0.md) |

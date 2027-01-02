@@ -97,14 +97,27 @@ findings in the full (`--include=dev`) and production-only (`--omit=dev`) audits
 
 ## Publication and citation
 
-The reviewed tree on `main` is tagged after both pull-request CI and a
-[release-scope CI run](../CONTRIBUTING.md#which-checks-run) pass.
-The release run covers all Linux groups and the macOS platform checks.
-Each Linux matrix job tests its lowest and highest supported Python versions.
+[Pull request #213](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/pull/213)
+passed all 25 selected pull-request checks, including `CI complete`.
+The manual [`release`-scope CI run](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/53305611997)
+passed all 33 jobs across Linux (Python 3.10, 3.11, 3.12 and 3.14) and macOS.
 
-Cite the [`v0.8.0` GitHub tag](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0)
-for this pre-release. Publishing it triggers archival in the
-[Zenodo software series](https://doi.org/10.5281/zenodo.19839768).
-Archive verification compares the files with the tagged source before
-recording the version DOI. The
-[technical report](https://doi.org/10.5281/zenodo.22685689) has its own DOI.
+The [annotated v0.8.0 tag](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/releases/tag/v0.8.0) points to
+`5fa84ba9068b1f5c1e4f7ef973fceadb96b5cd73` on `main`, with the same tree as
+the tested pull request head `077a46bb982265107722e759bdcd4a2d7f77cfcd`.
+Both [CI](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/53307429803) and
+[NENRIN S3 crosswalk](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/53307430304)
+passed on the push of `5fa84ba` to `main`.
+
+On January 2, 2027, Zenodo published [the exact v0.8.0 software archive](https://doi.org/10.5281/zenodo.25900111)
+in the [existing release series](https://doi.org/10.5281/zenodo.19839768).
+All 2,569 files in the [GitHub release-page ZIP](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/archive/refs/tags/v0.8.0.zip)
+and the Zenodo ZIP matched the tagged source. The two archives use different
+top-level directory names. The [GitHub API ZIP](https://api.github.com/repos/Poke-nushi/Verifiable-Agent-Trust-Envelope/zipball/v0.8.0)
+was byte-for-byte identical to the Zenodo download.
+
+The Zenodo ZIP is 10,126,489 bytes. Its SHA-256 digest is
+`3d343347b6eff35a1f4c2aba3c24b0fc04e75b657f11b9407f74b3f78efacc9f`.
+
+The [technical report](https://doi.org/10.5281/zenodo.22685689) has its own
+record and DOI.
