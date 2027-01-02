@@ -150,6 +150,10 @@ ticket alone cannot supply that digest. This example includes the optional
 `invocation_digest` on the outcome statements and effect receipts.
 The AMEP invocation and the signed VATE request are separate objects.
 
+In a [separate local replay](queue-entry/README.md), a queue records the
+signed AMEP calls before dispatch. Compare its second entry with the
+packets the verifier saw when it assessed A3.
+
 The [VATE history](records/final.json) comes from one local run. The
 provider issued ticket A3 before it refused A2. The AMEP fixture puts
 the A2 statement before the A3 call on its own clock. The reviewer can

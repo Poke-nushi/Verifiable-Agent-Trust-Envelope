@@ -1,0 +1,54 @@
+{
+  "queue": "handoff-queue",
+  "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134",
+  "attempts": {
+    "A1": "attempt-64938c7712754dfb95c6fef264edbf5f",
+    "A2": "attempt-83776c6fb4d0445a87c6e97f07bb3106",
+    "A3": "attempt-fe88a83f228d486599b852ac2e3eaddb"
+  },
+  "host_kid": "runtime-a",
+  "log_kid": "queue-log",
+  "keys": {
+    "owner": {
+      "kid": "owner",
+      "alg": "Ed25519",
+      "x": "1346ea4e8c2644ed0c049820c8e4d898309dd6720e03ae852b9f6f5fa3941daa",
+      "roles": [
+        "issuer",
+        "approver"
+      ],
+      "clock_skew": 0,
+      "operator": "demo-owner"
+    },
+    "runtime-a": {
+      "kid": "runtime-a",
+      "alg": "Ed25519",
+      "x": "2b136cf6f713e7349ddf7e480031ff1e243544868879095c6af592e85e37a553",
+      "roles": [
+        "host"
+      ],
+      "clock_skew": 0,
+      "operator": "demo-host"
+    },
+    "provider-local": {
+      "kid": "provider-local",
+      "alg": "Ed25519",
+      "x": "df0aefa44094dec03a3c75b1cb4beff77d30c76c01982893d3a1479c26fa79e2",
+      "roles": [
+        "observer"
+      ],
+      "clock_skew": 0,
+      "operator": "demo-provider"
+    },
+    "queue-log": {
+      "kid": "queue-log",
+      "alg": "Ed25519",
+      "x": "652ceedfcf674ffe20a590505da6bf60ffa6c2fddfb48126afe047d173c23212",
+      "roles": [
+        "log"
+      ],
+      "operator": "demo-queue"
+    }
+  },
+  "alternate_log_operator": "demo-host"
+}

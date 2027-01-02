@@ -14,9 +14,9 @@ export async function loadVerifier(checkout) {
   }
   const core = pinned('core.mjs', '60c538e9289356fbe608a39607c1cfdd608d24a046659e376953d99ec58d48cc');
   const node = pinned('node.mjs', '6749d6fe52ed0408995ddee37371cb0128c7a2c2029a91ca224b98df5d7a4734');
-  const { digest, approvalDigest } = await import(core);
+  const { digest, approvalDigest, ed25519StrictOk } = await import(core);
   const { sigOk, verifyPacket, Key } = await import(node);
-  return { digest, approvalDigest, sigOk, verifyPacket, Key };
+  return { digest, approvalDigest, ed25519StrictOk, sigOk, verifyPacket, Key };
 }
 
 export function argsDigest(operation, digest) {

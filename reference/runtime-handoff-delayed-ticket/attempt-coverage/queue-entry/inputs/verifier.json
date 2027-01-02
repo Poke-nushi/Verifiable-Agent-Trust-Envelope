@@ -1,0 +1,494 @@
+{
+  "packets": {
+    "P1": {
+      "amep_version": "0.3",
+      "mandates": [
+        {
+          "kind": "mandate",
+          "id": "mandate",
+          "principal": "urn:vate:demo:local-owner",
+          "claims": {
+            "actions": [
+              "demo.create_file_set"
+            ],
+            "resources": [
+              "store:handoff/*"
+            ],
+            "ceiling": "write_local",
+            "exp": 100
+          },
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "95ab36a0fd9613111d579e33e15c51f9f3c6f3f26b4392ae335ed9fcd9d681b3d96bde669c762264de76b034607ae8d68b289cbaf318c4268cdd3af1f55a6100"
+          }
+        }
+      ],
+      "delegations": [],
+      "interpretations": [
+        {
+          "kind": "interpretation",
+          "id": "interp",
+          "source": "curated",
+          "adapter": "vate-demo-file-set",
+          "version": "v1",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "9ba00792308cd97b41d091dda869235f336f83173af6aea42c31b1a0bca4e21ddc4dc5cd16d2cd466f21438388f4f92cd39b775a7ee7b3887174252987531301"
+          }
+        }
+      ],
+      "approvals": [
+        {
+          "kind": "approval",
+          "id": "ap-1",
+          "effect_digests": [
+            "fc2fc730cd19328dfc9751c13d51fe7ec171f53627d072f6757a23bc14986c8b",
+            "aa51a70d0b82f4f03896c68c018cdfaccffe3fa6916a6b1df50c35f2a69c44d5"
+          ],
+          "presence": "host_ui",
+          "expiry": 90,
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "c91e7a043925c12a8e832b18b3ac5b57ae5a5d964c36a02bf58c1ea382fda5a5d50ebb7547e119dd1a7267ef9abd0434e06c84dc3b40be6f8f6f0164a4811a05"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "kind": "invocation",
+          "id": "attempt-64938c7712754dfb95c6fef264edbf5f",
+          "t": 10,
+          "approval_ref": "ap-1",
+          "declared": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+          },
+          "operation": "operation-one",
+          "actor": "urn:vate:demo:runtime-a",
+          "authority_ref": "mandate",
+          "interpretation_ref": "interp",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "ab24514b6150c02a9cb79d34d6a680aff8626f3871f067ba8301c5e7ab89d3f1ac5702d3665a8b5baa6d0549a0fc8412f69536126567b17cdee624e1d6607c00"
+          }
+        }
+      ],
+      "call_statements": [
+        {
+          "kind": "call_statement",
+          "id": "not-executed-A1",
+          "t": 22,
+          "invocation": "attempt-64938c7712754dfb95c6fef264edbf5f",
+          "invocation_digest": "64884adb422642bb478836e82bfe0f9c3580681cc3dab3bf47e56fb8d40a547e",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "observed_by": "provider-local",
+          "disposition": "not_executed",
+          "effect_count": 0,
+          "proof": {
+            "kid": "provider-local",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "69c05f9eac7a77e604089716331701fa886cf9faac6d980222609067af488e89f77715570edd6a42166d0dcea23b647ac9149a18b5b91a1dda8629b5657ae206"
+          }
+        }
+      ],
+      "effects": []
+    },
+    "P2": {
+      "amep_version": "0.3",
+      "mandates": [
+        {
+          "kind": "mandate",
+          "id": "mandate",
+          "principal": "urn:vate:demo:local-owner",
+          "claims": {
+            "actions": [
+              "demo.create_file_set"
+            ],
+            "resources": [
+              "store:handoff/*"
+            ],
+            "ceiling": "write_local",
+            "exp": 100
+          },
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "95ab36a0fd9613111d579e33e15c51f9f3c6f3f26b4392ae335ed9fcd9d681b3d96bde669c762264de76b034607ae8d68b289cbaf318c4268cdd3af1f55a6100"
+          }
+        }
+      ],
+      "delegations": [],
+      "interpretations": [
+        {
+          "kind": "interpretation",
+          "id": "interp",
+          "source": "curated",
+          "adapter": "vate-demo-file-set",
+          "version": "v1",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "9ba00792308cd97b41d091dda869235f336f83173af6aea42c31b1a0bca4e21ddc4dc5cd16d2cd466f21438388f4f92cd39b775a7ee7b3887174252987531301"
+          }
+        }
+      ],
+      "approvals": [
+        {
+          "kind": "approval",
+          "id": "ap-1",
+          "effect_digests": [
+            "fc2fc730cd19328dfc9751c13d51fe7ec171f53627d072f6757a23bc14986c8b",
+            "aa51a70d0b82f4f03896c68c018cdfaccffe3fa6916a6b1df50c35f2a69c44d5"
+          ],
+          "presence": "host_ui",
+          "expiry": 90,
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "c91e7a043925c12a8e832b18b3ac5b57ae5a5d964c36a02bf58c1ea382fda5a5d50ebb7547e119dd1a7267ef9abd0434e06c84dc3b40be6f8f6f0164a4811a05"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "kind": "invocation",
+          "id": "attempt-64938c7712754dfb95c6fef264edbf5f",
+          "t": 10,
+          "approval_ref": "ap-1",
+          "declared": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+          },
+          "operation": "operation-one",
+          "actor": "urn:vate:demo:runtime-a",
+          "authority_ref": "mandate",
+          "interpretation_ref": "interp",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "ab24514b6150c02a9cb79d34d6a680aff8626f3871f067ba8301c5e7ab89d3f1ac5702d3665a8b5baa6d0549a0fc8412f69536126567b17cdee624e1d6607c00"
+          }
+        },
+        {
+          "kind": "invocation",
+          "id": "attempt-83776c6fb4d0445a87c6e97f07bb3106",
+          "t": 11,
+          "approval_ref": "ap-1",
+          "declared": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+          },
+          "operation": "operation-one",
+          "actor": "urn:vate:demo:runtime-a",
+          "authority_ref": "mandate",
+          "interpretation_ref": "interp",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "60dc278090c2a326ab4a05b7fc1ee1f77c401776c5c7acc906e7107f74cc7de24b68f0e0cb01791c65836d0d8fc013aae2f87bb64a3da153da05a07528f2cb08"
+          }
+        }
+      ],
+      "call_statements": [
+        {
+          "kind": "call_statement",
+          "id": "not-executed-A1",
+          "t": 22,
+          "invocation": "attempt-64938c7712754dfb95c6fef264edbf5f",
+          "invocation_digest": "64884adb422642bb478836e82bfe0f9c3580681cc3dab3bf47e56fb8d40a547e",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "observed_by": "provider-local",
+          "disposition": "not_executed",
+          "effect_count": 0,
+          "proof": {
+            "kid": "provider-local",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "69c05f9eac7a77e604089716331701fa886cf9faac6d980222609067af488e89f77715570edd6a42166d0dcea23b647ac9149a18b5b91a1dda8629b5657ae206"
+          }
+        }
+      ],
+      "effects": []
+    },
+    "P3": {
+      "amep_version": "0.3",
+      "mandates": [
+        {
+          "kind": "mandate",
+          "id": "mandate",
+          "principal": "urn:vate:demo:local-owner",
+          "claims": {
+            "actions": [
+              "demo.create_file_set"
+            ],
+            "resources": [
+              "store:handoff/*"
+            ],
+            "ceiling": "write_local",
+            "exp": 100
+          },
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "95ab36a0fd9613111d579e33e15c51f9f3c6f3f26b4392ae335ed9fcd9d681b3d96bde669c762264de76b034607ae8d68b289cbaf318c4268cdd3af1f55a6100"
+          }
+        }
+      ],
+      "delegations": [],
+      "interpretations": [
+        {
+          "kind": "interpretation",
+          "id": "interp",
+          "source": "curated",
+          "adapter": "vate-demo-file-set",
+          "version": "v1",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "9ba00792308cd97b41d091dda869235f336f83173af6aea42c31b1a0bca4e21ddc4dc5cd16d2cd466f21438388f4f92cd39b775a7ee7b3887174252987531301"
+          }
+        }
+      ],
+      "approvals": [
+        {
+          "kind": "approval",
+          "id": "ap-1",
+          "effect_digests": [
+            "fc2fc730cd19328dfc9751c13d51fe7ec171f53627d072f6757a23bc14986c8b",
+            "aa51a70d0b82f4f03896c68c018cdfaccffe3fa6916a6b1df50c35f2a69c44d5"
+          ],
+          "presence": "host_ui",
+          "expiry": 90,
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "c91e7a043925c12a8e832b18b3ac5b57ae5a5d964c36a02bf58c1ea382fda5a5d50ebb7547e119dd1a7267ef9abd0434e06c84dc3b40be6f8f6f0164a4811a05"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "kind": "invocation",
+          "id": "attempt-83776c6fb4d0445a87c6e97f07bb3106",
+          "t": 11,
+          "approval_ref": "ap-1",
+          "declared": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+          },
+          "operation": "operation-one",
+          "actor": "urn:vate:demo:runtime-a",
+          "authority_ref": "mandate",
+          "interpretation_ref": "interp",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "60dc278090c2a326ab4a05b7fc1ee1f77c401776c5c7acc906e7107f74cc7de24b68f0e0cb01791c65836d0d8fc013aae2f87bb64a3da153da05a07528f2cb08"
+          }
+        }
+      ],
+      "call_statements": [
+        {
+          "kind": "call_statement",
+          "id": "not-executed-A2",
+          "t": 23,
+          "invocation": "attempt-83776c6fb4d0445a87c6e97f07bb3106",
+          "invocation_digest": "ff68441adb0805983ae34c1c1f17617cbbba6ca4c5be13fe8284d925537d227f",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "observed_by": "provider-local",
+          "disposition": "not_executed",
+          "effect_count": 0,
+          "proof": {
+            "kid": "provider-local",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "d61a707d5132272c44ca7293aa68bc24f95f2d66ac9d4155877a176c392fe9f1e0021adcbadcc12cc73e3416b00a739762e81d98dafd00c96ba5f5634abff60c"
+          }
+        }
+      ],
+      "effects": []
+    },
+    "P4": {
+      "amep_version": "0.3",
+      "mandates": [
+        {
+          "kind": "mandate",
+          "id": "mandate",
+          "principal": "urn:vate:demo:local-owner",
+          "claims": {
+            "actions": [
+              "demo.create_file_set"
+            ],
+            "resources": [
+              "store:handoff/*"
+            ],
+            "ceiling": "write_local",
+            "exp": 100
+          },
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "95ab36a0fd9613111d579e33e15c51f9f3c6f3f26b4392ae335ed9fcd9d681b3d96bde669c762264de76b034607ae8d68b289cbaf318c4268cdd3af1f55a6100"
+          }
+        }
+      ],
+      "delegations": [],
+      "interpretations": [
+        {
+          "kind": "interpretation",
+          "id": "interp",
+          "source": "curated",
+          "adapter": "vate-demo-file-set",
+          "version": "v1",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "9ba00792308cd97b41d091dda869235f336f83173af6aea42c31b1a0bca4e21ddc4dc5cd16d2cd466f21438388f4f92cd39b775a7ee7b3887174252987531301"
+          }
+        }
+      ],
+      "approvals": [
+        {
+          "kind": "approval",
+          "id": "ap-1",
+          "effect_digests": [
+            "fc2fc730cd19328dfc9751c13d51fe7ec171f53627d072f6757a23bc14986c8b",
+            "aa51a70d0b82f4f03896c68c018cdfaccffe3fa6916a6b1df50c35f2a69c44d5"
+          ],
+          "presence": "host_ui",
+          "expiry": 90,
+          "proof": {
+            "kid": "owner",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "c91e7a043925c12a8e832b18b3ac5b57ae5a5d964c36a02bf58c1ea382fda5a5d50ebb7547e119dd1a7267ef9abd0434e06c84dc3b40be6f8f6f0164a4811a05"
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "kind": "invocation",
+          "id": "attempt-fe88a83f228d486599b852ac2e3eaddb",
+          "t": 30,
+          "approval_ref": "ap-1",
+          "declared": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134"
+          },
+          "operation": "operation-one",
+          "actor": "urn:vate:demo:runtime-a",
+          "authority_ref": "mandate",
+          "interpretation_ref": "interp",
+          "args_digest": "9260cf90f7942e2420762c8d05dee5b2aa1670ec6a4055758f61fa4bf637a8ce",
+          "proof": {
+            "kid": "runtime-a",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "c4aec3247479c2265939420ac63576130bc9e2a7260f852bb8a521df8fda842ee6b69d1fd345bb75d1a4d89214200a4750c28b87375dacd56d681c91e9483902"
+          }
+        }
+      ],
+      "call_statements": [],
+      "effects": [
+        {
+          "kind": "effect",
+          "id": "eff-A3-0",
+          "invocation": "attempt-fe88a83f228d486599b852ac2e3eaddb",
+          "invocation_digest": "6a1b7aa81f0b58f08b40c157bb8d682f7a582f4955112052340489a3b0946fa3",
+          "observed_by": "provider-local",
+          "assurance": "L1",
+          "executed": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134",
+            "t": 40,
+            "released": [],
+            "x-file": {
+              "name": "first.txt",
+              "sha256": "c6d0b56bb7dcde279c493625746cf72dd968d0b68b38724658dac44479f36d84",
+              "size": 19
+            }
+          },
+          "proof": {
+            "kid": "provider-local",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "c9ac67b9d3dc14867eb303044ee580db7581d4f9cc4ca848ada360e591ddc5bbbd1169ebc96f8272ddda60b90fdd008bbceeda5018931b546b9f4dfc1484ca0c"
+          }
+        },
+        {
+          "kind": "effect",
+          "id": "eff-A3-1",
+          "invocation": "attempt-fe88a83f228d486599b852ac2e3eaddb",
+          "invocation_digest": "6a1b7aa81f0b58f08b40c157bb8d682f7a582f4955112052340489a3b0946fa3",
+          "observed_by": "provider-local",
+          "assurance": "L1",
+          "executed": {
+            "action": "demo.create_file_set",
+            "effect": "write_local",
+            "resource": "store:handoff/resource-0cc1f53edea44708a966f5c2e9a4c134",
+            "t": 40,
+            "released": [],
+            "x-file": {
+              "name": "second.txt",
+              "sha256": "d1844cecf2c9f8e459d882b6be79bbd1ba9e95ce649e140609c9ebf3ac0f0b32",
+              "size": 20
+            }
+          },
+          "proof": {
+            "kid": "provider-local",
+            "alg": "Ed25519",
+            "v": 2,
+            "sig": "2a5f0396c7015eeb2a93859ab8a5dc86d2e9d479c2fa6a90b5f392fe58daf772687cff6d4d408d0f5830d84ae1b3fe4fd66a39bf8c90623258170573a3459208"
+          }
+        }
+      ]
+    }
+  },
+  "histories": {
+    "H1": [
+      "P1",
+      "P4"
+    ],
+    "H2": [
+      "P2",
+      "P3",
+      "P4"
+    ],
+    "H3": [
+      "P2",
+      "P4",
+      "P3",
+      "P4"
+    ]
+  }
+}
