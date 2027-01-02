@@ -40,6 +40,12 @@ A review boundary for that future work is now documented in
 `docs/profiles/vate-proof-profile-jose-jcs-v0.2.md`; it does not change the
 current dependency-free fixture claim.
 
+The [recipient proof verifier](../reference/recipient-assessment/WORKFLOW-CONTRACT.md#detached-proofs-and-issuer-grants)
+checks ES256 and ML-DSA-65 over a restricted JCS input domain. It relies
+on receiver-provided keys, grants and cutover times. Signed issuance time
+alone cannot rule out backdating. A deployment needs a trusted source of
+time, key binding and status appropriate to its policy.
+
 ### 2. Pairwise Presentation Guidance Is Still Early
 
 The draft prefers pairwise presentation where practical, but it does not yet freeze:
@@ -345,6 +351,14 @@ runtime identity and the selected OpenSSL executable's path and digest
 when enabled. A job prepared without OpenSSL cannot resume with it
 enabled. The application prepares a new job and retains the earlier report.
 
+[Workflow v2](../reference/recipient-assessment/COMPARISON.md) combines
+signed receipts, required records, attenuation, reported effects and a
+predecessor slot observation. The Python and TypeScript readers share a
+maintainer. The full ledger comparison shares Python rules as well.
+Independent evidence is still needed for each intake route, the actual
+external effect and the completeness of the saved history. Detecting
+wholesale archive replacement requires a separately retained reference.
+
 The separate [Recipient Signature and Issuer Authority
 Example](../reference/recipient-signature-authority/README.md) verifies detached
 P-256 / SHA-256 signatures through OpenSSL and evaluates receiver-selected
@@ -485,15 +499,17 @@ The v0.3 package also documents extension-field handling and includes a
 corpus-bound byte-level A2A signed Agent Card fixture, but still does not verify
 production cryptographic signatures.
 
-The Recipient Assessment API also reports signature and issuer-authority
-checks as unsupported. Connecting an external verifier still requires a
-profile to identify trusted keys or trust anchors and establish the signer's
-authority for the action being reviewed. Signature validity, issuer authority
-and receipt linkage are distinct judgments.
+In the Recipient Assessment API, `receipt_pair` and `s3_observation` report
+`signatures_and_issuer_authority` as unsupported. Under API v2,
+[`unified_workflow`](../reference/recipient-assessment/WORKFLOW-CONTRACT.md#detached-proofs-and-issuer-grants)
+verifies detached JCS receipt signatures using only caller-supplied keys
+and evaluates issuer authority under the supplied grants and algorithm
+cutover times. Trust-anchor discovery and verification of external proofs
+over report bundles remain open.
 
 Remaining work includes:
 
-- implementing real proof verification for detached JWS, signed git tags, or
+- verifying report-bundle proofs carried by detached JWS, signed git tags or
   Sigstore bundles
 - publishing real implementation reports under implementer-controlled origins
 - deciding whether future profiles require a specific proof format

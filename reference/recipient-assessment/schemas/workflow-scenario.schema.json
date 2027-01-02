@@ -1,0 +1,3040 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:recipient-workflow:v2:scenario",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "receiver_id",
+    "objects",
+    "deliveries",
+    "prior_saved_reports",
+    "current_revision"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "vate-recipient-workflow-v2"
+    },
+    "receiver_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "objects": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-f0-9]{64}(?![\\s\\S])": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "deliveries": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/delivery"
+      }
+    },
+    "prior_saved_reports": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 63,
+      "items": {
+        "$ref": "#/$defs/assessment"
+      }
+    },
+    "current_revision": {
+      "$ref": "#/$defs/strictSelection"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "current_revision": {
+            "properties": {
+              "revision": {
+                "const": 1
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "prior_saved_reports": {
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "prior_saved_reports": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}(?![\\s\\S])"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "historical_integrity_failed",
+        "handoff_or_lineage_unsatisfied",
+        "receipt_or_effect_mismatch",
+        "signature_or_authority_unsatisfied",
+        "missing_or_ambiguous_records",
+        "awaiting_records",
+        "all_selected_checks_satisfied"
+      ]
+    },
+    "instant": {
+      "type": "string",
+      "pattern": "^([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])(?:\\.([0-9]{1,6}))?([Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])(?![\\s\\S])",
+      "format": "date-time"
+    },
+    "profileHash": {
+      "type": "string",
+      "pattern": "^sha-256:[a-f0-9]{64}(?![\\s\\S])"
+    },
+    "recordKind": {
+      "type": "string",
+      "enum": [
+        "admission",
+        "post_execution"
+      ]
+    },
+    "verificationKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key_sha256",
+        "alg",
+        "spki_der_base64"
+      ],
+      "properties": {
+        "key_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "alg": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ML-DSA-65"
+          ]
+        },
+        "spki_der_base64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}(?![\\s\\S])"
+        },
+        "jwk_akp_pub": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{2603}(?![\\s\\S])"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "alg": {
+                "const": "ES256"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "spki_der_base64": {
+                "minLength": 124,
+                "maxLength": 124
+              }
+            },
+            "not": {
+              "required": [
+                "jwk_akp_pub"
+              ]
+            }
+          },
+          "else": {
+            "properties": {
+              "spki_der_base64": {
+                "minLength": 2632,
+                "maxLength": 2632
+              }
+            }
+          }
+        }
+      ]
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id",
+        "issuer_id",
+        "role",
+        "record_kind",
+        "key_sha256",
+        "allowed_algorithms",
+        "operation_ids",
+        "valid_from",
+        "valid_until"
+      ],
+      "properties": {
+        "grant_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "issuer_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "role": {
+          "$ref": "#/$defs/identifier"
+        },
+        "record_kind": {
+          "$ref": "#/$defs/recordKind"
+        },
+        "key_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "allowed_algorithms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "ES256",
+              "ML-DSA-65"
+            ]
+          }
+        },
+        "operation_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          },
+          "uniqueItems": true
+        },
+        "valid_from": {
+          "$ref": "#/$defs/instant"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/instant"
+        }
+      }
+    },
+    "authorityPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "verification_keys",
+        "grants",
+        "algorithm_cutover"
+      ],
+      "properties": {
+        "policy_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "verification_keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/verificationKey"
+          },
+          "uniqueItems": true
+        },
+        "grants": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/grant"
+          },
+          "uniqueItems": true
+        },
+        "algorithm_cutover": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "admission_pq_required_from",
+            "post_execution_pq_required_from"
+          ],
+          "properties": {
+            "admission_pq_required_from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/instant"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "post_execution_pq_required_from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/instant"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operator_id",
+        "effective_expires_at",
+        "persisted_clock_high",
+        "slot_state",
+        "clock_write_committed",
+        "explicit_generation_excluded",
+        "all_intake_routes_closed_or_governed",
+        "unmanaged_external_route_possible"
+      ],
+      "properties": {
+        "operator_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "effective_expires_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "persisted_clock_high": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slot_state": {
+          "type": "string",
+          "enum": [
+            "unclaimed",
+            "claimed_in_progress",
+            "completed_executed",
+            "outcome_unknown"
+          ]
+        },
+        "clock_write_committed": {
+          "type": "boolean"
+        },
+        "explicit_generation_excluded": {
+          "type": "boolean"
+        },
+        "all_intake_routes_closed_or_governed": {
+          "type": "boolean"
+        },
+        "unmanaged_external_route_possible": {
+          "type": "boolean"
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transaction_id",
+        "runtime",
+        "action",
+        "original_request_hash"
+      ],
+      "properties": {
+        "transaction_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "runtime": {
+          "$ref": "#/$defs/identifier"
+        },
+        "action": {
+          "$ref": "#/$defs/identifier"
+        },
+        "original_request_hash": {
+          "$ref": "#/$defs/profileHash"
+        },
+        "caller_accepted_effective_request_hash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/profileHash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_admission_outcome": {
+          "type": "string",
+          "enum": [
+            "executable",
+            "hold_for_new_permit"
+          ]
+        },
+        "reauthorization_lineage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "held_operation_id",
+            "fresh_permit_digest"
+          ],
+          "properties": {
+            "held_operation_id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "fresh_permit_digest": {
+              "$ref": "#/$defs/digest"
+            }
+          }
+        },
+        "handoff_predecessor": {
+          "$ref": "#/$defs/handoff"
+        },
+        "expected_effect_rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "required_state_transitions"
+          ],
+          "properties": {
+            "required_state_transitions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "target",
+                  "before",
+                  "after"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "before": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "after": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirement_id",
+        "operation_id",
+        "record_kind",
+        "expected_context",
+        "obligation"
+      ],
+      "properties": {
+        "requirement_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "record_kind": {
+          "$ref": "#/$defs/recordKind"
+        },
+        "expected_context": {
+          "$ref": "#/$defs/context"
+        },
+        "obligation": {
+          "type": "string",
+          "enum": [
+            "required",
+            "waived_by_receiver",
+            "undetermined"
+          ]
+        },
+        "waiver_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "due_at": {
+          "$ref": "#/$defs/instant"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "obligation": {
+                "const": "required"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "due_at"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "obligation": {
+                "const": "waived_by_receiver"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "waiver_digest"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "waiver_digest"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "review_set_id",
+        "namespace",
+        "evaluator_profile",
+        "assessment_cutoff",
+        "evaluation_time",
+        "included_delivery_count",
+        "inventory_state",
+        "verifier_capabilities",
+        "previous_report_sha256",
+        "requirements",
+        "authority_policy"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "review_set_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "namespace": {
+          "$ref": "#/$defs/identifier"
+        },
+        "evaluator_profile": {
+          "type": "string",
+          "enum": [
+            "vate-recipient-workflow-eval-v1",
+            "vate-recipient-workflow-eval-v2"
+          ]
+        },
+        "assessment_cutoff": {
+          "$ref": "#/$defs/instant"
+        },
+        "evaluation_time": {
+          "$ref": "#/$defs/instant"
+        },
+        "included_delivery_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "inventory_state": {
+          "type": "string",
+          "enum": [
+            "closed",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "verifier_capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled_algorithms"
+          ],
+          "properties": {
+            "enabled_algorithms": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 2,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ES256",
+                  "ML-DSA-65"
+                ]
+              },
+              "uniqueItems": true
+            }
+          }
+        },
+        "previous_report_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision_basis_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requirements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/requirement"
+          },
+          "uniqueItems": true
+        },
+        "authority_policy": {
+          "$ref": "#/$defs/authorityPolicy"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "revision": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "revision_basis_digest"
+            ],
+            "properties": {
+              "revision_basis_digest": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "strictSelection": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/selection"
+        },
+        {
+          "required": [
+            "revision_basis_digest"
+          ]
+        },
+        {
+          "if": {
+            "properties": {
+              "revision": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "previous_report_sha256": {
+                "const": null
+              },
+              "revision_basis_digest": {
+                "const": null
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "previous_report_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "revision_basis_digest": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "claimed_alg",
+        "key_sha256",
+        "source_sha256",
+        "proof_sha256",
+        "canonical_sha256",
+        "signing_input_sha256",
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "profile": {
+          "const": "vate-jcs-detached-proof-v2"
+        },
+        "claimed_alg": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[ -~]+(?![\\s\\S])"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proof_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canonical_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signing_input_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "invalid",
+            "not_assessed"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "MISSING_RECEIPT",
+            "INVALID_BYTES",
+            "INPUT_TOO_LARGE",
+            "MISSING_PROOF",
+            "INVALID_DETACHED_JWS",
+            "UNSUPPORTED_PROTECTED_HEADER",
+            "ALG_NONE_FORBIDDEN",
+            "UNSUPPORTED_ALGORITHM",
+            "RECEIPT_TYPE_MISMATCH",
+            "UNKNOWN_KEY",
+            "KEY_ALGORITHM_MISMATCH",
+            "JCS_INVALID_JSON",
+            "JCS_EXCEEDS_MAX_DEPTH",
+            "JCS_UNSAFE_NUMBER",
+            "SIGNATURE_VERIFIED",
+            "SIGNATURE_MISMATCH"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "const": "SIGNATURE_VERIFIED"
+              },
+              "claimed_alg": {
+                "type": "string",
+                "enum": [
+                  "ES256",
+                  "ML-DSA-65"
+                ]
+              },
+              "key_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "canonical_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "source_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "proof_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "signing_input_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "properties": {
+                "reason": {
+                  "const": "SIGNATURE_VERIFIED"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_assessed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "MISSING_RECEIPT",
+                  "MISSING_PROOF",
+                  "UNSUPPORTED_PROTECTED_HEADER",
+                  "UNSUPPORTED_ALGORITHM",
+                  "UNKNOWN_KEY"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "invalid"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "INVALID_BYTES",
+                  "INPUT_TOO_LARGE",
+                  "INVALID_DETACHED_JWS",
+                  "ALG_NONE_FORBIDDEN",
+                  "RECEIPT_TYPE_MISMATCH",
+                  "KEY_ALGORITHM_MISMATCH",
+                  "JCS_INVALID_JSON",
+                  "JCS_EXCEEDS_MAX_DEPTH",
+                  "JCS_UNSAFE_NUMBER",
+                  "SIGNATURE_MISMATCH"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "MISSING_RECEIPT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "claimed_alg": {
+                "const": null
+              },
+              "key_sha256": {
+                "const": null
+              },
+              "source_sha256": {
+                "const": null
+              },
+              "proof_sha256": {
+                "const": null
+              },
+              "canonical_sha256": {
+                "const": null
+              },
+              "signing_input_sha256": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "MISSING_PROOF"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "claimed_alg": {
+                "const": null
+              },
+              "key_sha256": {
+                "const": null
+              },
+              "source_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "proof_sha256": {
+                "const": null
+              },
+              "canonical_sha256": {
+                "const": null
+              },
+              "signing_input_sha256": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "UNSUPPORTED_ALGORITHM"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "claimed_alg": {
+                "type": "string"
+              },
+              "key_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "source_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "proof_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "canonical_sha256": {
+                "const": null
+              },
+              "signing_input_sha256": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "authorized_under_policy",
+            "denied",
+            "not_assessed"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "AUTHORIZED_GRANT",
+            "ALG_NOT_ALLOWED",
+            "NO_MATCHING_GRANT",
+            "SIGNATURE_NOT_VERIFIED"
+          ]
+        },
+        "grant_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "authorized_under_policy"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "grant_id"
+            ],
+            "properties": {
+              "reason": {
+                "const": "AUTHORIZED_GRANT"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "grant_id"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "denied"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "NO_MATCHING_GRANT",
+                  "ALG_NOT_ALLOWED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_assessed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "const": "SIGNATURE_NOT_VERIFIED"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirement_id",
+        "event_id",
+        "record_coverage",
+        "timeliness",
+        "coverage_reason",
+        "signature",
+        "issuer_authority",
+        "receipt_linkage",
+        "linkage_reason",
+        "primary_reason"
+      ],
+      "properties": {
+        "requirement_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record_coverage": {
+          "type": "string",
+          "enum": [
+            "present",
+            "pending",
+            "missing",
+            "unresolved",
+            "waived_by_receiver"
+          ]
+        },
+        "timeliness": {
+          "type": "string",
+          "enum": [
+            "on_time",
+            "late",
+            "pending",
+            "missing",
+            "not_applicable",
+            "not_assessed"
+          ]
+        },
+        "coverage_reason": {
+          "type": "string",
+          "enum": [
+            "RECEIVER_WAIVER",
+            "OBLIGATION_UNDETERMINED",
+            "AMBIGUOUS_CANDIDATES",
+            "UNKNOWN_ARRIVAL_TIME",
+            "INVENTORY_NOT_CLOSED",
+            "RECORD_PRESENT",
+            "DUE_TIME_NOT_PASSED",
+            "REQUIRED_RECORD_MISSING"
+          ]
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
+        },
+        "issuer_authority": {
+          "$ref": "#/$defs/authority"
+        },
+        "receipt_linkage": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "mismatch",
+            "not_assessed"
+          ]
+        },
+        "linkage_reason": {
+          "type": "string",
+          "enum": [
+            "LINKAGE_MATCHED",
+            "ADMISSION_HELD_FOR_NEW_PERMIT",
+            "NO_SELECTED_RECORD",
+            "MISSING_ADMISSION_FOR_LINKAGE",
+            "UNVERIFIED_ADMISSION_FOR_LINKAGE",
+            "PREDECESSOR_ALREADY_ACCEPTED",
+            "UNSAFE_PREDECESSOR_HANDOFF",
+            "INVALID_REAUTHORIZATION_LINEAGE",
+            "TRANSACTION_ID_MISMATCH",
+            "RUNTIME_MISMATCH",
+            "ACTION_MISMATCH",
+            "ORIGINAL_REQUEST_HASH_MISMATCH",
+            "ADMISSION_DENIED",
+            "ADMISSION_OUTCOME_MISMATCH",
+            "CALLER_ACCEPTANCE_MISSING",
+            "POST_EXEC_ADMISSION_DENIED",
+            "POST_EXEC_ADMISSION_ID_MISMATCH",
+            "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+            "POST_EXEC_ADMISSION_DECISION_MISMATCH",
+            "POST_EXEC_TRANSACTION_MISMATCH",
+            "POST_EXEC_RUNTIME_MISMATCH",
+            "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+            "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+            "POST_EXEC_ADMISSION_EXPIRED",
+            "POST_EXEC_POLICY_VIOLATIONS",
+            "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED",
+            "POST_EXEC_DERIVED_EFFECT_UNSATISFIED"
+          ]
+        },
+        "primary_reason": {
+          "$ref": "#/$defs/primaryReason"
+        }
+      },
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "waived_by_receiver"
+                },
+                "coverage_reason": {
+                  "const": "RECEIVER_WAIVER"
+                },
+                "event_id": {
+                  "const": null
+                },
+                "timeliness": {
+                  "const": "not_applicable"
+                },
+                "linkage_reason": {
+                  "const": "NO_SELECTED_RECORD"
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "present"
+                },
+                "coverage_reason": {
+                  "const": "RECORD_PRESENT"
+                },
+                "event_id": {
+                  "$ref": "#/$defs/identifier"
+                },
+                "timeliness": {
+                  "enum": [
+                    "on_time",
+                    "late"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "pending"
+                },
+                "coverage_reason": {
+                  "const": "DUE_TIME_NOT_PASSED"
+                },
+                "event_id": {
+                  "const": null
+                },
+                "timeliness": {
+                  "const": "pending"
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "missing"
+                },
+                "coverage_reason": {
+                  "const": "REQUIRED_RECORD_MISSING"
+                },
+                "event_id": {
+                  "const": null
+                },
+                "timeliness": {
+                  "const": "missing"
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "unresolved"
+                },
+                "coverage_reason": {
+                  "enum": [
+                    "AMBIGUOUS_CANDIDATES",
+                    "UNKNOWN_ARRIVAL_TIME"
+                  ]
+                },
+                "event_id": {
+                  "const": null
+                },
+                "timeliness": {
+                  "const": "not_assessed"
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "unresolved"
+                },
+                "coverage_reason": {
+                  "const": "OBLIGATION_UNDETERMINED"
+                },
+                "timeliness": {
+                  "const": "not_assessed"
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "unresolved"
+                },
+                "coverage_reason": {
+                  "const": "INVENTORY_NOT_CLOSED"
+                },
+                "timeliness": {
+                  "const": "not_assessed"
+                },
+                "event_id": {
+                  "const": null
+                }
+              }
+            },
+            {
+              "properties": {
+                "record_coverage": {
+                  "const": "unresolved"
+                },
+                "coverage_reason": {
+                  "const": "INVENTORY_NOT_CLOSED"
+                },
+                "timeliness": {
+                  "enum": [
+                    "on_time",
+                    "late"
+                  ]
+                },
+                "event_id": {
+                  "$ref": "#/$defs/identifier"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "properties": {
+              "event_id": {
+                "const": null
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "MISSING_RECEIPT"
+                  }
+                }
+              },
+              "linkage_reason": {
+                "enum": [
+                  "NO_SELECTED_RECORD",
+                  "PREDECESSOR_ALREADY_ACCEPTED",
+                  "UNSAFE_PREDECESSOR_HANDOFF"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "signature": {
+                "not": {
+                  "properties": {
+                    "reason": {
+                      "const": "MISSING_RECEIPT"
+                    }
+                  }
+                }
+              },
+              "linkage_reason": {
+                "not": {
+                  "const": "NO_SELECTED_RECORD"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "status": {
+                    "const": "verified"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "denied",
+                      "authorized_under_policy"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "status": {
+                    "const": "not_assessed"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "reason": {
+                    "const": "ALG_NOT_ALLOWED"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "status": {
+                    "const": "verified"
+                  },
+                  "claimed_alg": {
+                    "const": "ES256"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "properties": {
+                "receipt_linkage": {
+                  "const": "matched"
+                },
+                "linkage_reason": {
+                  "enum": [
+                    "LINKAGE_MATCHED",
+                    "ADMISSION_HELD_FOR_NEW_PERMIT"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "receipt_linkage": {
+                  "const": "not_assessed"
+                },
+                "linkage_reason": {
+                  "enum": [
+                    "NO_SELECTED_RECORD",
+                    "MISSING_ADMISSION_FOR_LINKAGE",
+                    "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "receipt_linkage": {
+                  "const": "mismatch"
+                },
+                "linkage_reason": {
+                  "enum": [
+                    "PREDECESSOR_ALREADY_ACCEPTED",
+                    "UNSAFE_PREDECESSOR_HANDOFF",
+                    "INVALID_REAUTHORIZATION_LINEAGE",
+                    "TRANSACTION_ID_MISMATCH",
+                    "RUNTIME_MISMATCH",
+                    "ACTION_MISMATCH",
+                    "ORIGINAL_REQUEST_HASH_MISMATCH",
+                    "ADMISSION_DENIED",
+                    "ADMISSION_OUTCOME_MISMATCH",
+                    "CALLER_ACCEPTANCE_MISSING",
+                    "POST_EXEC_ADMISSION_DENIED",
+                    "POST_EXEC_ADMISSION_ID_MISMATCH",
+                    "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+                    "POST_EXEC_ADMISSION_DECISION_MISMATCH",
+                    "POST_EXEC_TRANSACTION_MISMATCH",
+                    "POST_EXEC_RUNTIME_MISMATCH",
+                    "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+                    "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+                    "POST_EXEC_ADMISSION_EXPIRED",
+                    "POST_EXEC_POLICY_VIOLATIONS",
+                    "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED",
+                    "POST_EXEC_DERIVED_EFFECT_UNSATISFIED"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "LINKAGE_MATCHED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "LINKAGE_MATCHED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ADMISSION_HELD_FOR_NEW_PERMIT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "ADMISSION_HELD_FOR_NEW_PERMIT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "MISSING_ADMISSION_FOR_LINKAGE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "MISSING_ADMISSION_FOR_LINKAGE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "PREDECESSOR_ALREADY_ACCEPTED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "PREDECESSOR_ALREADY_ACCEPTED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "UNSAFE_PREDECESSOR_HANDOFF"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "UNSAFE_PREDECESSOR_HANDOFF"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "INVALID_REAUTHORIZATION_LINEAGE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "INVALID_REAUTHORIZATION_LINEAGE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "TRANSACTION_ID_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "TRANSACTION_ID_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "RUNTIME_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "RUNTIME_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ACTION_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "ACTION_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ORIGINAL_REQUEST_HASH_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "ORIGINAL_REQUEST_HASH_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ADMISSION_DENIED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "ADMISSION_DENIED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ADMISSION_OUTCOME_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "ADMISSION_OUTCOME_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "CALLER_ACCEPTANCE_MISSING"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "CALLER_ACCEPTANCE_MISSING"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_ADMISSION_DENIED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_ADMISSION_DENIED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_ADMISSION_ID_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_ADMISSION_ID_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_ADMISSION_DIGEST_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_ADMISSION_DIGEST_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_ADMISSION_DECISION_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_ADMISSION_DECISION_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_TRANSACTION_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_TRANSACTION_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_RUNTIME_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_RUNTIME_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_OUTSIDE_ADMISSION_WINDOW"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_OUTSIDE_ADMISSION_WINDOW"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_ADMISSION_EXPIRED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_ADMISSION_EXPIRED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_POLICY_VIOLATIONS"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_POLICY_VIOLATIONS"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "POST_EXEC_DERIVED_EFFECT_UNSATISFIED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "linkage_reason": {
+                "const": "POST_EXEC_DERIVED_EFFECT_UNSATISFIED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "MISSING_PROOF"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "MISSING_PROOF"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "UNSUPPORTED_PROTECTED_HEADER"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "UNSUPPORTED_PROTECTED_HEADER"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "UNSUPPORTED_ALGORITHM"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "UNSUPPORTED_ALGORITHM"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "UNKNOWN_KEY"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "UNKNOWN_KEY"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "INVALID_BYTES"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "INVALID_BYTES"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "INPUT_TOO_LARGE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "INPUT_TOO_LARGE"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "INVALID_DETACHED_JWS"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "INVALID_DETACHED_JWS"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ALG_NONE_FORBIDDEN"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "ALG_NONE_FORBIDDEN"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "RECEIPT_TYPE_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "RECEIPT_TYPE_MISMATCH"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "KEY_ALGORITHM_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "KEY_ALGORITHM_MISMATCH"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "JCS_INVALID_JSON"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "JCS_INVALID_JSON"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "JCS_EXCEEDS_MAX_DEPTH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "JCS_EXCEEDS_MAX_DEPTH"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "JCS_UNSAFE_NUMBER"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "JCS_UNSAFE_NUMBER"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "SIGNATURE_MISMATCH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "signature": {
+                "properties": {
+                  "reason": {
+                    "const": "SIGNATURE_MISMATCH"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "ALG_NOT_ALLOWED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "reason": {
+                    "const": "ALG_NOT_ALLOWED"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "NO_MATCHING_GRANT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "issuer_authority": {
+                "properties": {
+                  "reason": {
+                    "const": "NO_MATCHING_GRANT"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "RECEIVER_WAIVER"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "RECEIVER_WAIVER"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "OBLIGATION_UNDETERMINED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "OBLIGATION_UNDETERMINED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "AMBIGUOUS_CANDIDATES"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "AMBIGUOUS_CANDIDATES"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "UNKNOWN_ARRIVAL_TIME"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "UNKNOWN_ARRIVAL_TIME"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "INVENTORY_NOT_CLOSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "INVENTORY_NOT_CLOSED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "DUE_TIME_NOT_PASSED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "DUE_TIME_NOT_PASSED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "primary_reason": {
+                "const": "REQUIRED_RECORD_MISSING"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage_reason": {
+                "const": "REQUIRED_RECORD_MISSING"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "receipt_linkage": {
+                    "const": "mismatch"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "linkage_reason": {
+                    "const": "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "primary_reason": {
+                "enum": [
+                  "PREDECESSOR_ALREADY_ACCEPTED",
+                  "UNSAFE_PREDECESSOR_HANDOFF",
+                  "INVALID_REAUTHORIZATION_LINEAGE",
+                  "TRANSACTION_ID_MISMATCH",
+                  "RUNTIME_MISMATCH",
+                  "ACTION_MISMATCH",
+                  "ORIGINAL_REQUEST_HASH_MISMATCH",
+                  "ADMISSION_DENIED",
+                  "ADMISSION_OUTCOME_MISMATCH",
+                  "CALLER_ACCEPTANCE_MISSING",
+                  "POST_EXEC_ADMISSION_DENIED",
+                  "POST_EXEC_ADMISSION_ID_MISMATCH",
+                  "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+                  "POST_EXEC_ADMISSION_DECISION_MISMATCH",
+                  "POST_EXEC_TRANSACTION_MISMATCH",
+                  "POST_EXEC_RUNTIME_MISMATCH",
+                  "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+                  "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+                  "POST_EXEC_ADMISSION_EXPIRED",
+                  "POST_EXEC_POLICY_VIOLATIONS",
+                  "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED",
+                  "POST_EXEC_DERIVED_EFFECT_UNSATISFIED",
+                  "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+                ]
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "event_id": {
+                  "$ref": "#/$defs/identifier"
+                },
+                "signature": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "invalid",
+                        "not_assessed"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "primary_reason": {
+                  "enum": [
+                    "MISSING_PROOF",
+                    "UNSUPPORTED_PROTECTED_HEADER",
+                    "UNSUPPORTED_ALGORITHM",
+                    "UNKNOWN_KEY",
+                    "INVALID_BYTES",
+                    "INPUT_TOO_LARGE",
+                    "INVALID_DETACHED_JWS",
+                    "ALG_NONE_FORBIDDEN",
+                    "RECEIPT_TYPE_MISMATCH",
+                    "KEY_ALGORITHM_MISMATCH",
+                    "JCS_INVALID_JSON",
+                    "JCS_EXCEEDS_MAX_DEPTH",
+                    "JCS_UNSAFE_NUMBER",
+                    "SIGNATURE_MISMATCH"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "issuer_authority": {
+                    "properties": {
+                      "status": {
+                        "const": "denied"
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "primary_reason": {
+                    "enum": [
+                      "ALG_NOT_ALLOWED",
+                      "NO_MATCHING_GRANT"
+                    ]
+                  }
+                }
+              },
+              "else": {
+                "if": {
+                  "properties": {
+                    "linkage_reason": {
+                      "const": "MISSING_ADMISSION_FOR_LINKAGE"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "primary_reason": {
+                      "const": "MISSING_ADMISSION_FOR_LINKAGE"
+                    }
+                  }
+                },
+                "else": {
+                  "if": {
+                    "properties": {
+                      "timeliness": {
+                        "const": "late"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "primary_reason": {
+                        "const": "RECORD_LATE"
+                      }
+                    }
+                  },
+                  "else": {
+                    "if": {
+                      "not": {
+                        "properties": {
+                          "record_coverage": {
+                            "const": "present"
+                          }
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "primary_reason": {
+                          "enum": [
+                            "RECEIVER_WAIVER",
+                            "OBLIGATION_UNDETERMINED",
+                            "AMBIGUOUS_CANDIDATES",
+                            "UNKNOWN_ARRIVAL_TIME",
+                            "INVENTORY_NOT_CLOSED",
+                            "DUE_TIME_NOT_PASSED",
+                            "REQUIRED_RECORD_MISSING"
+                          ]
+                        }
+                      }
+                    },
+                    "else": {
+                      "properties": {
+                        "primary_reason": {
+                          "enum": [
+                            "LINKAGE_MATCHED",
+                            "ADMISSION_HELD_FOR_NEW_PERMIT"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "entry_id",
+        "operation_id",
+        "received_at",
+        "record_kind",
+        "payload_sha256",
+        "proof_sha256"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "entry_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "received_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record_kind": {
+          "$ref": "#/$defs/recordKind"
+        },
+        "payload_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "proof_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "receiver_id",
+        "selection_snapshot",
+        "selection_sha256",
+        "delivery_prefix_sha256",
+        "inventory_sha256",
+        "archive_integrity",
+        "history_summary",
+        "requirements",
+        "review_disposition"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "vate-recipient-workflow-assessment-v2"
+        },
+        "receiver_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "selection_snapshot": {
+          "$ref": "#/$defs/selection"
+        },
+        "selection_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "delivery_prefix_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "inventory_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "archive_integrity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ok",
+            "reason"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "VERIFIED",
+                "PREVIOUS_REPORT_CHAIN_BROKEN",
+                "REVISION_BASIS_REQUIRED",
+                "REVISION_CUTOFF_REGRESSED",
+                "REVISION_EVALUATION_TIME_REGRESSED",
+                "REVISION_DELIVERY_COUNT_REGRESSED",
+                "REQUIREMENT_REMOVED",
+                "HISTORICAL_REPORT_TAMPERED"
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "ok": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "reason": {
+                    "const": "VERIFIED"
+                  }
+                }
+              },
+              "else": {
+                "not": {
+                  "properties": {
+                    "reason": {
+                      "const": "VERIFIED"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "history_summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "preserved_report_count",
+            "evaluator_changed_from_previous",
+            "policy_changed_from_previous",
+            "previous_disposition"
+          ],
+          "properties": {
+            "preserved_report_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63
+            },
+            "evaluator_changed_from_previous": {
+              "type": "boolean"
+            },
+            "policy_changed_from_previous": {
+              "type": "boolean"
+            },
+            "previous_disposition": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/disposition"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "preserved_report_count": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evaluator_changed_from_previous": {
+                "const": false
+              },
+              "policy_changed_from_previous": {
+                "const": false
+              },
+              "previous_disposition": {
+                "const": null
+              }
+            }
+          }
+        },
+        "requirements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/row"
+          }
+        },
+        "review_disposition": {
+          "$ref": "#/$defs/disposition"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "archive_integrity": {
+                "properties": {
+                  "ok": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "review_disposition": {
+                "const": "historical_integrity_failed"
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "requirements": {
+                  "contains": {
+                    "properties": {
+                      "linkage_reason": {
+                        "type": "string",
+                        "enum": [
+                          "PREDECESSOR_ALREADY_ACCEPTED",
+                          "UNSAFE_PREDECESSOR_HANDOFF",
+                          "INVALID_REAUTHORIZATION_LINEAGE"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "review_disposition": {
+                  "const": "handoff_or_lineage_unsatisfied"
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "requirements": {
+                    "contains": {
+                      "properties": {
+                        "receipt_linkage": {
+                          "const": "mismatch"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "review_disposition": {
+                    "const": "receipt_or_effect_mismatch"
+                  }
+                }
+              },
+              "else": {
+                "if": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "requirements": {
+                          "contains": {
+                            "properties": {
+                              "linkage_reason": {
+                                "const": "UNVERIFIED_ADMISSION_FOR_LINKAGE"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "requirements": {
+                          "contains": {
+                            "properties": {
+                              "event_id": {
+                                "$ref": "#/$defs/identifier"
+                              },
+                              "issuer_authority": {
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "not_assessed",
+                                      "denied"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "review_disposition": {
+                      "const": "signature_or_authority_unsatisfied"
+                    }
+                  }
+                },
+                "else": {
+                  "if": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "requirements": {
+                            "contains": {
+                              "properties": {
+                                "record_coverage": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing",
+                                    "unresolved"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "requirements": {
+                            "contains": {
+                              "properties": {
+                                "timeliness": {
+                                  "const": "late"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "requirements": {
+                            "contains": {
+                              "properties": {
+                                "linkage_reason": {
+                                  "const": "MISSING_ADMISSION_FOR_LINKAGE"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "review_disposition": {
+                        "const": "missing_or_ambiguous_records"
+                      }
+                    }
+                  },
+                  "else": {
+                    "if": {
+                      "properties": {
+                        "requirements": {
+                          "contains": {
+                            "properties": {
+                              "record_coverage": {
+                                "const": "pending"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "review_disposition": {
+                          "const": "awaiting_records"
+                        }
+                      }
+                    },
+                    "else": {
+                      "properties": {
+                        "review_disposition": {
+                          "const": "all_selected_checks_satisfied"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "archive_integrity": {
+                "properties": {
+                  "ok": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "selection_snapshot": {
+                "$ref": "#/$defs/strictSelection"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "primaryReason": {
+      "type": "string",
+      "enum": [
+        "LINKAGE_MATCHED",
+        "ADMISSION_HELD_FOR_NEW_PERMIT",
+        "MISSING_ADMISSION_FOR_LINKAGE",
+        "UNVERIFIED_ADMISSION_FOR_LINKAGE",
+        "PREDECESSOR_ALREADY_ACCEPTED",
+        "UNSAFE_PREDECESSOR_HANDOFF",
+        "INVALID_REAUTHORIZATION_LINEAGE",
+        "TRANSACTION_ID_MISMATCH",
+        "RUNTIME_MISMATCH",
+        "ACTION_MISMATCH",
+        "ORIGINAL_REQUEST_HASH_MISMATCH",
+        "ADMISSION_DENIED",
+        "ADMISSION_OUTCOME_MISMATCH",
+        "CALLER_ACCEPTANCE_MISSING",
+        "POST_EXEC_ADMISSION_DENIED",
+        "POST_EXEC_ADMISSION_ID_MISMATCH",
+        "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+        "POST_EXEC_ADMISSION_DECISION_MISMATCH",
+        "POST_EXEC_TRANSACTION_MISMATCH",
+        "POST_EXEC_RUNTIME_MISMATCH",
+        "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+        "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+        "POST_EXEC_ADMISSION_EXPIRED",
+        "POST_EXEC_POLICY_VIOLATIONS",
+        "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED",
+        "POST_EXEC_DERIVED_EFFECT_UNSATISFIED",
+        "MISSING_PROOF",
+        "UNSUPPORTED_PROTECTED_HEADER",
+        "UNSUPPORTED_ALGORITHM",
+        "UNKNOWN_KEY",
+        "INVALID_BYTES",
+        "INPUT_TOO_LARGE",
+        "INVALID_DETACHED_JWS",
+        "ALG_NONE_FORBIDDEN",
+        "RECEIPT_TYPE_MISMATCH",
+        "KEY_ALGORITHM_MISMATCH",
+        "JCS_INVALID_JSON",
+        "JCS_EXCEEDS_MAX_DEPTH",
+        "JCS_UNSAFE_NUMBER",
+        "SIGNATURE_MISMATCH",
+        "ALG_NOT_ALLOWED",
+        "NO_MATCHING_GRANT",
+        "RECORD_LATE",
+        "RECEIVER_WAIVER",
+        "OBLIGATION_UNDETERMINED",
+        "AMBIGUOUS_CANDIDATES",
+        "UNKNOWN_ARRIVAL_TIME",
+        "INVENTORY_NOT_CLOSED",
+        "DUE_TIME_NOT_PASSED",
+        "REQUIRED_RECORD_MISSING"
+      ]
+    }
+  }
+}

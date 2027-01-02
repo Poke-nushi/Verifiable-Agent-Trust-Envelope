@@ -4,6 +4,19 @@ This file records dated public changes to the discussion draft.
 
 ## Unreleased
 
+### Recipient workflow v2 and ML-DSA-65 detached proofs
+
+- Added `assess_workflow` and the `workflow` CLI command to the
+  [v2 Python API](reference/recipient-assessment/README.md#review-a-signed-workflow).
+  The [TypeScript helpers](packages/vate-core-ts/README.md#review-a-signed-workflow)
+  verify detached ES256 and ML-DSA-65 proofs, assess the same receipts and
+  replay each saved revision under its original policy.
+- `vate_recipient.py` now disables long-option prefix abbreviation
+  (`allow_abbrev=False`) for the main parser and all subcommands.
+- Added a [16-case comparison](reference/recipient-assessment/COMPARISON.md)
+  of dispositions, per-requirement reasons and complete report digests.
+  Two ledger projections compare dispositions under different inputs.
+
 ### A2A admission references
 
 - Added an [A2A v1.0 exchange](docs/a2a/README.md) in which a client
@@ -112,7 +125,7 @@ build is pinned to that build and will refuse to open with this one.
 The [validation instructions](reference/runtime-handoff-sample/VALIDATION.md)
 explain how to identify your copy. The updated package has
 `SOURCE-MANIFEST.json` SHA-256
-`d200658bde64d3548b3d7d57d11b1f94c0d2b84354f190f2d1794b98ed11d71e`.
+`1260f8dec679603ca1389e7f8942fe8d0a69053ac1f9aea1789d584e51c61f89`.
 On macOS with Python 3.14, the source inventory check, 118 tests across
 four suites, six synthetic histories and replay after moving the saved
 evidence passed for this package. The November 18 results below apply

@@ -17,7 +17,8 @@ The package covers the following operations.
 - sorted-key compact JSON bytes for the v0.3 fixture digest basis
 - SHA-256 digest descriptors using lowercase hexadecimal values
 - RFC 8785 JCS bytes and explicit external JSON digest assessment
-- one explicit local JCS / detached JWS ES256 signature profile
+- `vate-local-jcs-es256-detached-v1` and `vate-jcs-detached-proof-v2`
+- [signed recipient workflows](#review-a-signed-workflow) with per-revision replay
 - digest-bound artifact reference checks against caller-supplied bytes
 - schema-shaped SUT result entries for `schemas/sut-result.schema.json`
 - distinct `corpus-fixture-validation` and `generated-receipts` evidence fields
@@ -147,6 +148,57 @@ recovery of an open attempt from starting a new attempt. The reader assumes
 authenticated operator snapshots and a complete inventory. It runs offline.
 The [comparison](../../reference/unused-expiry-handoff/COMPARISON.md)
 includes the Python reader and two ledger policies.
+
+## Review a Signed Workflow
+
+Use `assessRecipientWorkflow` with the original UTF-8 bytes of a
+[scenario](../../reference/recipient-assessment/WORKFLOW-CONTRACT.md).
+The receiver selects the expected operations, keys, grants, algorithm
+cutoffs and earlier reports. A post-execution record needs its verified,
+authorized admission even if the receiver waived collection of that row.
+
+```typescript
+import { assessRecipientWorkflow, recipientWorkflowReportSha256 } from "@vate/reference-core";
+
+const review = assessRecipientWorkflow(scenarioBytes);
+console.log(review.review_disposition, review.archive_integrity);
+console.log(recipientWorkflowReportSha256(review));
+for (const row of review.requirements) {
+  console.log(row.requirement_id, row.primary_reason);
+}
+```
+
+The returned `RecipientWorkflowAssessment` corresponds to Python's
+`native_result`. The report digest uses the v0.3 fixture byte order.
+For a [cross-language comparison](../../reference/recipient-assessment/COMPARISON.md),
+start with the 16 dispositions and add row reasons or digests.
+
+For a standalone detached proof, select the expected receipt type and
+the receiver's keys independently. `JcsAgileVerifier` takes
+`verificationKeys: readonly AgileVerificationKey[]` in its constructor
+and `Uint8Array | null` for both `source` and `proof` in `verify`.
+
+```typescript
+import { JCS_AGILE_PROFILE, JcsAgileVerifier } from "@vate/reference-core";
+
+const verifier = new JcsAgileVerifier({
+  expectedProfile: JCS_AGILE_PROFILE,
+  verificationKeys,
+  enabledAlgorithms: ["ES256", "ML-DSA-65"],
+});
+const signature = verifier.verify({
+  source: admissionBytes,
+  proof: detachedProofBytes,
+  expectedType: "urn:vate:jcs-detached-v2:admission",
+});
+```
+
+`vate-jcs-detached-proof-v2` bounds the proof at 16,384 bytes and reads
+the protected algorithm before checking the signature length. The ES256
+path uses Node's P-256 verification. The ML-DSA-65 path uses TypeScript
+arithmetic and Node's SHAKE functions. Disabling ML-DSA-65 yields
+`not_assessed / UNSUPPORTED_ALGORITHM` for that algorithm. The original
+[ES256 verifier](src/jcs-es256.ts) retains its 4,096-byte limit.
 
 ## Review Receiver-Selected Records
 

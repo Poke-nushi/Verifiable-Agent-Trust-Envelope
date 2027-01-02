@@ -24,7 +24,7 @@ export class JcsInputError extends Error {
   }
 }
 
-function assertUnicode(value: string): void {
+export function assertUnicode(value: string): void {
   for (let i = 0; i < value.length; i += 1) {
     const unit = value.charCodeAt(i);
     let point = unit;
@@ -151,7 +151,7 @@ class JcsParser {
   }
 }
 
-function serialize(value: JsonValue): string {
+export function serialize(value: JsonValue): string {
   if (Array.isArray(value)) return `[${value.map(serialize).join(",")}]`;
   if (value !== null && typeof value === "object") {
     // Default string sorting is UTF-16 code-unit order, as required by JCS.

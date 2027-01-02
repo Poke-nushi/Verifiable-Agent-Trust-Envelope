@@ -162,6 +162,23 @@ package runs and checker-reuse records remain distinct from independent VATE
 verifier conformance runs, and live cross-network issuer authenticity remains
 outside their scope.
 
+### Recipient Workflow v2
+
+The [Python API](reference/recipient-assessment/README.md#review-a-signed-workflow)
+and [TypeScript core](packages/vate-core-ts/README.md#review-a-signed-workflow)
+review v0.3 receipts across an ES256 to ML-DSA-65 change. Each revision
+records which operations were due, which issuers could sign, and which
+constraints and handoff observations applied.
+
+In the [16-case comparison](reference/recipient-assessment/COMPARISON.md),
+both in-repository readers and L-Full match 16/16 reference dispositions.
+L-Conventional matches 6/16 with fewer policy and history inputs.
+
+The next comparison needs a separately maintained reader. Start with the
+dispositions, then compare requirement reasons and complete report digests.
+For a multi-revision replay test, retain the first report digest outside the
+archive and check replay after rotating keys and adding a late delivery.
+
 ### Next Technical Work
 
 1. **Compare all three attenuation modes with independently maintained

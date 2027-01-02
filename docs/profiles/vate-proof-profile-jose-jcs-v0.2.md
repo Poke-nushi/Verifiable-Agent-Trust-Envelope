@@ -26,6 +26,9 @@ This profile is intended to align with:
   <https://datatracker.ietf.org/doc/html/rfc8785>
 - CFRG curves and EdDSA for JOSE, RFC 8037:
   <https://www.rfc-editor.org/rfc/rfc8037>
+- Fully specified JOSE and COSE algorithms, [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)
+- ML-DSA for JOSE and COSE, [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)
+- Module-lattice-based digital signatures, [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)
 
 ## Profile Boundary
 
@@ -104,11 +107,10 @@ allowed by the active profile. Unknown critical headers fail closed.
 
 The verifier must use an explicit algorithm allowlist.
 
-Allowed algorithms are deployment choices, but the initial review candidates
-are:
-
-- `ES256` for broad JOSE library support;
-- `EdDSA` with Ed25519 where RFC 8037 support is reliable.
+Use fully specified JOSE algorithm identifiers following RFC 9864.
+For example, select `Ed25519` for Ed25519 signatures. The original `EdDSA`
+identifier covered multiple curves. Each deployment selects its algorithms
+and key types explicitly.
 
 The verifier must reject:
 
@@ -118,6 +120,31 @@ The verifier must reject:
 - symmetric/asymmetric algorithm confusion;
 - a header-selected algorithm that conflicts with trust-bundle policy;
 - a key type that is incompatible with the selected algorithm.
+
+### Recipient workflow profile
+
+The [detached v2 contract](../../reference/recipient-assessment/WORKFLOW-CONTRACT.md#detached-proofs-and-issuer-grants)
+selects `ES256` (P-256 with SHA-256) and `ML-DSA-65` (pure FIPS 204,
+empty context). The latter uses the RFC 9964 `AKP` convention with
+`alg` equal to `ML-DSA-65`. When supplied, `jwk_akp_pub` encodes the
+same 1,952 public-key bytes as the SPKI, using the JWK `pub` encoding.
+The protected `kid` is the 64-character lowercase hex SHA-256 of the
+complete SPKI DER.
+
+Limit the v2 proof to 16,384 bytes. Validate both detached segments and
+the protected header before checking the selected raw length of 64 or
+3,309 bytes. The 4,096-byte proof limit in
+[`vate-local-jcs-es256-detached-v1`](../../reference/recipient-jcs-signature-authority/CONTRACT.md)
+would exclude a valid ML-DSA-65 signature before the receiver could identify it.
+
+Keep capability, signature validity and authority separate. A disabled
+algorithm yields `not_assessed / UNSUPPORTED_ALGORITHM`. A signature
+mismatch yields `invalid / SIGNATURE_MISMATCH`. For a verified ES256
+signature, compare the receipt's issue time with the receiver's cutover
+for that record kind. At or after cutover, return `denied / ALG_NOT_ALLOWED`.
+Earlier receipts still require a matching grant. These recipient results
+are separate from the dependency-free AL2 fixture checks and the proposed
+production failure mapping below.
 
 ## Key And Issuer Resolution
 

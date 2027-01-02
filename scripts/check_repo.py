@@ -33,6 +33,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 ATTENUATION_CONTROL = ROOT / "reference/attenuation-control"
 RECEIVER_SELECTION = ROOT / "reference/receiver-authority-selection"
+RECIPIENT_WORKFLOW = ROOT / "reference/recipient-assessment"
 UNUSED_HANDOFF = ROOT / "reference/unused-expiry-handoff"
 DEMO = ROOT / "reference" / "minimal-al2-demo" / "trust_envelope_demo.py"
 HTTP_DEMO = ROOT / "reference" / "http-verifier-demo" / "http_verifier_demo.py"
@@ -959,7 +960,53 @@ def receiver_example_pairs():
     yield "expected-comparison.json", report, "comparison-report"
 
 
+def workflow_schemas():
+    schemas = {p.name.split(".")[0].removeprefix("workflow-"): json.loads(p.read_bytes())
+               for p in (RECIPIENT_WORKFLOW / "schemas").glob("workflow-*.schema.json")}
+    if set(schemas) != {"scenario", "assessment", "comparison-report", "external-results"}:
+        raise RuntimeError("unexpected workflow schema set")
+    assessment = schemas["assessment"]
+    for name in ("scenario", "comparison-report"):
+        embedded = schemas[name]["$defs"]
+        if embedded["assessment"] != {k: v for k, v in assessment.items() if not k.startswith("$")}:
+            raise RuntimeError(f"{name} embedded workflow report differs")
+        for key, value in assessment["$defs"].items():
+            if embedded[key] != value:
+                raise RuntimeError(f"{name} workflow definition differs: {key}")
+    for key in ("digest", "disposition", "primaryReason"):
+        if schemas["external-results"]["$defs"][key] != assessment["$defs"][key]:
+            raise RuntimeError(f"external workflow definition differs: {key}")
+    return schemas
+
+
+def workflow_example_pairs():
+    paths = sorted((RECIPIENT_WORKFLOW / "examples").glob("*.json"))
+    if len(paths) != 6:
+        raise RuntimeError("unexpected workflow example count")
+    for path in paths:
+        sample = json.loads(path.read_bytes())
+        yield path.name, sample["input"], "scenario"
+        yield path.name, sample["assessment"], "assessment"
+    folder = RECIPIENT_WORKFLOW / "comparisons"
+    table = json.loads((folder / "workflow-scenarios.json").read_bytes())
+    report = json.loads((folder / "expected-workflow-comparison.json").read_bytes())
+    if table["cases"].keys() != {f"W{i:02}" for i in range(1, 17)} or table["cases"].keys() != report["cases"].keys():
+        raise RuntimeError("unexpected workflow case set")
+    for key, case in table["cases"].items():
+        yield key, case, "scenario"
+        yield key, report["cases"][key]["VATE"], "assessment"
+    check_receiver_summary(report)
+    yield "expected-workflow-comparison.json", report, "comparison-report"
+    external = subprocess.check_output([sys.executable, "-I", "-B", "-S", str(RECIPIENT_WORKFLOW / "workflow_comparison.py")])
+    yield "external", json.loads(external), "external-results"
+
+
 def validate_examples() -> None:
+    workflow = workflow_schemas()
+    for label, example, name in workflow_example_pairs():
+        errors = check(workflow[name], workflow[name], example)
+        if errors:
+            raise RuntimeError(f"workflow {label}/{name} failed validation: {errors}")
     receiver = receiver_schemas()
     for label, example, name in receiver_example_pairs():
         schema = receiver[name]
@@ -6992,6 +7039,9 @@ def main() -> int:
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "run_examples.py"), "--check"])
     run([sys.executable, "-I", "-B", "-S", str(ATTENUATION_CONTROL / "lineage_comparison.py"), "--check"])
     run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "attenuation-control"])
+    for script in ("run_workflow_examples.py", "workflow_comparison.py"):
+        run([sys.executable, "-I", "-B", "-S", str(RECIPIENT_WORKFLOW / script), "--check"])
+    run([sys.executable, "-bb", "-E", "-s", "-B", str(ROOT / "scripts/run_ci_tests.py"), "recipient-workflow"])
     for script in ("run_examples.py", "selection_comparison.py"):
         run([sys.executable, "-I", "-B", "-S", str(RECEIVER_SELECTION / script), "--check"])
     # The live application additionally needs jsonschema and OpenSSL in the receipts job.

@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vate:recipient-workflow:v2:external-results",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "vate-recipient-workflow-external-v2"
+    },
+    "cases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W05",
+        "W06",
+        "W07",
+        "W08",
+        "W09",
+        "W10",
+        "W11",
+        "W12",
+        "W13",
+        "W14",
+        "W15",
+        "W16"
+      ],
+      "properties": {
+        "W01": {
+          "$ref": "#/$defs/case"
+        },
+        "W02": {
+          "$ref": "#/$defs/case"
+        },
+        "W03": {
+          "$ref": "#/$defs/case"
+        },
+        "W04": {
+          "$ref": "#/$defs/case"
+        },
+        "W05": {
+          "$ref": "#/$defs/case"
+        },
+        "W06": {
+          "$ref": "#/$defs/case"
+        },
+        "W07": {
+          "$ref": "#/$defs/case"
+        },
+        "W08": {
+          "$ref": "#/$defs/case"
+        },
+        "W09": {
+          "$ref": "#/$defs/case"
+        },
+        "W10": {
+          "$ref": "#/$defs/case"
+        },
+        "W11": {
+          "$ref": "#/$defs/case"
+        },
+        "W12": {
+          "$ref": "#/$defs/case"
+        },
+        "W13": {
+          "$ref": "#/$defs/case"
+        },
+        "W14": {
+          "$ref": "#/$defs/case"
+        },
+        "W15": {
+          "$ref": "#/$defs/case"
+        },
+        "W16": {
+          "$ref": "#/$defs/case"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "review_disposition"
+      ],
+      "properties": {
+        "review_disposition": {
+          "$ref": "#/$defs/disposition"
+        },
+        "requirement_reasons": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 64,
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}(?![\\s\\S])": {
+              "$ref": "#/$defs/primaryReason"
+            }
+          },
+          "additionalProperties": false
+        },
+        "report_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "historical_integrity_failed",
+        "handoff_or_lineage_unsatisfied",
+        "receipt_or_effect_mismatch",
+        "signature_or_authority_unsatisfied",
+        "missing_or_ambiguous_records",
+        "awaiting_records",
+        "all_selected_checks_satisfied"
+      ]
+    },
+    "primaryReason": {
+      "type": "string",
+      "enum": [
+        "LINKAGE_MATCHED",
+        "ADMISSION_HELD_FOR_NEW_PERMIT",
+        "MISSING_ADMISSION_FOR_LINKAGE",
+        "UNVERIFIED_ADMISSION_FOR_LINKAGE",
+        "PREDECESSOR_ALREADY_ACCEPTED",
+        "UNSAFE_PREDECESSOR_HANDOFF",
+        "INVALID_REAUTHORIZATION_LINEAGE",
+        "TRANSACTION_ID_MISMATCH",
+        "RUNTIME_MISMATCH",
+        "ACTION_MISMATCH",
+        "ORIGINAL_REQUEST_HASH_MISMATCH",
+        "ADMISSION_DENIED",
+        "ADMISSION_OUTCOME_MISMATCH",
+        "CALLER_ACCEPTANCE_MISSING",
+        "POST_EXEC_ADMISSION_DENIED",
+        "POST_EXEC_ADMISSION_ID_MISMATCH",
+        "POST_EXEC_ADMISSION_DIGEST_MISMATCH",
+        "POST_EXEC_ADMISSION_DECISION_MISMATCH",
+        "POST_EXEC_TRANSACTION_MISMATCH",
+        "POST_EXEC_RUNTIME_MISMATCH",
+        "POST_EXEC_EFFECTIVE_REQUEST_HASH_MISMATCH",
+        "POST_EXEC_OUTSIDE_ADMISSION_WINDOW",
+        "POST_EXEC_ADMISSION_EXPIRED",
+        "POST_EXEC_POLICY_VIOLATIONS",
+        "POST_EXEC_EFFECTIVE_CONSTRAINTS_EXCEEDED",
+        "POST_EXEC_DERIVED_EFFECT_UNSATISFIED",
+        "MISSING_PROOF",
+        "UNSUPPORTED_PROTECTED_HEADER",
+        "UNSUPPORTED_ALGORITHM",
+        "UNKNOWN_KEY",
+        "INVALID_BYTES",
+        "INPUT_TOO_LARGE",
+        "INVALID_DETACHED_JWS",
+        "ALG_NONE_FORBIDDEN",
+        "RECEIPT_TYPE_MISMATCH",
+        "KEY_ALGORITHM_MISMATCH",
+        "JCS_INVALID_JSON",
+        "JCS_EXCEEDS_MAX_DEPTH",
+        "JCS_UNSAFE_NUMBER",
+        "SIGNATURE_MISMATCH",
+        "ALG_NOT_ALLOWED",
+        "NO_MATCHING_GRANT",
+        "RECORD_LATE",
+        "RECEIVER_WAIVER",
+        "OBLIGATION_UNDETERMINED",
+        "AMBIGUOUS_CANDIDATES",
+        "UNKNOWN_ARRIVAL_TIME",
+        "INVENTORY_NOT_CLOSED",
+        "DUE_TIME_NOT_PASSED",
+        "REQUIRED_RECORD_MISSING"
+      ]
+    }
+  }
+}

@@ -27,6 +27,35 @@ already perform production signature validation.
 - JSON Web Token Best Current Practices, RFC 8725
 - CFRG curves and EdDSA for JOSE, RFC 8037
 
+## Recipient proof migration
+
+The [recipient workflow](../../reference/recipient-assessment/WORKFLOW-CONTRACT.md#detached-proofs-and-issuer-grants)
+uses fully specified JOSE identifiers under [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864).
+`ES256` selects P-256 and SHA-256. [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)
+defines `ML-DSA-65` and the `AKP` key type. The optional `jwk_akp_pub`
+registration field carries the unpadded base64url `pub` value. Its raw
+bytes must match the ML-DSA-65 key in the registered SPKI. For both
+algorithms, `kid` is the 64-character lowercase hex SHA-256 of the
+complete SPKI DER.
+
+An ML-DSA-65 signature alone takes 4,412 base64url characters.
+[`vate-local-jcs-es256-detached-v1`](../../reference/recipient-jcs-signature-authority/CONTRACT.md)
+keeps its 4,096-byte proof bound. The recipient's
+`vate-jcs-detached-proof-v2` limits the complete proof to 16,384 bytes,
+then reads the protected algorithm before applying a signature length.
+
+An ES256-only receiver reports `not_assessed / UNSUPPORTED_ALGORITHM`
+for ML-DSA-65. A capable receiver can verify an ES256 signature and still
+deny the issuer `ALG_NOT_ALLOWED` when the receipt was issued at or after
+the applicable cutover. An admission issued earlier can remain valid under
+its grant while the later post requires ML-DSA-65. Each saved assessment
+retains its capabilities and policy for replay.
+
+The dependency-free v0.3 AL2 runner continues to test the fixture bytes
+listed below. The recipient workflow uses its own capability, signature
+and cutover codes. The failure mapping below does not govern workflow
+assessments.
+
 ## Required Production-Profile Decisions
 
 A future production proof profile should define:
@@ -92,5 +121,5 @@ execution.
 
 DID resolution, certificate path building, revocation-service priority,
 hardware key attestation, post-quantum migration, and library-specific APIs
-remain outside the current fixture claim. These require a separate dependency
+remain outside the current AL2 corpus fixture claim. These require a separate dependency
 and security review before the public boundary changes.

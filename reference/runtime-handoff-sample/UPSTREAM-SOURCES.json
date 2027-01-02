@@ -36,7 +36,7 @@
     },
     "reference/recipient-assessment/vate_recipient.py": {
       "upstream_sha256": "9d0da7995805cde1266f94da59ba1be3787776835895546884ba0db39d19afa8",
-      "sha256": "796d2d416f5adb6133dc11ad9b652900e102473d604402bde6d63acbd8d598ac"
+      "sha256": "75594adbccd35a7271181690a7c2c76dc63117386cee70c8dd43e9ef0b66c9d5"
     },
     "reference/recipient-inbox/recipient_inbox.py": {
       "upstream_sha256": "674bef741737d6fc49b1defc0220dd76e98fa875665680110bcf6a14e93c02e9",
@@ -44,15 +44,15 @@
     },
     "reference/recipient-signature-authority/recipient_trial.py": {
       "upstream_sha256": "c91b6b2ddb9c7199c1193db5934af2e6f1c21c11abea74e9ce585a512210b4d4",
-      "sha256": "988275ea0cc38491df3062ee42fca75b8839422ca2f1f80ca85a0445ed2d2222"
+      "sha256": "7662bddd1abc310a9252c60112b84f63349d7ac11a9c62b741224911559c0f9a"
     },
     "reference/required-records/NATIVE-SOURCES.json": {
       "upstream_sha256": "5f0564b5b67a93456c179b7d5ec3d529b4de20756f34b592018e38e61de5b5bc",
-      "sha256": "0513804212d1b1a69fa33491e809b76effd9cd6f1ae69b691992af81f96349c7"
+      "sha256": "2ad4ccffdbdaf6a39cfc478c72771c46e100d15ca7b49fab143fd81883c464e2"
     },
     "reference/required-records/native_bridge.py": {
       "upstream_sha256": "9f4c7efc4915b298c09e05e226cc956f5331694213fcfd90530ee0930059357d",
-      "sha256": "a171a49e0937dbac86c92986a40f073bbe9a81c1f05d081ebccccf32b4bea225"
+      "sha256": "9494a7e33a283b84eefa6c5e940333aefff5d4402621e629eec91c3d6a6ac0bd"
     },
     "reference/s3-observation-example/contract.py": {
       "upstream_sha256": "4049c8b92ef1709f96abffc5ac7adab2461be1f1aee29347838b766a8335a935",

@@ -6,3 +6,4 @@ venv/
 node_modules/
 packages/*/dist/
 *.tsbuildinfo
+/node_modules

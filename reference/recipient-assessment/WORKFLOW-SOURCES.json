@@ -1,0 +1,9 @@
+{
+  "unified_workflow": {
+    "id": "vate-recipient-workflow-v2",
+    "source_files": {
+      "reference/recipient-assessment/jcs_agile_stdlib.py": "1754b2ed379f9aa7c16cd371c1878eb16f5ad4c2df2984da458b9558a000848b",
+      "reference/recipient-assessment/workflow_engine.py": "d9f11e51ab082874461cd4c903139dc1d6d9d705d55b527a0192794d101c83c5"
+    }
+  }
+}

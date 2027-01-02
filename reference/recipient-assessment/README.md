@@ -1,6 +1,6 @@
 # Recipient Assessment API
 
-Call VATE's receipt-pair and S3 observation assessments from another application.
+Review a signed transaction, inspect a receipt pair or check a captured S3 write.
 This local Python API and JSON CLI preserve each evaluator's complete result
 and identify the API contract, wrapper sources and native evaluator sources.
 
@@ -9,10 +9,67 @@ Choose `receipt_pair` to inspect two stored VATE receipts. Choose
 read-back in a captured S3 bundle. The latter retains the local SeaweedFS
 contract and its receiver-selected trust policy.
 
+Choose `unified_workflow` under API v2 to review a set of operations.
+The receiver supplies the expected records, grants and policy for each
+revision. Both versions support the receipt-pair and S3 calls.
+
+## Review a signed workflow
+
+In [W01](examples/cross-era-purchase.json), a verifier lowers the
+spending limit from USD 120 to USD 25 and signs the admission with ES256.
+After a switch to ML-DSA-65, the runtime reports a USD 24.50 purchase.
+The receiver checks both signatures, each signer's authority, the total
+and the reported change from `pending` to `purchased`.
+
+The offline Python workflow verifier uses pure Python arithmetic and
+standard-library `hashlib`. It requires no OpenSSL executable or third-party
+JOSE package. It is a [reference implementation](../../docs/public-claim-boundary.md),
+not a production cryptographic verifier.
+
+From the repository root, use Python 3.10 or later. Each example contains an `input` scenario and its expected
+`assessment`. Pass just the scenario to the CLI.
+
+```bash
+work=$(mktemp -d)
+python3 -I -B -S - "$work/scenario.json" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+example = Path("reference/recipient-assessment/examples/cross-era-purchase.json")
+scenario = json.loads(example.read_bytes())["input"]
+Path(sys.argv[1]).write_bytes(json.dumps(scenario).encode("utf-8"))
+PYTHON
+python3 -I -B -S reference/recipient-assessment/vate_recipient.py \
+  --api-contract vate-recipient-assessment-api-v2 workflow \
+  --scenario "$work/scenario.json" --check signatures_and_issuer_authority
+```
+
+Read `native_result.review_disposition` first. W01 returns
+`all_selected_checks_satisfied`. In [W04](examples/legacy-verifier.json)
+the ES256-only reader leaves the post `not_assessed` with
+`UNSUPPORTED_ALGORITHM`. The [rotation example](examples/rotation-and-replay.json)
+replays the saved ES256 report under its original rules before assessing
+a new operation.
+
+When work [moves to a second operator](examples/hold-and-reauthorize.json),
+the first operator might still accept a delayed request. Check that its
+slot for the old attempt is unclaimed and that every intake route is
+closed or enforces the same exclusion. A [clock equal to expiry](examples/inclusive-expiry.json)
+still allows acceptance. The first operator must have committed a clock
+value past expiry or explicitly excluded the old generation. The second
+operator's admission must also carry the fresh permit, and the caller
+must have accepted the new terms.
+
+See the [workflow contract](WORKFLOW-CONTRACT.md) for input and replay
+rules. [Compare another reader](COMPARISON.md) on 16 cases using just
+its dispositions, then add reasons or complete report digests.
+
 ## Requirements and CLI
 
-Use a trusted checkout or source archive of this repository, Python 3.10 or
-later, and the existing `jsonschema==4.26.0` dependency in
+For the receipt-pair and S3 evaluators, use a trusted checkout or source
+archive of this repository, Python 3.10 or later, and the existing
+`jsonschema==4.26.0` dependency in
 [`requirements-dev.txt`](../../requirements-dev.txt). Keep the source tree
 together. S3 assessment requires Linux or macOS. Evaluation is offline; no
 storage service or credentials are needed.
@@ -84,11 +141,22 @@ else:
     print(assessment["native_result"])
 ```
 
-Use `assess_s3(bundle_path, receiver_policy_bytes)` for S3 assessment. Both
-methods accept `requested_checks` to report whether the evaluator supports the
+Use `assess_s3(bundle_path, receiver_policy_bytes)` for S3 assessment.
+For the workflow, pass the scenario's original bytes to a v2 assessor.
+This example reads the file created by the CLI walkthrough. Set
+`scenario_path` to that file or your own scenario.
+
+```python
+reviewer = RecipientAssessor(expected_api_contract="vate-recipient-assessment-api-v2")
+scenario_bytes = Path(scenario_path).read_bytes()
+response = reviewer.assess_workflow(scenario_bytes, requested_checks=("receipt_linkage",))
+print(response["native_result"]["review_disposition"])
+```
+
+All three methods accept `requested_checks` to report whether the evaluator supports the
 caller's requested capabilities. This does not select or skip native checks;
 an empty list still runs the complete native assessment. A recognized but unsupported requirement,
-such as `signatures_and_issuer_authority`, remains in
+such as `signatures_and_issuer_authority` on a receipt-pair call, remains in
 `requested_checks.unsupported` even if the native result is favorable. Unknown
 check names raise `AssessmentError`; inspect `capabilities()` for the finite
 inventory. A supported capability describes what the evaluator can check, not
@@ -107,6 +175,7 @@ a result. Read `requested_checks.unsupported` and the selected evaluator's
 
 | Evaluator | Native result | Meaning |
 | --- | --- | --- |
+| Workflow | `review_disposition` | Receiver decision across the selected requirements. Inspect `archive_integrity` and each row's `primary_reason`. |
 | Receipt pair | `record_linkage: matched` | Implemented relationships between the receipts match. A reported failed operation can also match its admission. |
 | Receipt pair | `record_linkage: mismatch` | A checked relationship or reported constraint failed. Inspect `core_result` and `side_effect_check_failures`. |
 | Receipt pair | `record_linkage: not_assessed` | Input checks stopped the assessment. Inspect `input_issues`. The result has `core_result: null` and an empty `linkage_checks_run`. |
@@ -118,8 +187,9 @@ The envelope adds no combined pass value. Receipt `linkage_checks_run` and
 remain in their original results. See the existing
 [receipt interpretation](../receipt-linkage-example/README.md#interpret-the-result)
 and [S3 contract](../s3-observation-example/CONTRACT.md#outputs-and-precedence).
-These reference assessments do not authenticate signatures or issuers, prove
-complete independent execution evidence, or grant permission to execute.
+The receipt-pair and S3 evaluators leave signature and issuer checks to
+the caller. The workflow evaluates them under receiver-selected grants.
+All three report on supplied evidence. The operator controls execution.
 
 The separate [Recipient Signature and Issuer Authority
 Example](../recipient-signature-authority/README.md) calls this API and adds
@@ -231,6 +301,14 @@ To reproduce the combined case, also set `execution.transaction_id` to
 
 ## Reproduce and update
 
+Recompute the six workflow assessments and the 16-case comparison using
+the standard library.
+
+```bash
+python3 -I -B -S reference/recipient-assessment/run_workflow_examples.py --check
+python3 -I -B -S reference/recipient-assessment/workflow_comparison.py --check
+```
+
 Run the original-input vectors under the fixed historical runtime, then the
 current API tests:
 
@@ -257,3 +335,11 @@ after evaluation are rejected. Keep previous results when evaluating an update,
 and rerun the vectors and your application's controls.
 [Compatibility rules](CONTRACT.md#compatibility-and-source-identity) describe
 source identification, its limits and historical capture provenance.
+
+For a reviewed workflow source update, record the two evaluator file
+hashes in [WORKFLOW-SOURCES.json](WORKFLOW-SOURCES.json) and pin the
+manifest and workflow worker hashes in [vate_recipient.py](vate_recipient.py).
+After any change to that API file, run `scripts/sync_evaluator_pins.py`
+followed by `scripts/sync_runtime_handoff_sample.py`. Verify both with
+`--check` and match the sample manifest hash in the
+[changelog](../../CHANGELOG.md).

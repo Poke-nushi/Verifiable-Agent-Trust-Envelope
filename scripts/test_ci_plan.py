@@ -83,6 +83,27 @@ class PlanTests(unittest.TestCase):
         self.assertIn(root + "*.py", workflow_job("core"))
         self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/receiver-authority-selection.test.ts").is_file())
 
+    def test_recipient_workflow(self):
+        root = "reference/recipient-assessment/"
+        for path in ("WORKFLOW-CONTRACT.md", "WORKFLOW-SOURCES.json", "vate_recipient.py", "_worker_v2.py",
+                     "workflow_engine.py", "jcs_agile_stdlib.py", "workflow_comparison.py", "workflow_plain_ledger.py",
+                     "run_workflow_examples.py", "workflow_parity_vectors.py", "test_workflow_v2.py",
+                     "examples/hold-and-reauthorize.json", "comparisons/workflow-scenarios.json",
+                     "comparisons/expected-workflow-comparison.json", "schemas/workflow-scenario.schema.json",
+                     "schemas/workflow-assessment.schema.json", "schemas/workflow-external-results.schema.json",
+                     "schemas/workflow-comparison-report.schema.json"):
+            with self.subTest(path=path):
+                self.assertTrue((ci.ROOT / root / path).is_file())
+                self.assertLessEqual({"core", "node", "receipts"}, pr(root + path)[0])
+        sample = "reference/post-admission-revocation-sample/fixtures/ml-dsa-65/known-answer.json"
+        self.assertLessEqual({"core", "node", "receipts"} | ci.STATUS, pr(sample)[0])
+        receipts = workflow_job("receipts")
+        self.assertIn("python -bb -E -s -B scripts/run_ci_tests.py recipient-workflow", receipts)
+        for name in ("run_workflow_examples.py", "workflow_comparison.py"):
+            self.assertIn("python -I -B -S " + root + name + " --check", receipts)
+        self.assertIn(root + "*.py", workflow_job("core"))
+        self.assertTrue((ci.ROOT / "packages/vate-core-ts/test/recipient-workflow.test.ts").is_file())
+
     def test_order_consumers(self):
         root = "reference/mock-store/"
         for name in ("order_handoff", "lookup_desk", "run_approved_order", "supplier_change",

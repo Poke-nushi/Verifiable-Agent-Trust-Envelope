@@ -41,6 +41,12 @@ HANDOFF_TESTS = (
     "test_unused_expiry_handoff.ComparisonTests.test_strict_comparison",
     "test_unused_expiry_handoff.ComparisonTests.test_external_cli",
 )
+WORKFLOW_TESTS = tuple("test_workflow_v2.WorkflowTests." + name for name in (
+    "test_ml_response_boundary", "test_registry_and_signed_controls", "test_two_argument_error_pickle", "test_cli_exact_options",
+    "test_known_answer", "test_proof_precedence", "test_fixed_decisions", "test_replay_and_controls",
+    "test_invalid_domain_and_amounts", "test_external_levels", "test_external_cli", "test_front_door",
+    "test_source_pins", "test_python_310_syntax", "test_all_stored_proofs",
+))
 RECEIVER_TESTS = (
     "test_inbox_application.ApplicationTests.test_late_delivery_and_changed_grant_preserve_export",
     "test_inbox_application.ApplicationTests.test_changed_engine_requires_new_preparation",
@@ -102,7 +108,7 @@ def run_suite(suite, required=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("group", choices=("checks", "focused", "attenuation-control", "unused-expiry-handoff",
-                                          "receiver-authority-selection",
+                                          "receiver-authority-selection", "recipient-workflow",
                                           "macos", "macos-paths", "macos-binding", "macos-keychain"))
     args = parser.parse_args()
     if args.group == "focused":
@@ -117,6 +123,8 @@ def main():
         suites = list(dict.fromkeys(suites))
     elif args.group == "attenuation-control":
         suites = [("reference/attenuation-control", "test_*.py", ATTENUATION_TESTS)]
+    elif args.group == "recipient-workflow":
+        suites = [("reference/recipient-assessment", "test_workflow_v2.py", WORKFLOW_TESTS)]
     elif args.group == "receiver-authority-selection":
         suites = [("reference/receiver-authority-selection", "test_*.py", RECEIVER_TESTS)]
     elif args.group == "unused-expiry-handoff":
